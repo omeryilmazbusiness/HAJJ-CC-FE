@@ -1,11 +1,22 @@
 {
-  // Cloudflare Workers static-assets deploy: `npx wrangler deploy` from this folder.
+  // Cloudflare Worker: serves ./public and the /api/* endpoints backed by D1.
+  // Deployed automatically by Workers Builds on every push to main.
   "name": "hajj360-demo",
+  "main": "worker/index.js",
   "compatibility_date": "2025-09-01",
   "workers_dev": true,
   "preview_urls": true,
   "assets": {
     "directory": "./public",
-    "html_handling": "auto-trailing-slash"
-  }
+    "binding": "ASSETS",
+    "html_handling": "auto-trailing-slash",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "hajj360-demo",
+      "database_id": "f92e1ae5-6560-4ba7-a467-163d712668ab"
+    }
+  ]
 }

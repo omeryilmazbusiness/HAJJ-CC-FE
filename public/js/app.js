@@ -122,7 +122,7 @@ function menu() {
   return '<div class="menu" role="dialog" aria-label="' + esc(L.menu) + '">' +
     '<label class="f">' + esc(L.roleL) + '<select id="role" data-change="role">' + ['GPM', 'Arafat PM', 'Mina PM'].map((r) => '<option value="' + r + '"' + (S.role === r ? ' selected' : '') + '>' + esc(L.roles[r]) + '</option>').join('') + '</select></label>' +
     '<div class="row between small"><span class="muted">' + esc(L.lang) + '</span><a href="' + L.otherHref + location.hash + '" lang="' + (LANG === 'ar' ? 'en' : 'ar') + '">' + L.otherLang + '</a></div>' +
-    '<div class="stack small"><span class="muted">' + esc(L.storage) + '</span><span>' + esc(store.mode === 'firestore' ? L.modeFs(store.project) : L.modeLocal) + '</span><span class="muted">' + esc(L.conn[store.mode === 'local' ? 'local' : store.status]) + '</span></div>' +
+    '<div class="stack small"><span class="muted">' + esc(L.storage) + '</span><span>' + esc(store.mode === 'firestore' ? L.modeFs(store.project) : store.mode === 'cloudflare' ? L.modeCf : L.modeLocal) + '</span><span class="muted">' + esc(L.conn[store.mode === 'local' ? 'local' : store.status]) + '</span></div>' +
     '<button type="button" class="btn btn-danger btn-sm" data-act="reset">' + esc(S.resetArm ? L.resetSure : L.reset) + '</button></div>';
 }
 
@@ -136,7 +136,7 @@ function render() {
   if (S.loadErr) body = '<div class="loading">' + esc(L.loadErr + S.loadErr) + '</div>';
   else if (!S.ready) body = '<div class="loading">' + esc(L.loading) + '</div>';
   else body = SCREENS[S.route]();
-  app.innerHTML = topbar() + '<div class="note">' + esc(store.mode === 'firestore' ? L.note.firestore : L.note.local) + '</div>' + body +
+  app.innerHTML = topbar() + (L.note[store.mode] ? '<div class="note">' + esc(L.note[store.mode]) + '</div>' : '') + body +
     (S.ready && S.modal ? modal() : '') +
     (S.toast ? '<div class="toast' + (S.toast.bad ? ' bad' : '') + '" role="status">' + esc(S.toast.msg) + '</div>' : '');
   app.querySelectorAll('[data-keep-scroll]').forEach((el) => {

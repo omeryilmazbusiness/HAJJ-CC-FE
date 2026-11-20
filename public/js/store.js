@@ -6,7 +6,8 @@
 //   store.push(col, id, field, x) append to an array field
 //   store.setMany([{col,id,doc}]) several creates in one write
 //   store.reset()                 wipe and reload the sample data
-// With a Firebase config it uses Firestore (shared, real-time); without one it uses localStorage.
+// Order of choice: Firestore if firebase-config.js is filled in; otherwise the Cloudflare D1 API
+// (/api/*, shared by everyone on the site); otherwise browser storage (local mode, e.g. a plain file server).
 import { FIREBASE_CONFIG } from './firebase-config.js';
 import { buildSeed, SEED_VERSION } from './seed.js';
 
@@ -136,5 +137,119 @@ function firestoreAdapter(cfg) {
   return a;
 }
 
+/* ---------------- Cloudflare D1 (via /api on the same Worker) ---------------- */
+const POLL_MS = 3000, POLL_HIDDEN_MS = 15000;
+function cloudAdapter(first) {
+  const a = { mode: 'cloudflare', status: 'live', project: 'Cloudflare D1', data: emptyData() };
+  let notify = () => {}, seedAt = null, last = 0, queue = Promise.resolve(), timer = null, polling = false;
+
+  async function api(path, body) {
+    const res = await fetch('/api/' + path, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : { cache: 'no-store' });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(j.error || ('HTTP ' + res.status));
+    return j;
+  }
+  function applyFull(j) {
+    const d = emptyData();
+    j.docs.forEach((x) => { if (d[x.col]) d[x.col][x.id] = x.data; });
+    a.data = d;
+    seedAt = j.seedAt; last = j.now;
+  }
+  async function seed() {
+    const s = buildSeed(Date.now());
+    const docs = [];
+    COLS.forEach((c) => Object.keys(s[c]).forEach((id) => docs.push({ col: c, id, data: s[c][id] })));
+    await api('reset', { docs });
+  }
+  async function poll() {
+    if (polling) return;
+    polling = true;
+    try {
+      await queue;   // never read back before our own writes have landed
+      const j = await api('data?since=' + (last - 2000));
+      if (j.seedAt !== seedAt) { applyFull(await api('data')); a.status = 'live'; notify(); return; }
+      let changed = false;
+      j.docs.forEach((x) => {
+        if (!a.data[x.col]) return;
+        if (JSON.stringify(a.data[x.col][x.id]) !== JSON.stringify(x.data)) { a.data[x.col][x.id] = x.data; changed = true; }
+      });
+      last = j.now;
+      if (a.status !== 'live') { a.status = 'live'; changed = true; }
+      if (changed) notify();
+    } catch (e) {
+      if (a.status !== 'offline') { a.status = 'offline'; notify(); }
+    } finally {
+      polling = false;
+      timer = setTimeout(poll, document.hidden ? POLL_HIDDEN_MS : POLL_MS);
+    }
+  }
+  // Writes show at once (local copy), then go to the server in order. A failed write reloads from the server.
+  function send(ops) {
+    const p = queue.then(() => api('write', { ops }));
+    queue = p.catch(() => {});
+    return p.catch(async (e) => {
+      try { applyFull(await api('data')); notify(); } catch (err) { /* stay on local copy */ }
+      throw e;
+    });
+  }
+  a.init = async (cb) => {
+    notify = cb;
+    let j = first;
+    if (!j.seedAt) { await seed(); j = await api('data'); }
+    applyFull(j);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) { clearTimeout(timer); poll(); } });
+    timer = setTimeout(poll, POLL_MS);
+  };
+  a.set = async (col, id, doc) => { a.data[col][id] = clone(doc); notify(); return send([{ op: 'set', col, id, doc }]); };
+  a.update = async (col, id, patch) => {
+    const d = a.data[col][id];
+    if (!d) throw new Error(col + '/' + id + ' not found');
+    Object.keys(patch).forEach((k) => setPath(d, k, clone(patch[k])));
+    notify();
+    return send([{ op: 'update', col, id, patch }]);
+  };
+  a.push = async (col, id, field, item) => {
+    const d = a.data[col][id];
+    if (!d) throw new Error(col + '/' + id + ' not found');
+    (d[field] = d[field] || []).push(clone(item));
+    notify();
+    return send([{ op: 'push', col, id, field, item }]);
+  };
+  a.setMany = async (list) => {
+    list.forEach((x) => { a.data[x.col][x.id] = clone(x.doc); });
+    notify();
+    return send(list.map((x) => ({ op: 'set', col: x.col, id: x.id, doc: x.doc })));
+  };
+  a.reset = async () => { await queue; await seed(); applyFull(await api('data')); notify(); };
+  return a;
+}
+
+/* ---------------- choose a backend ---------------- */
 const configured = FIREBASE_CONFIG && FIREBASE_CONFIG.apiKey && FIREBASE_CONFIG.projectId;
-export const store = configured ? firestoreAdapter(FIREBASE_CONFIG) : localAdapter();
+let impl = configured ? firestoreAdapter(FIREBASE_CONFIG) : null;
+export const store = {
+  get mode() { return impl ? impl.mode : 'connecting'; },
+  get status() { return impl ? impl.status : 'connecting'; },
+  get project() { return impl ? impl.project : ''; },
+  get data() { return impl ? impl.data : emptyData(); },
+  async init(cb) {
+    if (!impl) {
+      let first = null;
+      try {
+        const res = await fetch('/api/data', { cache: 'no-store' });
+        if (res.ok && (res.headers.get('content-type') || '').includes('application/json')) first = await res.json();
+        else if (res.status >= 500) { const j = await res.json().catch(() => ({})); throw new Error(j.error || ('HTTP ' + res.status)); }
+      } catch (e) {
+        if (e instanceof TypeError) first = null;   // network: no API here
+        else throw e;
+      }
+      impl = first ? cloudAdapter(first) : localAdapter();
+    }
+    return impl.init(cb);
+  },
+  set: (...a) => impl.set(...a),
+  update: (...a) => impl.update(...a),
+  push: (...a) => impl.push(...a),
+  setMany: (...a) => impl.setMany(...a),
+  reset: () => impl.reset()
+};

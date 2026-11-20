@@ -1,34 +1,26 @@
-# HAJJ 360 — Command Center demo (Firestore edition)
+# HAJJ 360 — Command Center demo
 
 Built to the detailed design ("Enterprise Command Center 2"). Every screen reads from storage and
 every action writes back to it. Arabic (RTL, main): `/` · English: `/en` — both pages share the same data.
 
-## Run it
+## Where it runs and where data is saved
 
-**Local mode (no setup).** Serve the `public` folder with any static server, e.g.
-`npx serve public` or `python3 -m http.server -d public 8080`, then open http://localhost:8080.
-With no Firebase config the app stores data in the browser (localStorage). Open tabs stay in sync,
-but other people and devices do not see your changes. (Opening `index.html` straight from disk
-will not work, because the app uses JavaScript modules.)
+**Live:** https://hajj360-demo.wifad-travel.workers.dev (Arabic) · `/en` (English).
+Every push to `main` is deployed automatically by Cloudflare Workers Builds.
 
-**Shared live mode (Firebase Firestore).**
-1. In the Firebase console create a project, then add a **Web app** and copy its config.
-2. Paste the config into `public/js/firebase-config.js`.
-3. **Build › Firestore Database** → create a database (production mode is fine).
-4. **Build › Authentication › Sign-in method** → enable **Anonymous**.
-5. Put your project ID in `.firebaserc`, then from this folder:
-   `npm i -g firebase-tools` · `firebase login` · `firebase deploy --only hosting,firestore:rules`
+**Storage: Cloudflare D1** (database `hajj360-demo`, bound as `DB` in `wrangler.jsonc`).
+`worker/index.js` serves the site and a small API:
+- `GET /api/data[?since=ms]` — all records, or those changed since a time
+- `POST /api/write` — `set` / `update` (dotted paths) / `push` changes
+- `POST /api/reset` — replace everything with the sample data (Avatar menu › Reset demo data)
 
-On the first visit the app writes the sample data into Firestore (collections `zones`, `camps`,
-`issues`, `tasks`, `tickets`, `meta`). After that, everyone on the site sees the same data and
-changes appear in all open browsers within a second. **Avatar menu › Reset demo data** wipes and
-reloads the sample for everyone.
+Each record is one row `docs(col, id, data JSON, updated)`. The first visit to an empty database
+writes the sample data. Pages show changes instantly and save them in the background; other open
+browsers pick them up within ~3 seconds.
 
-**Deploy on Cloudflare (Workers static assets).** From this folder run
-`npx wrangler login` once, then `npx wrangler deploy`. The site goes live at
-`https://hajj360-demo.<your-subdomain>.workers.dev` (English at `/en`). Hosting on Cloudflare doesn't
-change storage: with a Firebase config in `public/js/firebase-config.js` the data is shared via
-Firestore; without one each browser keeps its own copy.
+**Fallbacks:** if `public/js/firebase-config.js` is filled in, Firestore is used instead. If the
+API isn't there (e.g. `python3 -m http.server -d public`), the app runs in local mode and keeps
+data in that browser only.
 
 ## What reads and writes storage
 

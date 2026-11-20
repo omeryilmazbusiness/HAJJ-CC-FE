@@ -4,12 +4,12 @@ export const STR = {
   en: {
     brand: 'HAJJ 360',
     nav: { dashboard: 'Dashboard', camps: 'Camps', qms: 'QMS issue board', tasks: 'Task management', support: 'Pilgrim support' },
-    conn: { live: 'Live · Firestore', local: 'Local mode · this browser only', offline: 'Offline · changes will sync', connecting: 'Connecting…', error: 'Storage error' },
+    conn: { live: 'Live · shared data', local: 'Local mode · this browser only', offline: 'Offline · changes will sync', connecting: 'Connecting…', error: 'Storage error' },
     menu: 'Account and settings', roleL: 'Viewing as',
     roles: { GPM: 'General Manager (GPM) — all zones', 'Arafat PM': 'Arafat PM', 'Mina PM': 'Mina PM' },
     roleShort: { GPM: 'General Manager', 'Arafat PM': 'Arafat PM', 'Mina PM': 'Mina PM', AI: 'AI triage' },
     lang: 'Language', otherLang: 'العربية', otherHref: './',
-    storage: 'Storage', modeFs: (p) => 'Firebase Firestore · project ' + p, modeLocal: 'Browser storage (no Firebase config)',
+    storage: 'Storage', modeFs: (p) => 'Firebase Firestore · project ' + p, modeLocal: 'Browser storage (no server)', modeCf: 'Cloudflare D1 database',
     reset: 'Reset demo data', resetSure: 'Click again to confirm', resetDone: 'Demo data reset to the original sample.',
     zones: { arafat: 'Arafat', mina: 'Mina' },
     sectors: { TR: 'Turkey', EG: 'Egypt', IQ: 'Iraq' },
@@ -134,7 +134,7 @@ export const STR = {
     sys: { esc: (l) => 'Escalated to ' + l, status: (s) => 'Status changed to ' + s, issue: (id) => 'QMS issue ' + id + ' created', assigned: (p) => 'Assigned to ' + p + '; pilgrim notified' },
     notifyMsg: { en: 'Your request has been assigned to our camp team. We will update you shortly.', ar: 'تم تكليف فريق المخيم بطلبكم. سنوافيكم بالمستجدات قريبًا.', tr: 'Talebiniz kamp ekibimize atandı. Kısa süre içinde bilgilendireceğiz.' },
     // misc
-    note: { firestore: 'Data is stored in Firebase Firestore and shared live with everyone using this site.', local: 'Local mode: no Firebase config found, so changes are saved in this browser only.' },
+    note: { firestore: 'Data is stored in Firebase Firestore and shared live with everyone using this site.', cloudflare: 'Data is saved to the Cloudflare database and shared live with everyone using this site.', local: 'Local mode: no server storage found, so changes are saved in this browser only.', connecting: '' },
     loading: 'Loading data…', loadErr: 'Could not load data: ', saveErr: 'Could not save: ', noAccess: 'Your role does not cover this zone.',
     csvChecklist: ['Criterion', 'Name', 'Status', 'By', 'When'], csvTent: ['Component', 'Status']
   },
@@ -142,12 +142,12 @@ export const STR = {
   ar: {
     brand: 'HAJJ 360',
     nav: { dashboard: 'لوحة القيادة', camps: 'المخيمات', qms: 'لوحة بلاغات الجودة', tasks: 'إدارة المهام', support: 'دعم الحجاج' },
-    conn: { live: 'مباشر · Firestore', local: 'وضع محلي · هذا المتصفح فقط', offline: 'غير متصل · ستُزامَن التغييرات', connecting: 'جارٍ الاتصال…', error: 'خطأ في التخزين' },
+    conn: { live: 'مباشر · بيانات مشتركة', local: 'وضع محلي · هذا المتصفح فقط', offline: 'غير متصل · ستُزامَن التغييرات', connecting: 'جارٍ الاتصال…', error: 'خطأ في التخزين' },
     menu: 'الحساب والإعدادات', roleL: 'العرض بصفة',
     roles: { GPM: 'المدير العام (GPM) — كل المناطق', 'Arafat PM': 'مدير مشروع عرفات', 'Mina PM': 'مدير مشروع منى' },
     roleShort: { GPM: 'المدير العام', 'Arafat PM': 'مدير عرفات', 'Mina PM': 'مدير منى', AI: 'فرز الذكاء الاصطناعي' },
     lang: 'اللغة', otherLang: 'English', otherHref: 'en',
-    storage: 'التخزين', modeFs: (p) => 'Firebase Firestore · المشروع ' + p, modeLocal: 'تخزين المتصفح (لا توجد إعدادات Firebase)',
+    storage: 'التخزين', modeFs: (p) => 'Firebase Firestore · المشروع ' + p, modeLocal: 'تخزين المتصفح (بلا خادم)', modeCf: 'قاعدة بيانات Cloudflare D1',
     reset: 'إعادة ضبط بيانات العرض', resetSure: 'انقر مجددًا للتأكيد', resetDone: 'أُعيدت بيانات العرض إلى العيّنة الأصلية.',
     zones: { arafat: 'عرفات', mina: 'منى' },
     sectors: { TR: 'تركيا', EG: 'مصر', IQ: 'العراق' },
@@ -263,7 +263,7 @@ export const STR = {
     statusL: 'الحالة', assignNotify: 'تكليف وإشعار الحاج', createIssue: 'إنشاء بلاغ جودة', linked: (id) => 'مرتبط بـ ' + id,
     sys: { esc: (l) => 'صُعِّد إلى ' + l, status: (s) => 'تغيّرت الحالة إلى ' + s, issue: (id) => 'أُنشئ بلاغ الجودة ' + id, assigned: (p) => 'كُلِّف ' + p + ' وأُشعر الحاج' },
     notifyMsg: { en: 'Your request has been assigned to our camp team. We will update you shortly.', ar: 'تم تكليف فريق المخيم بطلبكم. سنوافيكم بالمستجدات قريبًا.', tr: 'Talebiniz kamp ekibimize atandı. Kısa süre içinde bilgilendireceğiz.' },
-    note: { firestore: 'البيانات محفوظة في Firebase Firestore ومشتركة مباشرةً مع جميع مستخدمي هذا الموقع.', local: 'الوضع المحلي: لم يُعثر على إعدادات Firebase، لذا تُحفظ التغييرات في هذا المتصفح فقط.' },
+    note: { firestore: 'البيانات محفوظة في Firebase Firestore ومشتركة مباشرةً مع جميع مستخدمي هذا الموقع.', cloudflare: 'تُحفظ البيانات في قاعدة بيانات Cloudflare وتُشارك مباشرةً مع جميع مستخدمي هذا الموقع.', local: 'الوضع المحلي: لا يوجد تخزين على الخادم، لذا تُحفظ التغييرات في هذا المتصفح فقط.', connecting: '' },
     loading: 'جارٍ تحميل البيانات…', loadErr: 'تعذّر تحميل البيانات: ', saveErr: 'تعذّر الحفظ: ', noAccess: 'دورك لا يشمل هذه المنطقة.',
     csvChecklist: ['المعيار', 'الاسم', 'الحالة', 'بواسطة', 'الوقت'], csvTent: ['المكوّن', 'الحالة']
   }
