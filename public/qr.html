@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HAJJ 360 — رموز QR للخيام · Tent QR codes</title>
+<style>
+  *{box-sizing:border-box} body{margin:0;font-family:"IBM Plex Sans Arabic","Segoe UI",Tahoma,system-ui,sans-serif;background:#fff;color:#111}
+  .bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:14px 20px;border-bottom:1px solid #ddd}
+  .bar h1{font-size:18px;margin:0} .bar p{margin:2px 0 0;color:#555;font-size:13px}
+  button{font:inherit;font-weight:600;min-height:42px;padding:0 18px;border-radius:10px;border:1px solid #0c4a6e;background:#0ea5e9;color:#04202e;cursor:pointer}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:14px;padding:20px}
+  .lbl{border:1px dashed #999;border-radius:12px;padding:12px;display:flex;flex-direction:column;align-items:center;gap:6px;break-inside:avoid;page-break-inside:avoid}
+  .lbl svg{width:150px;height:150px}
+  .t{font-size:22px;font-weight:800;line-height:1} .s{font-size:12px;color:#444;text-align:center} .en{direction:ltr}
+  .brand{font-size:10px;letter-spacing:.2em;font-weight:700;color:#0369a1}
+  @media print{.bar{display:none}.grid{padding:0;grid-template-columns:repeat(4,1fr);gap:8px}@page{margin:10mm}}
+</style>
+</head>
+<body>
+<div id="app"><p style="padding:20px">…</p></div>
+<script type="module">
+import { store } from './js/store.js';
+import { STR } from './js/i18n.js';
+import * as M from './js/model.js';
+import { qrSvg } from './js/vendor/qrcode.js';
+const A = STR.ar, E = STR.en;
+const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+(async () => {
+  await store.init(() => {});
+  const q = new URLSearchParams(location.search);
+  const camp = store.data.camps[q.get('camp') || 'arafat-TR-01'];
+  const app = document.getElementById('app');
+  if (!camp) { app.innerHTML = '<p style="padding:20px">Camp not found / المخيم غير موجود</p>'; return; }
+  const only = q.get('tent') ? [parseInt(q.get('tent'), 10)] : M.tentIds(camp);
+  const base = location.origin + '/field#t=';
+  const code = (n) => camp.zone + '-' + camp.sector + '-' + String(camp.no).padStart(2, '0') + '-' + n;
+  app.innerHTML = '<div class="bar"><div><h1>' + esc(A.zones[camp.zone] + ' › ' + A.sectors[camp.sector] + ' › ' + A.camp(camp.no)) + ' — رموز QR للخيام</h1>' +
+    '<p class="en">' + esc(E.zones[camp.zone] + ' › ' + E.sectors[camp.sector] + ' › ' + E.camp(camp.no)) + ' — ' + only.length + ' tent QR codes. Scanning opens the field app with the tent selected.</p></div>' +
+    '<button type="button" onclick="print()">طباعة · Print</button></div><div class="grid">' +
+    only.map((n) => '<div class="lbl"><span class="brand">HAJJ 360 QMS</span>' + qrSvg(base + code(n), 150, 'M') +
+      '<span class="t">' + esc(A.tentL(M.pad3(n))) + '</span><span class="s">' + esc(A.camp(camp.no) + ' · ' + A.sectors[camp.sector] + ' · ' + A.zones[camp.zone]) + '</span>' +
+      '<span class="s en">' + esc(E.camp(camp.no) + ' · Tent ' + M.pad3(n) + ' · ' + E.zones[camp.zone]) + '</span></div>').join('') + '</div>';
+})();
+</script>
+</body>
+</html>

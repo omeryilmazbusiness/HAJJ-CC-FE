@@ -251,5 +251,21 @@ export const store = {
   update: (...a) => impl.update(...a),
   push: (...a) => impl.push(...a),
   setMany: (...a) => impl.setMany(...a),
-  reset: () => impl.reset()
+  reset: () => impl.reset(),
+  // Field photos: stored on the server when the Cloudflare API is there, otherwise kept inline.
+  async uploadPhoto(blob, dataUrl) {
+    if (!impl || impl.mode !== 'cloudflare') return dataUrl;
+    const res = await fetch('/api/photo', { method: 'POST', headers: { 'content-type': blob.type || 'image/jpeg' }, body: blob });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(j.error || ('HTTP ' + res.status));
+    return j.url;
+  },
+  // AI defect classification (Cloudflare Workers AI). Throws when unavailable, so callers fall back to manual.
+  async classify(dataUrl, note) {
+    if (!impl || impl.mode !== 'cloudflare') throw new Error('AI classification needs the Cloudflare server');
+    const res = await fetch('/api/classify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ image: dataUrl, note: note || '' }) });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(j.error || ('HTTP ' + res.status));
+    return j;
+  }
 };

@@ -130,6 +130,10 @@ export function yesterdayValue(zoneDoc, now) {
 }
 
 /* ---------- issues ---------- */
+// Response SLA for a QMS issue, by urgency (hours). Stored on new issues as slaH.
+export const ISSUE_SLA_H = { critical: 4, high: 12, medium: 24, low: 48 };
+export function issueDue(i) { return i.createdAt + (i.slaH || ISSUE_SLA_H[i.sev] || 24) * 3600e3; }
+export function supervisorFor(camp) { return SUPERVISORS[camp % 2]; }
 export function nextId(map, prefix, width) {
   let max = 0;
   Object.keys(map).forEach((id) => { const n = parseInt(id.replace(/\D/g, ''), 10); if (n > max) max = n; });

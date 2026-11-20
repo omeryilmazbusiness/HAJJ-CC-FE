@@ -6,6 +6,9 @@ every action writes back to it. Arabic (RTL, main): `/` · English: `/en` — bo
 ## Where it runs and where data is saved
 
 **Live:** https://hajj360-demo.wifad-travel.workers.dev (Arabic) · `/en` (English).
+**Mobile field app:** `/field` (Arabic) · `/field-en` (English) — open on a phone.
+**Tent QR codes:** Camps › *Print tent QR codes* (`/qr?camp=arafat-TR-01`). Each code links to
+`/field#t=<zone>-<sector>-<camp>-<tent>`, so scanning with the phone camera opens the field app with the tent locked.
 Every push to `main` is deployed automatically by Cloudflare Workers Builds.
 
 **Storage: Cloudflare D1** (database `hajj360-demo`, bound as `DB` in `wrangler.jsonc`).
@@ -13,6 +16,9 @@ Every push to `main` is deployed automatically by Cloudflare Workers Builds.
 - `GET /api/data[?since=ms]` — all records, or those changed since a time
 - `POST /api/write` — `set` / `update` (dotted paths) / `push` changes
 - `POST /api/reset` — replace everything with the sample data (Avatar menu › Reset demo data)
+- `POST /api/photo`, `GET /api/photo/:id` — field photos (resized on the phone, stored in D1)
+- `POST /api/classify` — Cloudflare Workers AI (Llama 3.2 11B Vision) classifies a defect photo into
+  category + urgency + title. If AI is unavailable the inspector picks them by hand.
 
 Each record is one row `docs(col, id, data JSON, updated)`. The first visit to an empty database
 writes the sample data. Pages show changes instantly and save them in the background; other open
@@ -21,6 +27,16 @@ browsers pick them up within ~3 seconds.
 **Fallbacks:** if `public/js/firebase-config.js` is filled in, Firestore is used instead. If the
 API isn't there (e.g. `python3 -m http.server -d public`), the app runs in local mode and keeps
 data in that browser only.
+
+## Mobile field app
+
+- **QMS inspector:** scan the tent QR (or enter the tent) → take a photo → AI classification
+  (editable) → note → *Instant Dispatch*. Creates a QMS issue assigned to that camp's manager, with a
+  response SLA by urgency (critical 4h, high 12h, medium 24h).
+- **Camp staff** (pick yourself under Profile): Alerts sorted by SLA with a live countdown →
+  *Set In Progress*, *Mark Done / Resolved*, or *Mark Blocked* with a required reason, which hands
+  the issue to the camp's supervisor. Dashboard and Tents tabs summarise your camps.
+- Everything shows up on the command center's QMS board (photo, blocked reason, history).
 
 ## What reads and writes storage
 
