@@ -1,0 +1,11 @@
+rules_version = '2';
+// Demo rules: any signed-in visitor (the app signs in anonymously) can read and write the
+// demo collections. Tighten before using real data — e.g. per-role access with custom claims.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{col}/{id} {
+      allow read, write: if request.auth != null
+        && col in ['zones', 'camps', 'issues', 'tasks', 'tickets', 'meta'];
+    }
+  }
+}

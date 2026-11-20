@@ -1,0 +1,9 @@
+{
+  // Cloudflare Workers static-assets deploy: `npx wrangler deploy` from this folder.
+  "name": "hajj360-demo",
+  "compatibility_date": "2025-09-01",
+  "assets": {
+    "directory": "./public",
+    "html_handling": "auto-trailing-slash"
+  }
+}
