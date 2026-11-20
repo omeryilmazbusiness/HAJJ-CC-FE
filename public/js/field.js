@@ -35,6 +35,9 @@ const T = {
     statOpen: 'Open alerts', statCrit: 'Critical', statLate: 'Overdue', statDone: 'Resolved today',
     cmdCenter: 'Open command center', saved: 'Saved', saveErr: 'Could not save: ', loading: 'Loading…', loadErr: 'Could not load data: ',
     storage: 'Storage', defect: 'Defect', back: 'Back',
+    reqs: 'Pilgrim requests', reqFrom: (id) => 'Pilgrim ' + id, resolve: 'Mark Resolved', resolveNote: 'Resolution note (optional)', escTo: (t) => 'Block & Escalate to ' + t,
+    escTitle: 'Block & escalate', escSub: (t) => 'Explain why this can’t be solved at your level. The request moves to the ' + t + '.', escConfirm: (t) => 'Confirm & Escalate to ' + t,
+    prevBlocks: 'Earlier block reasons', statReqs: 'Pilgrim requests', translated: 'AI translation',
     aiL: 'AI photo classification', aiCheck: 'Activate / test AI', aiChecking: 'Checking…', aiReady: 'Ready', aiOff: 'Not available', aiLocal: 'Needs the Cloudflare server', by: (m) => 'by ' + m
   },
   ar: {
@@ -64,6 +67,9 @@ const T = {
     statOpen: 'تنبيهات مفتوحة', statCrit: 'حرجة', statLate: 'متأخرة', statDone: 'حُلّت اليوم',
     cmdCenter: 'فتح مركز القيادة', saved: 'تم الحفظ', saveErr: 'تعذّر الحفظ: ', loading: 'جارٍ التحميل…', loadErr: 'تعذّر تحميل البيانات: ',
     storage: 'التخزين', defect: 'عيب', back: 'رجوع',
+    reqs: 'طلبات الحجاج', reqFrom: (id) => 'الحاج ' + id, resolve: 'تم الحل', resolveNote: 'ملاحظة الحل (اختياري)', escTo: (t) => 'إيقاف وتصعيد إلى ' + t,
+    escTitle: 'إيقاف وتصعيد', escSub: (t) => 'اشرح لماذا لا يمكن حل الطلب في مستواك. سينتقل الطلب إلى ' + t + '.', escConfirm: (t) => 'تأكيد والتصعيد إلى ' + t,
+    prevBlocks: 'أسباب التوقف السابقة', statReqs: 'طلبات الحجاج', translated: 'ترجمة الذكاء الاصطناعي',
     aiL: 'تصنيف الصور بالذكاء الاصطناعي', aiCheck: 'تفعيل / اختبار الذكاء الاصطناعي', aiChecking: 'جارٍ الفحص…', aiReady: 'جاهز', aiOff: 'غير متاح', aiLocal: 'يحتاج إلى خادم Cloudflare', by: (m) => 'بواسطة ' + m
   }
 }[LANG];
@@ -111,7 +117,7 @@ const S = {
   role: ls.get('hajj360-field-role', 'inspector'), me: ls.get('hajj360-field-person', 'ahmet'),
   tab: null, loc: null, manual: false, mf: null, photo: null, ai: { state: 'idle' }, cat: '', sev: '', note: '',
   busy: false, err: '', sent: null, alertF: 'all', issue: null, block: null, scan: { on: false, msg: '' },
-  ready: false, loadErr: '', toast: null, aiChk: null
+  ready: false, loadErr: '', toast: null, aiChk: null, req: null, esc: null, rnote: ''
 };
 S.tab = S.role === 'inspector' ? 'report' : 'alerts';
 
@@ -220,7 +226,7 @@ function nav() {
   const items = S.role === 'inspector'
     ? [['report', IC.qr, T.report], ['mine', IC.list, T.mine], ['profile', IC.user, T.profile]]
     : [['dash', IC.home, T.dash], ['tents', IC.tents, T.tents], ['alerts', IC.bell, T.alerts], ['profile', IC.user, T.profile]];
-  return '<nav class="fnav">' + items.map((n) => '<button type="button" data-act="tab" data-id="' + n[0] + '"' + (S.tab === n[0] && !S.issue ? ' aria-current="page"' : '') + '>' + n[1] + '<span>' + esc(n[2]) + '</span></button>').join('') + '</nav>';
+  return '<nav class="fnav">' + items.map((n) => '<button type="button" data-act="tab" data-id="' + n[0] + '"' + (S.tab === n[0] && !S.issue && !S.req ? ' aria-current="page"' : '') + '>' + n[1] + '<span>' + esc(n[2]) + '</span></button>').join('') + '</nav>';
 }
 function slaLeft(i) { return M.issueDue(i) - now(); }
 function clock(ms) {
@@ -313,7 +319,61 @@ function alertsScreen() {
       '<span class="herosla">' + IC.clock + esc(T.sla) + ': ' + clockSpan(first, 'xl') + '<em>' + esc(slaLeft(first) < 0 ? T.overdue : T.remaining) + '</em></span></button>' : '') +
     list.slice(1).map((i) => '<button type="button" class="alert" data-act="openIssue" data-id="' + i.id + '"><span class="tno ' + i.sev + '"><small>' + esc(T.tentWord) + '</small>' + t3(i.tent) + '</span>' +
       '<span class="grow stack0"><span class="row1">' + sevIcon(i.sev) + '<strong>' + esc(tx(i.title)) + '</strong></span><span class="muted small row1">' + IC.pin + esc(L.camp(i.camp)) + '</span></span>' +
-      '<span class="stack0 end">' + statusIc(i) + clockSpan(i) + '</span></button>').join('') + '</main>';
+      '<span class="stack0 end">' + statusIc(i) + clockSpan(i) + '</span></button>').join('') + reqList() + '</main>';
+}
+function reqList() {
+  const reqs = M.ticketsFor(D(), S.me).sort((a, b) => a.createdAt - b.createdAt);
+  if (!reqs.length) return '';
+  return '<h2 class="sect">' + esc(T.reqs) + ' <span class="pill">' + reqs.length + '</span></h2>' + reqs.map((t) => {
+    const txt = t.lang !== LANG && t.msgs[0].tr && t.msgs[0].tr[LANG] ? t.msgs[0].tr[LANG] : t.msgs[0].text;
+    return '<button type="button" class="alert" data-act="openReq" data-id="' + t.id + '"><span class="tno ' + (t.prio === 'high' ? 'critical' : t.prio === 'medium' ? 'high' : 'medium') + '"><small>' + esc(T.tentWord) + '</small>' + t3(t.tent) + '</span>' +
+      '<span class="grow stack0"><strong dir="auto">' + esc(txt) + '</strong><span class="muted small">' + esc(t.id + ' · ' + L.camp(t.camp) + ' · ' + L.tcat[t.cat]) + '</span></span><span class="small muted">' + esc(L.dur(M.durParts(now() - t.createdAt))) + '</span></button>';
+  }).join('');
+}
+function reqScreen() {
+  const t = D().tickets[S.req];
+  if (!t) { S.req = null; return screen(); }
+  const mine = t.status !== 'resolved' && M.tierOwner(t, t.tier || 'manager') === S.me;
+  const m = t.msgs[0];
+  const trTxt = t.lang !== LANG && m.tr && m.tr[LANG] ? m.tr[LANG] : '';
+  const nxt = L.tierName[M.nextTier(t.tier || 'manager')];
+  return '<header class="fh"><button type="button" class="ib" data-act="closeReq" aria-label="' + esc(T.back) + '">' + IC.back + '</button><div class="grow ft"><bdi dir="ltr">' + esc(t.id) + '</bdi></div><span class="pill">' + esc(L.tcat[t.cat]) + '</span></header>' +
+    '<main class="fm' + (mine ? ' withcta' : '') + '"><div class="muted small">' + esc(L.camp(t.camp) + ' › ' + L.tentL('#' + t3(t.tent)) + ' · ' + L.langs[t.lang]) + ' · <span dir="ltr">' + esc(t.phone) + '</span></div>' +
+    '<section class="notes"><p dir="auto" style="font-size:18px">' + esc(m.text) + '</p>' + (trTxt ? '<div class="muted small row1">' + IC.spark + esc(T.translated) + '</div><p dir="auto">' + esc(trTxt) + '</p>' : '') + '</section>' +
+    ((t.chain || []).length ? '<h2 class="sect">' + esc(T.prevBlocks) + '</h2>' + t.chain.map((c) => '<div class="blk">' + IC.ban + '<span><strong>' + esc(L.tierName[c.tier] + ' · ' + pn(c.by)) + '</strong><br>' + esc(tx(c.reason)) + '</span></div>').join('') : '') +
+    (t.status === 'resolved' ? '<div class="card">' + esc(L.tstat.resolved) + '</div>' : '') +
+    (mine ? '<label class="f">' + esc(T.resolveNote) + '<textarea id="rnote" rows="2" data-rnote="1">' + esc(S.rnote) + '</textarea></label>' : '') + '</main>' +
+    (mine ? '<div class="fcta stack"><button type="button" class="fbtn green" data-act="reqResolve">' + IC.check + esc(T.resolve) + '</button><button type="button" class="fbtn danger" data-act="reqEsc">' + IC.ban + esc(T.escTo(nxt)) + '</button></div>' : '') +
+    (S.esc ? escSheet(nxt) : '');
+}
+function escSheet(nxt) {
+  return '<div class="sheet-bg" data-act="closeEsc"></div><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="et"><h2 id="et" class="row1">' + IC.ban + esc(T.escTitle) + '</h2><p class="muted">' + esc(T.escSub(nxt)) + '</p>' +
+    '<label class="f">' + esc(T.blockLabel) + '<textarea id="esc-reason" rows="4" data-esc="1" placeholder="' + esc(T.blockPh) + '">' + esc(S.esc.reason) + '</textarea></label>' +
+    (S.esc.err ? '<span class="err row1">' + IC.tri + esc(T.blockReq) + '</span>' : '') +
+    '<button type="button" class="fbtn dangerSolid" data-act="confirmEsc">' + IC.shield + esc(T.escConfirm(nxt)) + '</button><button type="button" class="fbtn ghost" data-act="closeEsc">' + esc(T.cancel) + '</button></div>';
+}
+async function reqDecide(kind) {
+  const t = D().tickets[S.req];
+  if (!t) return;
+  const tier = t.tier || 'manager', at = now(), by = S.me;
+  if (kind === 'block') {
+    const reason = S.esc.reason.trim();
+    if (!reason) { S.esc.err = true; return render(); }
+    const nxt = M.nextTier(tier);
+    S.esc = null;
+    await write(async () => {
+      await store.push('tickets', t.id, 'chain', { tier, by, reason, at });
+      await store.push('tickets', t.id, 'msgs', { from: 'system', text: { en: STR.en.sys.esc(STR.en.tierName[nxt]), ar: STR.ar.sys.esc(STR.ar.tierName[nxt]) }, at, by });
+      await store.update('tickets', t.id, { tier: nxt, updatedAt: at });
+    }, T.saved);
+  } else {
+    const note = S.rnote.trim();
+    await write(async () => {
+      await store.push('tickets', t.id, 'msgs', { from: 'system', text: { en: STR.en.sys.status(STR.en.tstat.resolved), ar: STR.ar.sys.status(STR.ar.tstat.resolved) }, at, by });
+      await store.update('tickets', t.id, { status: 'resolved', resolved: { tier, by, at, note }, updatedAt: at });
+    }, T.saved);
+  }
+  S.req = null; S.rnote = ''; render();
 }
 function issueScreen() {
   const i = D().issues[S.issue];
@@ -352,7 +412,7 @@ function dashScreen() {
   const per = M.PEOPLE[S.me] || {};
   const stat = (n, l, c) => '<div class="stat ' + (c || '') + '"><b>' + n + '</b><span>' + esc(l) + '</span></div>';
   return '<header class="fh"><span class="fav big">' + esc(per.init || '?') + '</span><div class="grow"><div class="ft">' + esc(pn(S.me)) + '</div><div class="fs">' + esc(L.proles[per.role] || '') + '</div></div></header><main class="fm">' +
-    '<div class="stats">' + stat(mine.length, T.statOpen) + stat(mine.filter((i) => i.sev === 'critical').length, T.statCrit, 'r') + stat(mine.filter((i) => slaLeft(i) < 0).length, T.statLate, 'a') + stat(done, T.statDone, 'g') + '</div>' +
+    '<div class="stats">' + stat(mine.length, T.statOpen) + stat(mine.filter((i) => i.sev === 'critical').length, T.statCrit, 'r') + stat(mine.filter((i) => slaLeft(i) < 0).length, T.statLate, 'a') + stat(done, T.statDone, 'g') + stat(M.ticketsFor(D(), S.me).length, T.statReqs) + '</div>' +
     mine.slice(0, 3).map((i) => '<button type="button" class="alert" data-act="openIssue" data-id="' + i.id + '"><span class="tno ' + i.sev + '"><small>' + esc(T.tentWord) + '</small>' + t3(i.tent) + '</span><span class="grow stack0"><strong>' + esc(tx(i.title)) + '</strong><span class="muted small">' + esc(L.camp(i.camp)) + '</span></span>' + clockSpan(i) + '</button>').join('') +
     '<a class="fbtn ghost" href="' + (LANG === 'ar' ? './' : 'en') + '">' + esc(T.cmdCenter) + '</a></main>';
 }
@@ -381,6 +441,7 @@ function profileScreen() {
 
 /* ---------------- render ---------------- */
 function screen() {
+  if (S.req) return reqScreen();
   if (S.issue) return issueScreen();
   if (S.role === 'inspector') {
     if (S.tab === 'report') return S.sent ? sentScreen() : S.loc ? captureScreen() : scanScreen();
@@ -479,7 +540,7 @@ document.addEventListener('click', (e) => {
   if (!el || el.disabled) return;
   const a = el.dataset.act, id = el.dataset.id;
   switch (a) {
-    case 'tab': stopScan(); S.tab = id; S.issue = null; break;
+    case 'tab': stopScan(); S.tab = id; S.issue = null; S.req = null; break;
     case 'startScan': startScan(); return;
     case 'stopScan': stopScan(); break;
     case 'openManual': { stopScan(); const c = (S.loc || { zone: 'arafat', sector: 'TR', camp: 1, tent: '' }); S.mf = { zone: c.zone, sector: c.sector, camp: c.camp, tent: c.tent, err: '' }; S.manual = true; break; }
@@ -493,6 +554,12 @@ document.addEventListener('click', (e) => {
     case 'again': lockTent(S.loc); return;
     case 'dispatch': dispatch(); return;
     case 'aiCheck': checkAI(); return;
+    case 'openReq': S.req = id; S.esc = null; S.rnote = ''; window.scrollTo(0, 0); break;
+    case 'closeReq': S.req = null; S.esc = null; break;
+    case 'reqResolve': reqDecide('resolve'); return;
+    case 'reqEsc': S.esc = { reason: '', err: false }; break;
+    case 'closeEsc': S.esc = null; break;
+    case 'confirmEsc': reqDecide('block'); return;
     case 'alertF': S.alertF = id; break;
     case 'openIssue': S.issue = id; S.block = null; window.scrollTo(0, 0); break;
     case 'closeIssue': S.issue = null; S.block = null; break;
@@ -521,11 +588,13 @@ document.addEventListener('input', (e) => {
   const el = e.target;
   if (el.dataset.model === 'note') S.note = el.value;
   else if (el.dataset.mf) S.mf[el.dataset.mf] = el.value;
+  else if (el.dataset.rnote) S.rnote = el.value;
+  else if (el.dataset.esc && S.esc) { S.esc.reason = el.value; if (S.esc.err && el.value.trim()) { S.esc.err = false; render(); } }
   else if (el.dataset.block && S.block) { S.block.reason = el.value; if (S.block.err && el.value.trim()) { S.block.err = false; render(); } }
 });
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
-  if (S.block) S.block = null; else if (S.manual) S.manual = false; else if (S.issue) S.issue = null; else return;
+  if (S.esc) S.esc = null; else if (S.req) S.req = null; else if (S.block) S.block = null; else if (S.manual) S.manual = false; else if (S.issue) S.issue = null; else return;
   render();
 });
 function fromHash() {

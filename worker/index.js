@@ -52,6 +52,7 @@ async function getData(db, url) {
   return json({
     now: Date.now(),
     seedAt: seed ? JSON.parse(seed.data).at : null,
+    seedVersion: seed ? (JSON.parse(seed.data).version || 1) : null,
     docs: (rows.results || []).map((r) => ({ col: r.col, id: r.id, data: JSON.parse(r.data) }))
   });
 }
@@ -104,7 +105,8 @@ async function reset(db, body) {
     checkRef(x.col, x.id);
     stmts.push(db.prepare('INSERT INTO docs (col, id, data, updated) VALUES (?, ?, ?, ?)').bind(x.col, x.id, JSON.stringify(x.data), now));
   });
-  stmts.push(db.prepare("INSERT OR REPLACE INTO docs (col, id, data, updated) VALUES ('meta', 'seed', ?, ?)").bind(JSON.stringify({ at: now }), now));
+  const version = Number(body.version) || 1;
+  stmts.push(db.prepare("INSERT OR REPLACE INTO docs (col, id, data, updated) VALUES ('meta', 'seed', ?, ?)").bind(JSON.stringify({ at: now, version }), now));
   await db.batch(stmts);
   return json({ ok: true, now, seedAt: now });
 }

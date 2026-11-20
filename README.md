@@ -28,6 +28,21 @@ browsers pick them up within ~3 seconds.
 API isn't there (e.g. `python3 -m http.server -d public`), the app runs in local mode and keeps
 data in that browser only.
 
+## Data version
+
+The sample data has a version (`SEED_VERSION` in `seed.js`, now 3). When the site finds older data in
+the database it replaces it with the current sample automatically.
+
+Version 3 adds: camp boundaries (map), contractor / tent type / package / pilgrims / plan per camp and
+tent, nine tent components, the four-tier escalation chain on pilgrim requests (`tier`, `chain` with a
+block reason per tier, `resolved`), and task `dueAt` with picked tents.
+
+## Pilgrim request escalation
+
+Manager (camp) → Supervisor (sector) → General Manager (zone PM) → GPM. Whoever holds a request either
+resolves it or blocks it with a reason, which moves it up one tier. Managers and supervisors do this on
+the mobile app (Alerts › Pilgrim requests); the General Manager and GPM on the Support page.
+
 ## Mobile field app
 
 - **QMS inspector:** scan the tent QR (or enter the tent) → take a photo → AI classification
@@ -50,7 +65,9 @@ data in that browser only.
 | Support | Queue, conversation, AI translations | Replies, templates, escalation level, supervisor, status, Assign & Notify, Create QMS issue from a request |
 
 Calculations (in `public/js/model.js`):
-- **Tent readiness** = weighted components: AC 25, fire safety 25, lighting 15, mattresses 20, sockets 15.
+- **Tent readiness** = 9 components, each 0–100%, weighted: shell & site 20, lighting 10, carpeting 10,
+  sockets 10, AC 15, sleeping units 15, luggage 5, fire safety 10, mosquito traps 5. A component shows
+  **Issue** while an open QMS issue of the matching category sits on that tent.
 - **Camp readiness** = average of checklist % and tent readiness %. Sector and zone % are averages of camps.
 - **Compliance** = criteria approved ÷ criteria inspected (approved + returned).
 - **Task pace** compares work done (tents done/in progress) with the share of the SLA window used.

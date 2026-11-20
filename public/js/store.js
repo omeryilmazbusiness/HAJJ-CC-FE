@@ -96,7 +96,7 @@ function firestoreAdapter(cfg) {
     db = fs.initializeFirestore(app, { ignoreUndefinedProperties: true });
 
     const seedDoc = await fs.getDoc(fs.doc(db, 'meta', 'seed'));
-    if (!seedDoc.exists()) await writeSeed();
+    if (!seedDoc.exists() || seedDoc.data().version !== SEED_VERSION) await a.reset();
 
     // one live listener per collection; first snapshot of each resolves init
     await Promise.all(COLS.map((c) => new Promise((resolve, reject) => {
@@ -159,7 +159,7 @@ function cloudAdapter(first) {
     const s = buildSeed(Date.now());
     const docs = [];
     COLS.forEach((c) => Object.keys(s[c]).forEach((id) => docs.push({ col: c, id, data: s[c][id] })));
-    await api('reset', { docs });
+    await api('reset', { docs, version: SEED_VERSION });
   }
   async function poll() {
     if (polling) return;
@@ -195,7 +195,8 @@ function cloudAdapter(first) {
   a.init = async (cb) => {
     notify = cb;
     let j = first;
-    if (!j.seedAt) { await seed(); j = await api('data'); }
+    // first visit, or data from an older version of the demo: load the current sample
+    if (!j.seedAt || j.seedVersion !== SEED_VERSION) { await seed(); j = await api('data'); }
     applyFull(j);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) { clearTimeout(timer); poll(); } });
     timer = setTimeout(poll, POLL_MS);

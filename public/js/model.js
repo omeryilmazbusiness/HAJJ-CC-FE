@@ -8,7 +8,23 @@ export const ISSUE_FLOW = ['open', 'assigned', 'progress', 'closed'];
 export const TASK_FLOW = ['opened', 'progress', 'blocked', 'done'];
 export const TENT_STATES = ['done', 'progress', 'delayed', 'blocked', 'pending'];
 export const CATS = ['electrical', 'power', 'fire', 'hvac', 'plumbing', 'lighting', 'egress', 'bedding', 'structure', 'service'];
-export const TICKET_TO_ISSUE_CAT = { ac: 'hvac', safety: 'electrical', water: 'plumbing', bedding: 'bedding', food: 'service' };
+export const TICKET_TO_ISSUE_CAT = { ac: 'hvac', safety: 'electrical', water: 'plumbing', sanitation: 'plumbing', bedding: 'bedding', food: 'service', medical: 'service', transport: 'service' };
+export const TICKET_CATS = ['ac', 'safety', 'water', 'sanitation', 'medical', 'food', 'transport', 'bedding'];
+
+/* ---------- pilgrim request escalation: Manager → Supervisor → General Manager → GPM ---------- */
+export const TIERS = ['manager', 'supervisor', 'gm', 'gpm'];
+// Who holds a request at each tier (a person code or a desk role).
+export function tierOwner(t, tier) {
+  if (tier === 'manager') return campManager(t.camp);
+  if (tier === 'supervisor') return supervisorFor(t.camp);
+  if (tier === 'gm') return t.zone === 'mina' ? 'Mina PM' : 'Arafat PM';
+  return 'GPM';
+}
+export const nextTier = (tier) => TIERS[Math.min(TIERS.length - 1, TIERS.indexOf(tier) + 1)];
+// Requests a person or desk role must act on now.
+export function ticketsFor(data, who) {
+  return Object.values(data.tickets).filter((t) => t.status !== 'resolved' && tierOwner(t, t.tier || 'manager') === who);
+}
 
 // Field staff. role: manager | supervisor
 export const PEOPLE = {
@@ -38,17 +54,40 @@ export function tentIds(camp) {
   for (let i = 0; i < camp.tentCount; i++) out.push(camp.tentStart + i);
   return out;
 }
+// Nine tent components (progress 0–100 each). Order matches the 3D markers 1–9:
+// shell & site prep, lighting, carpeting, power sockets, AC, sleeping units, luggage storage, fire safety, mosquito traps.
+export const COMPONENTS = ['shell', 'lighting', 'carpet', 'sockets', 'hvac', 'sleeping', 'luggage', 'fire', 'mosquito'];
+export const PART_W = [20, 10, 10, 10, 15, 15, 5, 10, 5];
+// Which open QMS issue category flags which component as "Issue".
+export const CAT_TO_COMPONENT = { structure: 0, egress: 0, lighting: 1, electrical: 3, power: 3, hvac: 4, bedding: 5, fire: 7, plumbing: 0 };
 export function tentParts(camp, n) {
   const p = camp.tents && camp.tents[tKey(n)];
-  return Array.isArray(p) && p.length === 5 ? p : [false, false, false, false, false];
+  return Array.isArray(p) && p.length === COMPONENTS.length ? p.map((v) => Math.max(0, Math.min(100, +v || 0))) : COMPONENTS.map(() => 0);
 }
-// Component weights (sum 100): AC, fire safety, lighting, mattresses, power sockets.
-export const PART_W = [25, 25, 15, 20, 15];
-export function partsPct(parts) { return parts.reduce((s, on, i) => s + (on ? PART_W[i] : 0), 0); }
+export function partsPct(parts) { return Math.round(parts.reduce((s, v, i) => s + v * PART_W[i], 0) / 100); }
 export function tentPct(camp, n) { return partsPct(tentParts(camp, n)); }
+export const partsDone = (parts) => parts.filter((v) => v >= 100).length;
+// Per-component state for a tent: done | progress | pending | issue (an open QMS issue on that component)
+export function componentStates(data, camp, n) {
+  const parts = tentParts(camp, n);
+  const flagged = {};
+  Object.values(data.issues).forEach((i) => {
+    if (i.status === 'closed' || i.zone !== camp.zone || i.sector !== camp.sector || i.camp !== camp.no || i.tent !== n) return;
+    const c = CAT_TO_COMPONENT[i.cat];
+    if (c !== undefined) flagged[c] = i;
+  });
+  return parts.map((v, k) => ({ k, pct: v, state: flagged[k] ? 'issue' : v >= 100 ? 'done' : v > 0 ? 'progress' : 'pending', issue: flagged[k] || null }));
+}
+// Tent facts: camp defaults, overridden per tent in tmeta.
+export function tentInfo(camp, n) {
+  const m = (camp.tmeta && camp.tmeta[tKey(n)]) || {};
+  return { contractor: m.contractor || camp.contractor || '', type: m.type || camp.tentType || 'standard', pkg: m.pkg || camp.package || 'A',
+    pilgrims: m.pilgrims || camp.pilgrimsPerTent || 0, plan: m.plan !== undefined ? m.plan : (camp.plan || 0), notes: m.notes || {}, at: m.at, by: m.by, auth: m.auth };
+}
 export function tentBand(pct) { return pct === 100 ? 'v' : pct === 0 ? 'n' : 'p'; }
 
 export function campStats(camp) {
+  // tentsPct = average tent readiness; checkPct = ministry checklist items approved
   let parts = 0;
   const ids = tentIds(camp);
   const bands = { v: 0, p: 0, n: 0 };
@@ -144,7 +183,7 @@ export function sortBySevThenNew(a, b) {
 }
 
 /* ---------- tasks ---------- */
-export function taskDue(t) { return t.createdAt + t.slaH * 3600e3; }
+export function taskDue(t) { return t.dueAt || (t.createdAt + t.slaH * 3600e3); }
 export function taskTents(t) {
   return Object.keys(t.tents || {}).map((k) => Object.assign({ n: parseInt(k.slice(1), 10), key: k }, t.tents[k]))
     .sort((a, b) => a.n - b.n);

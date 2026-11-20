@@ -4,6 +4,7 @@ import { store } from './store.js';
 import { STR, TEMPLATES } from './i18n.js';
 import * as M from './model.js';
 import { readSheet } from './xlsx.js';
+import { drawMap } from './map.js';
 
 const LANG = document.documentElement.lang === 'ar' ? 'ar' : 'en';
 const L = STR[LANG];
@@ -16,7 +17,7 @@ const S = {
   route: 'dashboard', role: savedRole(), tab: 'arafat', sector: { arafat: 'TR', mina: 'TR' }, issueZone: '',
   campId: 'arafat-TR-01', tent: 104, view: 'persp', wire: false, part: 0,
   tentF: { status: [], rate: [] }, qmsF: { zone: 'all', sev: 'all' }, taskF: { zone: 'all', prio: 'all', who: 'all' },
-  ticket: 'P1452', ticketF: 'all', pop: null, menu: false, resetArm: false, modal: null, drafts: {}, toast: null, ready: false, loadErr: ''
+  ticket: '', ticketF: 'mine', pop: null, menu: false, resetArm: false, modal: null, drafts: {}, toast: null, ready: false, loadErr: ''
 };
 
 /* ---------------- helpers ---------------- */
@@ -54,6 +55,7 @@ const IC = {
   clip: sv('<rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4h6v3H9z"/><path d="m9 13 2 2 4-4"/>', 18),
   users: sv('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7"/><path d="M18 14a6 6 0 0 1 3.5 6"/>', 18),
   user: sv('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>', 14),
+  target: sv('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/>', 15),
   chev: sv('<path d="m6 9 6 6 6-6"/>', 14),
   right: '<span class="flip" style="display:inline-flex">' + sv('<path d="M5 12h14"/><path d="m13 6 6 6-6 6"/>', 14) + '</span>',
   left: '<span class="flip" style="display:inline-flex">' + sv('<path d="M19 12H5"/><path d="m11 6-6 6 6 6"/>', 14) + '</span>',
@@ -145,6 +147,7 @@ function render() {
     if (scrollers[k] !== undefined) el.scrollTop = scrollers[k];
     else if (el.dataset.scrollEnd) el.scrollTop = el.scrollHeight;
   });
+  placeMap();
   if (fid) {
     const el = document.getElementById(fid);
     if (el) { el.focus({ preventScroll: true }); if (sel && el.setSelectionRange) try { el.setSelectionRange(sel[0], sel[1]); } catch (e) { /* not a text field */ } }
@@ -170,14 +173,16 @@ function kpis(z) {
 }
 function regional(z) {
   const zs = M.zoneStats(D(), z);
-  const sel = zs.sectors.find((s) => s.code === S.sector[z]) || zs.sectors[0];
-  if (!sel) return '';
+  if (!zs.sectors.length) return '';
+  const ranked = zs.sectors.slice().sort((a, b) => b.pct - a.pct);
+  const pair = ranked.length > 1 ? [ranked[0], ranked[ranked.length - 1]] : ranked;
+  const sel = pair.find((s) => s.code === S.sector[z]) || pair[0];
   const bandColor = { ok: 'var(--green)', risk: 'var(--blue)', crit: 'var(--red)' };
   const bandIcon = { ok: IC.check, risk: IC.clock, crit: IC.shield };
-  return '<section class="panel" style="flex:7 1 600px" aria-label="' + esc(L.regional(zn(z))) + '"><div class="row between"><h2>' + esc(L.regional(zn(z))) + '</h2><span class="small muted">' + esc(L.regionalHint(zs.campCount)) + '</span></div>' +
-    '<div class="cards">' + zs.sectors.map((s) => {
+  return '<section class="panel" style="flex:4 1 380px" aria-label="' + esc(L.regional(zn(z))) + '"><div class="row between"><h2>' + esc(L.regional(zn(z))) + '</h2><span class="small muted">' + esc(L.hiLo(zs.sectors.length)) + '</span></div>' +
+    '<div class="cards">' + pair.map((s, k) => {
       const on = s.code === sel.code;
-      return '<button type="button" class="sector" data-act="sector" data-id="' + s.code + '" aria-pressed="' + on + '"><span class="row between" style="width:100%"><span style="font-size:16px;font-weight:600">' + esc(sn(s.code)) + '</span><span style="font-size:20px;font-weight:700;color:' + (on ? 'var(--blue)' : 'var(--text)') + '">' + round(s.pct) + '%</span></span>' +
+      return '<button type="button" class="sector" data-act="sector" data-id="' + s.code + '" aria-pressed="' + on + '"><span class="row between" style="width:100%"><span class="row" style="gap:8px"><span style="font-size:16px;font-weight:600">' + esc(sn(s.code)) + '</span><span class="pill ' + (k === 0 ? 'p-green' : 'p-red') + '">' + esc(k === 0 ? L.highest : L.lowest) + '</span></span><span style="font-size:20px;font-weight:700;color:' + (on ? 'var(--blue)' : 'var(--text)') + '">' + round(s.pct) + '%</span></span>' +
         '<span class="bar"><span style="width:' + round(s.pct) + '%;background:' + (on ? 'var(--blue)' : '#64748b') + '"></span></span><span class="small muted">' + esc(L.campsN(s.camps.length)) + '</span>' +
         '<span class="row small" style="gap:4px 12px;font-weight:600"><span style="color:var(--green-t)" title="' + esc(L.bands.ok) + '">' + IC.check + ' ' + s.ok + '</span><span style="color:var(--amber-t)" title="' + esc(L.bands.risk) + '">' + IC.glass + ' ' + s.risk + '</span><span style="color:var(--red-t)" title="' + esc(L.bands.crit) + '">' + IC.shield + ' ' + s.crit + '</span></span></button>';
     }).join('') + '</div>' +
@@ -188,6 +193,50 @@ function regional(z) {
         '<span class="bar grow" style="height:4px"><span style="width:' + p + '%;background:' + bandColor[c.band] + '"></span></span><span style="flex:0 0 40px;text-align:end;font-weight:600">' + p + '%</span><span class="small muted" style="flex:0 0 64px">' + esc(L.tentsN(c.camp.tentCount)) + '</span>' +
         '<span style="display:flex;color:' + bandColor[c.band] + '" title="' + esc(L.bands[c.band]) + '">' + bandIcon[c.band] + '</span></button>';
     }).join('') + '</div></div></section>';
+}
+// Camp Boundaries: camp polygons (stored per camp) over aerial or street tiles.
+function mapPanel(z) {
+  const zd = D().zones[z] || {};
+  const mv = mapView(z);
+  const c = (zd.map && zd.map.center) || [21.355, 39.984];
+  const my = (zd.map && zd.map.myMapsUrl) || ('https://www.google.com/maps/@' + c[0] + ',' + c[1] + ',' + (mv.zoom - 1) + 'z/data=!3m1!1e3');
+  return '<section class="panel" style="flex:4 1 380px;gap:10px" aria-label="' + esc(L.boundaries) + '"><div class="row between"><h2>' + esc(L.boundaries) + '</h2>' +
+    '<div class="seg sm">' + [['aerial', L.aerial], ['map', L.liveMap]].map((m) => '<button type="button" data-act="mapMode" data-id="' + m[0] + '" aria-pressed="' + (mv.mode === m[0]) + '">' + esc(m[1]) + '</button>').join('') + '</div></div>' +
+    '<div class="mapwrap"><div id="map-slot" class="map"></div><a class="map-link" href="' + esc(my) + '" target="_blank" rel="noopener">' + esc(L.openMyMaps) + ' ↗</a>' +
+    '<div class="map-ctl"><button type="button" data-act="mapZoom" data-id="1" aria-label="' + esc(L.zoomIn) + '">+</button><button type="button" data-act="mapZoom" data-id="-1" aria-label="' + esc(L.zoomOut) + '">−</button><button type="button" data-act="mapReset" aria-label="' + esc(L.recenter) + '">⟲</button></div>' +
+    '<div class="map-legend"><span><i class="lg green"></i>' + esc(L.bands.ok) + '</span><span><i class="lg blue"></i>' + esc(L.bands.risk) + '</span><span><i class="lg red"></i>' + esc(L.bands.crit) + '</span></div></div></section>';
+}
+const MAPV = {};
+// centre of all camp boundaries in a zone (falls back to the zone's stored centre)
+function homeCenter(z) {
+  const pts = [];
+  M.zoneCamps(D(), z).forEach((c) => (c.boundary || []).forEach((q) => pts.push(q)));
+  if (!pts.length) return (((D().zones[z] || {}).map || {}).center || [21.355, 39.984]).slice();
+  const la = pts.map((q) => q[0]), ln = pts.map((q) => q[1]);
+  return [(Math.min(...la) + Math.max(...la)) / 2, (Math.min(...ln) + Math.max(...ln)) / 2];
+}
+function mapView(z) {
+  if (!MAPV[z]) { MAPV[z] = { center: homeCenter(z), zoom: ((D().zones[z] || {}).map || {}).zoom || 16, mode: 'aerial' }; }
+  return MAPV[z];
+}
+let mapEl = null, mapSig = '';
+function placeMap() {
+  const slot = document.getElementById('map-slot');
+  if (!slot) return;
+  const z = S.tab;
+  const tone = { ok: 'green', risk: 'blue', crit: 'red' };
+  const polys = M.zoneCamps(D(), z).filter((c) => c.boundary).map((c) => {
+    const st = M.campStats(c), band = M.campBand(st.pct);
+    return { id: c.id, pts: c.boundary, tone: tone[band], on: c.sector === S.sector[z], short: String(c.no), label: sn(c.sector) + ' · ' + L.camp(c.no) + ' · ' + round(st.pct) + '%' };
+  });
+  const mv = mapView(z);
+  const sig = z + mv.mode + JSON.stringify(polys.map((p) => p.tone + p.on));
+  if (!mapEl) { mapEl = document.createElement('div'); mapEl.className = 'map-inner'; }
+  slot.appendChild(mapEl);
+  if (sig !== mapSig || mapEl.dataset.w !== String(slot.clientWidth)) {
+    mapSig = sig; mapEl.dataset.w = String(slot.clientWidth);
+    drawMap(mapEl, mv, polys, (id) => { S.campId = id; S.tent = M.tentIds(D().camps[id])[0]; location.hash = '#camps'; });
+  }
 }
 function trendPanel(z) {
   const zs = M.zoneStats(D(), z);
@@ -214,8 +263,12 @@ function issuesWidget(defZone) {
   const colIcon = { opened: [IC.minus, 'var(--blue)'], progress: [IC.clock, 'var(--amber)'], blocked: [IC.ban, 'var(--red)'], done: [IC.check, 'var(--green)'] };
   return '<div style="flex:1 1 520px;min-width:0;display:flex;flex-direction:column;gap:14px"><section class="panel" style="gap:8px"><div class="row between"><div class="row"><h2>' + esc(L.issuesW) + '</h2>' +
     '<div class="seg sm">' + zones.map((k) => '<button type="button" data-act="issueZone" data-id="' + k + '" aria-pressed="' + (k === z) + '">' + esc(zn(k)) + '</button>').join('') + '</div></div><a class="link" href="#qms">' + esc(L.viewBoard) + IC.right + '</a></div>' +
-    (list.length ? '<div class="tscroll"><table><tbody>' + list.map((i) => '<tr class="click" data-act="openIssue" data-id="' + i.id + '"><td class="muted" style="white-space:nowrap">' + i.id + '</td><td><strong>' + esc(tx(i.title)) + '</strong></td><td class="soft small">' + esc(sn(i.sector) + ' › ' + L.camp(i.camp) + ' › ' + L.tentL(t3(i.tent))) + '</td><td>' + sevIcon(i.sev) + '</td><td>' + (i.owner ? esc(pn(i.owner)) : '<span style="color:var(--amber-t)">' + esc(L.unassigned) + '</span>') + '</td><td class="muted">' + fmtAge(now() - i.createdAt) + '</td></tr>').join('') + '</tbody></table></div>' : '<span class="small muted">' + esc(L.noIssues) + '</span>') +
+    (list.length ? '<div class="tscroll"><table><tbody>' + list.map((i) => '<tr class="click" data-act="openIssue" data-id="' + i.id + '"><td class="muted" style="white-space:nowrap">' + i.id + '</td><td><strong>' + esc(tx(i.title)) + '</strong></td><td class="soft small">' + esc(sn(i.sector) + ' › ' + L.camp(i.camp) + ' › ' + L.tentL(t3(i.tent))) + '</td><td>' + sevIcon(i.sev) + '</td><td>' + issueStatusIcon(i) + '</td><td>' + (i.owner ? esc(pn(i.owner)) : '<span style="color:var(--amber-t)">' + esc(L.unassigned) + '</span>') + '</td><td class="muted">' + fmtAge(now() - i.createdAt) + '</td></tr>').join('') + '</tbody></table></div>' : '<span class="small muted">' + esc(L.noIssues) + '</span>') +
     '</section><div class="row" style="gap:12px;align-items:stretch">' + M.TASK_FLOW.map((k) => '<a class="counter" href="#tasks" style="color:var(--text)"><span class="row small" style="gap:8px;font-weight:600;color:var(--soft)"><span style="display:flex;color:' + colIcon[k][1] + '">' + colIcon[k][0] + '</span>' + esc(L.taskCols[k]) + '</span><span class="big" style="color:' + colIcon[k][1] + '">' + counts[k] + '</span></a>').join('') + '</div></div>';
+}
+function issueStatusIcon(i) {
+  const m = { open: [IC.target, 'var(--red-t)'], assigned: [IC.user, 'var(--blue-t)'], progress: [IC.clock, 'var(--blue-t)'], closed: [IC.check, 'var(--green)'] }[i.status];
+  return '<span style="display:inline-flex;color:' + (i.blocked ? 'var(--red)' : m[1]) + '" title="' + esc(i.blocked ? L.tst.blocked : L.istatus[i.status]) + '">' + (i.blocked ? IC.ban : m[0]) + '</span>';
 }
 function taskDueCell(t) {
   if (t.status === 'done') return '<span style="color:var(--green-t)">' + esc(L.doneAgo(dur(now() - (t.doneAt || now())))) + '</span>';
@@ -227,8 +280,8 @@ function tasksWidget(z) {
   const stIcon = { opened: [IC.minus, 'var(--blue)'], progress: [IC.clock, 'var(--amber)'], blocked: [IC.ban, 'var(--red)'], done: [IC.check, 'var(--green)'] };
   return '<section class="panel" style="flex:1 1 520px;gap:8px"><div class="row between"><h2 class="row" style="gap:8px"><span style="display:flex;color:var(--blue-t)">' + IC.clip + '</span>' + esc(L.tasksW) + '</h2><div class="row"><a class="link" href="#tasks">' + esc(L.openBoard) + IC.right + '</a>' +
     '<button type="button" class="btn btn-sm" data-act="newTask"' + (isGM() ? '' : ' disabled title="' + esc(L.gmOnlyShort) + '"') + '>' + IC.plus + esc(L.newTask) + '</button></div></div>' +
-    '<div class="tscroll"><table><thead><tr>' + L.thTasks.map((h, i) => '<th' + (i === 1 ? ' style="width:45%"' : '') + '>' + esc(h) + '</th>').join('') + '<th></th></tr></thead><tbody>' +
-    list.map((t) => '<tr class="click" data-act="openTask" data-id="' + t.id + '"><td class="muted">' + t.id + '</td><td><strong>' + esc(tx(t.title)) + '</strong> <span class="muted small">· ' + esc(t.tent ? L.tentL(t3(t.tent)) : L.camp(t.camp)) + '</span></td><td><span class="row" style="gap:8px">' + avatar(t.assignee) + esc(t.assignee ? pn(t.assignee) : L.unassigned) + '</span></td><td style="text-align:start">' + taskDueCell(t) + '</td><td><span style="display:inline-flex;color:' + stIcon[t.status][1] + '" title="' + esc(L.tstatus[t.status]) + '">' + stIcon[t.status][0] + '</span></td></tr>').join('') +
+    '<div class="tscroll"><table><thead><tr>' + L.thTasks.slice(0, 3).map((h, i) => '<th' + (i === 1 ? ' style="width:45%"' : '') + '>' + esc(h) + '</th>').join('') + '<th></th><th></th><th>' + esc(L.thTasks[3]) + '</th></tr></thead><tbody>' +
+    list.map((t) => '<tr class="click" data-act="openTask" data-id="' + t.id + '"><td class="muted">' + t.id + '</td><td><strong>' + esc(tx(t.title)) + '</strong> <span class="muted small">· ' + esc(t.tent ? L.tentL(t3(t.tent)) : L.camp(t.camp)) + '</span></td><td><span class="row" style="gap:8px">' + avatar(t.assignee) + esc(t.assignee ? pn(t.assignee) : L.unassigned) + '</span></td><td><span style="display:inline-flex;color:' + stIcon[t.status][1] + '" title="' + esc(L.tstatus[t.status]) + '">' + stIcon[t.status][0] + '</span></td><td>' + prioIcon(t.prio) + '</td><td>' + taskDueCell(t) + '</td></tr>').join('') +
     '</tbody></table></div></section>';
 }
 function feedbackPanel() {
@@ -247,7 +300,7 @@ function dashboard() {
   const z = S.tab === 'feedback' ? zones[0] : S.tab;
   let html = '<main class="page"><nav class="seg" aria-label="Zones" style="align-self:flex-start">' + tab('arafat', IC.layers) + tab('mina', IC.tri) + tab('feedback', IC.msg, openTickets) + '</nav>';
   if (S.tab === 'feedback') html += feedbackPanel();
-  else html += kpis(z) + '<div class="split">' + regional(z) + trendPanel(z) + '</div>';
+  else html += kpis(z) + '<div class="split">' + regional(z) + mapPanel(z) + trendPanel(z) + '</div>';
   html += '<div class="split">' + issuesWidget(z) + tasksWidget(z) + '</div></main>';
   return html;
 }
@@ -295,7 +348,7 @@ function camps() {
   for (let i = 0; i < 10; i++) chk.push(Object.assign({ i }, (camp.checklist && camp.checklist[M.ckKey(i)]) || { s: 'pending' }));
   const ids = M.tentIds(camp);
   if (ids.indexOf(S.tent) < 0) S.tent = ids[0];
-  const sel = S.tent, selPct = M.tentPct(camp, sel), selParts = M.tentParts(camp, sel).filter(Boolean).length, selIssues = openIssuesAt(camp, sel);
+  const sel = S.tent, selPct = M.tentPct(camp, sel), selParts = M.partsDone(M.tentParts(camp, sel)), selIssues = openIssuesAt(camp, sel);
   return '<main class="page"><div class="row between"><div class="row picker" style="gap:8px"><span style="display:flex;color:var(--blue-t)">' + IC.layers + '</span>' + zoneSel + '<span class="muted">›</span>' + secSel + '<span class="muted">›</span>' + campSel + '</div>' +
     '<div class="row"><a class="btn btn-plain" href="qr?camp=' + camp.id + '" target="_blank" rel="noopener">' + IC.grid + esc(L.printQr) + '</a><button type="button" class="btn btn-plain" data-act="exportChecklist">' + IC.download + esc(L.exportChecklist) + '</button></div></div>' +
     '<div class="split" style="align-items:flex-start">' +
@@ -325,33 +378,80 @@ function camps() {
 }
 
 /* ================= INSPECTOR ================= */
-const MARKS = { persp: [[150, 190], [312, 190], [180, 100], [200, 222], [108, 165]], front: [[130, 200], [245, 215], [200, 110], [150, 235], [270, 235]], top: [[105, 105], [300, 195], [200, 150], [200, 200], [120, 212]] };
+// Isometric tent model (SVG). Points are in tent space: x along the length (0–10), y across (0–4), z up.
+function iso(x, y, z) { return [136 + (x - y) * 26, 118 + (x + y) * 12 - z * 28]; }
+const ptsStr = (list) => list.map((q) => iso(q[0], q[1], q[2]).map((v) => v.toFixed(1)).join(',')).join(' ');
+// Marker anchors for components 1–9 (shell, lighting, carpet, sockets, AC, sleeping, luggage, fire safety, mosquito)
+const ANCHORS = [[0, 4, 2.6], [7, 2, 3.4], [4.5, 2.6, 0.2], [6.5, 4, 0.7], [5, 2, 3.6], [3, 1.6, 0.4], [6.2, 1.4, 0.4], [10, 1.2, 1.1], [1.3, 2, 3.1]];
+function tentModel(states, cut, zoom) {
+  const L = 10, W = 4, h = 2, r = 3.4;
+  const face = (list, cls) => '<polygon class="tm ' + cls + '" points="' + ptsStr(list) + '"/>';
+  let g = '';
+  // floor + carpet grid
+  g += face([[0, 0, 0], [L, 0, 0], [L, W, 0], [0, W, 0]], 'floor');
+  for (let x = 1; x < L; x++) g += '<polyline class="tm grid" points="' + ptsStr([[x, 0, 0], [x, W, 0]]) + '"/>';
+  // back walls and roof (always), interior when cut away
+  g += face([[0, 0, 0], [L, 0, 0], [L, 0, h], [0, 0, h]], 'wall');
+  g += face([[0, 0, 0], [0, W, 0], [0, W, h], [0, W / 2, r], [0, 0, h]], 'wall');
+  g += face([[0, 0, h], [L, 0, h], [L, W / 2, r], [0, W / 2, r]], 'roof');
+  if (cut) {
+    for (let x = 0.6; x < L - 0.4; x += 0.9) for (const y of [0.5, 3.0]) {
+      g += face([[x, y, 0.35], [x + 0.6, y, 0.35], [x + 0.6, y + 0.5, 0.35], [x, y + 0.5, 0.35]], 'bed');
+    }
+    [[1.2, 0.05], [5, 0.05], [8.6, 0.05]].forEach(([x, y]) => { g += face([[x, y, 1.1], [x + 1.4, y, 1.1], [x + 1.4, y, 1.7], [x, y, 1.7]], 'ac' + (states[4].state === 'issue' ? ' bad' : '')); });
+    g += '<polyline class="tm lamp" points="' + ptsStr([[0.5, W / 2, r - 0.15], [L - 0.5, W / 2, r - 0.15]]) + '"/>';
+  } else {
+    g += face([[0, W, 0], [L, W, 0], [L, W, h], [0, W, h]], 'wall front');
+    g += face([[0, W, h], [L, W, h], [L, W / 2, r], [0, W / 2, r]], 'roof front');
+  }
+  g += face([[L, 0, 0], [L, W, 0], [L, W, h], [L, W / 2, r], [L, 0, h]], 'wall end');
+  for (let x = 0; x <= L; x += 2.5) g += '<polyline class="tm rib" points="' + ptsStr([[x, 0, h], [x, W / 2, r], [x, W, h]]) + '"/>';
+  const vb = [0, 0, 420, 320].map((v, i) => (i < 2 ? v + (i === 0 ? 210 : 160) * (1 - 1 / zoom) : v / zoom));
+  return '<svg role="img" viewBox="' + vb.map((v) => v.toFixed(1)).join(' ') + '" class="tent3d">' + g + '</svg>';
+}
+const STATE_TONE = { done: 'g', progress: 'a', issue: 'r', pending: 'n' };
 function inspector() {
   const camp = currentCamp();
   if (!camp) return '<main class="page"></main>';
   const n = M.tentIds(camp).indexOf(S.tent) >= 0 ? S.tent : M.tentIds(camp)[0];
-  const parts = M.tentParts(camp, n), pct = M.partsPct(parts);
-  const meta = (camp.tmeta && camp.tmeta[M.tKey(n)]) || {};
-  const op = S.wire ? '.04' : '.9';
-  const shape = S.view === 'persp' ?
-    '<ellipse cx="205" cy="212" rx="185" ry="70" fill="none" stroke="#2a3857" stroke-dasharray="4 5"/><polygon class="face" points="280,105 330,130 180,55 130,30" fill="#23365c" fill-opacity="' + op + '"/><polygon class="face" points="80,105 230,180 280,105 130,30" fill="#3d5a94" fill-opacity="' + op + '"/><polygon class="face" points="80,175 230,250 230,180 80,105" fill="#2c4270" fill-opacity="' + op + '"/><polygon class="face" points="230,250 330,200 330,130 280,105 230,180" fill="#344e84" fill-opacity="' + op + '"/><polygon class="face" points="265,232.5 295,217.5 295,167.5 265,182.5" fill="#0a1120" fill-opacity="' + op + '"/>'
-    : S.view === 'front' ? '<path d="M70,250 H330" fill="none" stroke="#2a3857" stroke-dasharray="4 5"/><polygon class="face" points="110,250 290,250 290,140 200,70 110,140" fill="#344e84" fill-opacity="' + op + '"/><rect class="face" x="180" y="180" width="40" height="70" fill="#0a1120" fill-opacity="' + op + '"/>'
-      : '<rect class="face" x="80" y="70" width="240" height="80" fill="#3d5a94" fill-opacity="' + op + '"/><rect class="face" x="80" y="150" width="240" height="80" fill="#2c4270" fill-opacity="' + op + '"/><path class="face" d="M320,175 H340 V205 H320" fill="none"/>';
-  const pend = L.parts.filter((p, i) => !parts[i]);
-  return '<main class="page" style="max-width:1440px"><div class="row between"><div><h1 class="row" style="gap:10px"><span style="display:flex;color:var(--blue-t)">' + IC.cube + '</span>' + esc(L.inspTitle(camp.no, n)) + '</h1><span class="small muted">' + esc(L.loc(zn(camp.zone), sn(camp.sector), camp.no, '#' + n)) + '</span></div><a class="btn" href="#camps">' + IC.left + esc(L.camp(camp.no)) + '</a></div>' +
-    '<div class="split"><section class="panel" style="flex:6 1 480px;padding:16px;border-color:var(--blue-line);background:var(--bar)" aria-label="3D"><div class="row between"><span class="pill p-blue" style="border:1px solid var(--blue-line)">' + IC.cube + esc(L.typeB) + '</span><span class="small muted">' + esc(L.dragHint) + '</span></div>' +
-    '<div class="stage" dir="ltr"><svg role="img" aria-label="' + esc(L.tentL('#' + n) + ', ' + L.views[S.view]) + '" viewBox="0 0 400 300">' + shape + '</svg>' +
-    L.parts.map((p, i) => { const pos = MARKS[S.view][i], done = parts[i]; return '<button type="button" class="marker' + (done ? '' : ' pend') + '" data-act="part" data-id="' + i + '" aria-pressed="' + (S.part === i) + '" aria-label="' + esc(L.compAria(i + 1, p, done ? L.done : L.pending)) + '" style="left:' + pos[0] / 4 + '%;top:' + pos[1] / 3 + '%"><span>' + (i + 1) + '</span></button>'; }).join('') + '</div>' +
-    '<div class="row" style="justify-content:center;gap:8px">' + ['persp', 'front', 'top'].map((v) => '<button type="button" class="chipbtn" data-act="view" data-id="' + v + '" aria-pressed="' + (S.view === v) + '">' + esc(L.views[v]) + '</button>').join('') + '<button type="button" class="chipbtn" data-act="wire" aria-pressed="' + S.wire + '">' + esc(L.wire) + '</button></div></section>' +
-    '<div style="flex:4 1 360px;min-width:0;display:flex;flex-direction:column;gap:16px"><section class="panel" style="flex-direction:row;flex-wrap:wrap;align-items:center;gap:20px"><div style="position:relative;flex:0 0 104px;height:104px"><svg aria-hidden="true" viewBox="0 0 104 104" style="width:104px;height:104px;transform:rotate(-90deg)"><circle cx="52" cy="52" r="44" fill="none" stroke="#1c2740" stroke-width="10"/>' +
-    (pct ? '<circle cx="52" cy="52" r="44" fill="none" stroke="#38bdf8" stroke-width="10" stroke-linecap="round" stroke-dasharray="' + (pct * 2.765).toFixed(1) + ' 276.5"/>' : '') + '</svg><span style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700">' + pct + '%</span></div>' +
-    '<div class="grow stack" style="flex:1 1 180px"><span class="xs muted" style="font-weight:700;letter-spacing:.08em">' + esc(L.overall) + '</span><span class="pill p-blue" style="align-self:flex-start;border:1px solid var(--blue-line)">' + esc(L.pkg) + '</span><span class="small soft">' + esc(L.pkgLine + ' ' + (pend.length ? L.pendingList(pend.join(LANG === 'ar' ? '، ' : ', ')) : L.allDone)) + '</span>' +
-    (meta.auth ? '<span class="small" style="color:var(--green-t)">' + esc(L.authorized(pn(meta.auth.by), fmtWhen(meta.auth.at))) + '</span>' : '') + '</div></section>' +
-    '<section class="panel" style="gap:8px"><div class="row between"><h2>' + esc(L.compTitle) + '</h2><span class="xs muted">' + esc(L.compHint) + '</span></div>' +
-    L.parts.map((p, i) => '<div class="part" data-on="' + (S.part === i) + '"><button type="button" class="sel" data-act="part" data-id="' + i + '"><span class="num' + (parts[i] ? '' : ' pend') + '" style="background:transparent">' + (i + 1) + '</span><span class="grow">' + esc(p) + '</span></button>' +
-      '<button type="button" class="btn btn-sm ' + (parts[i] ? 'btn-plain' : '') + '" data-act="togglePart" data-id="' + i + '" aria-label="' + esc((parts[i] ? L.markPending : L.markDone) + ': ' + p) + '">' + (parts[i] ? '<span style="color:var(--green);display:flex">' + IC.check + '</span>' + esc(L.done) : '<span style="color:var(--amber);display:flex">' + IC.glass + '</span>' + esc(L.markDone)) + '</button></div>').join('') + '</section></div></div>' +
-    '<footer class="panel" style="flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between;padding:14px 20px"><span class="muted small">' + esc(meta.at ? L.lastUpdate(fmtWhen(meta.at), pn(meta.by)) : L.noUpdate) + '</span><div class="row" style="gap:10px"><button type="button" class="btn btn-plain" data-act="exportTent">' + IC.download + esc(L.exportReport) + '</button>' +
-    '<button type="button" class="btn btn-solid" data-act="authorize"' + (pct === 100 ? '' : ' disabled title="' + esc(L.needAll) + '"') + '>' + IC.tick + esc(L.authorize) + '</button></div></footer></main>';
+  const info = M.tentInfo(camp, n);
+  const st = M.componentStates(D(), camp, n);
+  const pct = M.tentPct(camp, n);
+  if (S.partFor !== camp.id + n) { S.partFor = camp.id + n; const iss = st.find((x) => x.state === 'issue'); S.part = iss ? iss.k : 0; S.cdraft = undefined; }
+  const tz = S.tzoom || 1;
+  const sel = st[S.part] || st[0];
+  const anyIssue = st.find((x) => x.state === 'issue');
+  const chip = anyIssue || sel;
+  const status = pct >= 100 ? ['done', L.compSt.done, 'p-green'] : pct > 0 ? ['progress', L.compSt.progress, 'p-amber'] : ['pending', L.compSt.pending, 'p-grey'];
+  const note = (k) => tx(info.notes[M.COMPONENTS[k]]) || L.running[k](st[k].pct);
+  const running = st.filter((x) => x.state === 'progress' || x.state === 'issue');
+  const stLabel = (x) => '<span class="cst ' + STATE_TONE[x.state] + '">' + ({ done: IC.check, progress: IC.clock, issue: IC.tri, pending: IC.glass })[x.state] + esc(L.compSt[x.state]) + '</span>';
+  const vb = M.tentIds(camp);
+  const ring = (v, r, color, w) => '<circle cx="60" cy="60" r="' + r + '" fill="none" stroke="' + color + '" stroke-width="' + w + '" stroke-linecap="round" stroke-dasharray="' + (v / 100 * 2 * Math.PI * r).toFixed(1) + ' 999"/>';
+  const editor = '<div class="sub stack" style="gap:10px"><div class="row between"><strong>' + (sel.k + 1) + '. ' + esc(L.parts[sel.k]) + '</strong>' + stLabel(sel) + '</div>' +
+    (sel.issue ? '<button type="button" class="link" data-act="openIssue" data-id="' + sel.issue.id + '">' + IC.tri + esc(sel.issue.id + ' · ' + tx(sel.issue.title)) + '</button>' : '') +
+    '<div class="row" style="gap:10px"><input type="range" min="0" max="100" step="5" id="comp-pct" data-cpct="1" value="' + (S.cdraft !== undefined ? S.cdraft : sel.pct) + '" style="flex:1" aria-label="' + esc(L.progressPct) + '"><strong id="comp-pct-v" style="width:44px;text-align:end">' + (S.cdraft !== undefined ? S.cdraft : sel.pct) + '%</strong></div>' +
+    '<div class="row" style="gap:6px"><button type="button" class="btn btn-sm btn-plain" data-act="compSet" data-id="0">' + esc(L.compSt.pending) + '</button><button type="button" class="btn btn-sm btn-plain" data-act="compSet" data-id="50">50%</button><button type="button" class="btn btn-sm btn-plain" data-act="compSet" data-id="100">' + esc(L.compSt.done) + '</button>' +
+    '<button type="button" class="btn btn-sm btn-solid" data-act="compSave" style="margin-inline-start:auto">' + esc(L.saveComp) + '</button></div></div>';
+  return '<main class="page" style="max-width:1500px"><div class="row between"><div class="row" style="gap:12px"><span class="ticon">' + IC.cube + '</span><div><h1>' + esc(L.tentL(t3(n))) + '</h1><span class="small muted">' + esc(L.tentSub(camp.no, zn(camp.zone), info.pkg, 1447)) + '</span></div></div>' +
+    '<div class="row"><span class="pill ' + status[2] + '">' + IC.clock + esc(status[1] + ' · ' + pct + '%') + '</span><a class="x" href="#camps" aria-label="' + esc(L.close) + '">' + IC.x + '</a></div></div>' +
+    '<div class="split"><section class="panel stage3d" style="flex:6 1 520px" aria-label="3D">' +
+    '<div class="pilg">' + IC.users + '<strong>' + info.pilgrims + '</strong><span class="small muted">' + esc(L.pilgrims) + '</span></div>' +
+    '<div class="stage" dir="ltr">' + tentModel(st, !!S.cut, tz) +
+    st.map((x) => { const q = iso.apply(null, ANCHORS[x.k]); const zx = 210 + (q[0] - 210) * tz, zy = 160 + (q[1] - 160) * tz; return '<button type="button" class="mk ' + STATE_TONE[x.state] + (S.part === x.k ? ' on' : '') + '" data-act="part" data-id="' + x.k + '" style="left:' + (zx / 4.2).toFixed(1) + '%;top:' + (zy / 3.2).toFixed(1) + '%" aria-label="' + esc(L.compAria(x.k + 1, L.parts[x.k], L.compSt[x.state])) + '">' + (x.k + 1) + '</button>'; }).join('') + '</div>' +
+    '<div class="row between"><button type="button" class="chipline' + (chip.state === 'issue' ? ' bad' : '') + '" data-act="' + (chip.issue ? 'openIssue' : 'part') + '" data-id="' + (chip.issue ? chip.issue.id : chip.k) + '">' + (chip.state === 'issue' ? IC.tri : '') + esc(L.parts[chip.k]) + IC.right + '</button>' +
+    '<div class="row" style="gap:6px"><button type="button" class="btn btn-sm btn-plain" data-act="tzoom" data-id="-1" aria-label="' + esc(L.zoomOut) + '">−</button><button type="button" class="btn btn-sm btn-plain" data-act="tzoom" data-id="1" aria-label="' + esc(L.zoomIn) + '">+</button><button type="button" class="chipbtn" data-act="cut" aria-pressed="' + !!S.cut + '">' + esc(L.cutaway) + '</button></div></div></section>' +
+    '<div style="flex:4 1 380px;min-width:0;display:flex;flex-direction:column;gap:14px">' +
+    '<section class="panel facts"><div><span class="xs muted">' + esc(L.contractor) + '</span><strong>' + esc(info.contractor) + '</strong></div><div><span class="xs muted">' + esc(L.tentType) + '</span><strong>' + esc(L.ttypes[info.type] || info.type) + '</strong></div><div><span class="xs muted">' + esc(L.packageL) + '</span><strong>' + esc(L.pkgName(info.pkg)) + '</strong></div></section>' +
+    '<section class="panel" style="gap:12px"><div class="row" style="gap:20px;align-items:center"><svg viewBox="0 0 120 120" width="120" height="120" style="transform:rotate(-90deg)" aria-hidden="true"><circle cx="60" cy="60" r="50" fill="none" stroke="#1c2740" stroke-width="10"/>' + ring(pct, 50, '#38bdf8', 10) + '<circle cx="60" cy="60" r="38" fill="none" stroke="#1c2740" stroke-width="4"/>' + ring(info.plan, 38, '#818cf8', 4) + '</svg>' +
+    '<div class="stack" style="gap:6px"><strong style="font-size:30px;line-height:1">' + pct + '%</strong><span style="font-weight:600">' + esc(L.compPlan) + '</span><div class="row" style="gap:18px"><div class="stack" style="gap:0"><span class="xs muted">' + esc(L.planL) + '</span><strong style="font-size:20px;color:#a5b4fc">' + info.plan + '%</strong></div><div class="stack" style="gap:0"><span class="xs muted">' + esc(L.pilgrims) + '</span><strong style="font-size:20px">' + info.pilgrims + '</strong></div></div>' +
+    (pct < info.plan ? '<span class="small" style="color:var(--amber-t)">' + esc(L.behindPlan(info.plan - pct)) + '</span>' : '') + '</div></div>' +
+    '<span class="xs muted" style="font-weight:700;letter-spacing:.08em">' + esc(L.runningNow) + '</span>' +
+    (running.length ? running.map((x) => '<button type="button" class="runrow' + (x.state === 'issue' ? ' bad' : '') + '" data-act="part" data-id="' + x.k + '"><span class="dotc ' + STATE_TONE[x.state] + '"></span><span class="grow">' + esc(note(x.k)) + '</span><strong>' + x.pct + '%</strong></button>').join('') : '<span class="small muted">' + esc(L.nothingRunning) + '</span>') + '</section>' +
+    '<section class="panel" style="gap:6px"><div class="row between"><h2>' + esc(L.compTitle) + '</h2><span class="xs muted">' + esc(L.compHint) + '</span></div>' +
+    st.map((x) => '<button type="button" class="comprow' + (S.part === x.k ? ' on' : '') + (x.state === 'issue' ? ' bad' : '') + '" data-act="part" data-id="' + x.k + '"><span class="muted" style="width:18px">' + (x.k + 1) + '</span><span class="grow">' + esc(L.parts[x.k]) + '</span>' + stLabel(x) + '</button>' + (S.part === x.k ? editor : '')).join('') + '</section></div></div>' +
+    '<footer class="panel" style="flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between;padding:14px 20px"><span class="muted small">' + esc(info.at ? L.lastUpdate(fmtWhen(info.at), pn(info.by)) : L.noUpdate) + '</span><div class="row" style="gap:10px"><button type="button" class="btn btn-plain" data-act="exportTent">' + IC.download + esc(L.exportReport) + '</button>' +
+    '<a class="btn btn-solid" href="#camps">' + IC.tick + esc(L.okay) + '</a></div></footer></main>';
 }
 
 /* ================= QMS BOARD ================= */
@@ -510,24 +610,29 @@ function tentEditor(t, x, m) {
 function campOptions(zone, sector, selNo) {
   return M.sectorCamps(D(), zone, sector).map((c) => '<option value="' + c.no + '"' + (String(c.no) === String(selNo) ? ' selected' : '') + '>' + esc(L.camp(c.no)) + '</option>').join('');
 }
+const SLA_OPTS = [2, 4, 6, 8, 12, 24, 48, 72];
 function newTaskModal(m) {
-  const f = m.form, gm = isGM();
-  const issues = Object.values(D().issues).filter((i) => inScope(i.zone) && i.status !== 'closed');
+  const f = m.form, gm = isGM(), dis = gm ? '' : ' disabled';
   const opt = (v, label, cur) => '<option value="' + v + '"' + (String(cur) === String(v) ? ' selected' : '') + '>' + esc(label) + '</option>';
-  return '<div class="modal mid" role="dialog" aria-modal="true" aria-labelledby="nt"><div class="mhead"><h2 id="nt" class="row" style="gap:8px;font-size:18px"><span style="color:var(--blue-t);display:flex">' + IC.plus + '</span>' + esc(L.createNew) + '</h2><button type="button" class="x" data-act="closeModal" aria-label="' + esc(L.close) + '">' + IC.x + '</button></div>' +
-    '<div class="mbody"><div class="banner' + (gm ? '' : ' warn') + '"><span style="display:flex">' + IC.okShield + '</span>' + esc(L.gmOnly) + '</div>' +
-    '<label class="f">' + esc(L.titleL) + ' *<input type="text" id="nt-title" data-mf="title" placeholder="' + esc(L.titlePh) + '" value="' + esc(f.title) + '"' + (gm ? '' : ' disabled') + '></label>' +
-    '<label class="f">' + esc(L.descL) + ' *<textarea id="nt-desc" data-mf="desc" placeholder="' + esc(L.descPh) + '"' + (gm ? '' : ' disabled') + '>' + esc(f.desc) + '</textarea></label>' +
-    '<div class="grid2"><label class="f">' + esc(L.zoneL) + ' *<select data-change="ntZone"' + (gm ? '' : ' disabled') + '>' + scope().map((z) => opt(z, zn(z), f.zone)).join('') + '</select></label>' +
-    '<label class="f">' + esc(L.sectorL) + ' *<select data-change="ntSector"' + (gm ? '' : ' disabled') + '>' + M.SECTOR_ORDER.map((s) => opt(s, sn(s), f.sector)).join('') + '</select></label>' +
-    '<label class="f">' + esc(L.campL) + ' *<select data-change="ntCamp"' + (gm ? '' : ' disabled') + '>' + campOptions(f.zone, f.sector, f.camp) + '</select></label>' +
-    '<label class="f">' + esc(L.tentOpt) + '<input type="number" id="nt-tent" data-mf="tent" placeholder="' + esc(L.tentOptPh) + '" value="' + esc(f.tent) + '"' + (gm ? '' : ' disabled') + '></label>' +
-    '<label class="f">' + esc(L.assigneeL) + ' *<select data-change="ntAssignee"' + (gm ? '' : ' disabled') + '>' + Object.keys(M.PEOPLE).map((p) => opt(p, pn(p) + ' · ' + L.proles[M.PEOPLE[p].role], f.assignee)).join('') + '</select></label>' +
-    '<label class="f">' + esc(L.prioL) + ' *<select data-change="ntPrio"' + (gm ? '' : ' disabled') + '>' + ['critical', 'high', 'medium', 'low'].map((p) => opt(p, L.prio[p], f.prio)).join('') + '</select></label>' +
-    '<label class="f">' + esc(L.dueL) + ' *<input type="datetime-local" id="nt-due" data-mf="due" value="' + esc(f.due) + '"' + (gm ? '' : ' disabled') + '></label>' +
-    '<label class="f">' + esc(L.linkL) + '<input type="text" id="nt-link" data-mf="issue" list="issue-ids" placeholder="' + esc(L.linkPh) + '" value="' + esc(f.issue) + '"' + (gm ? '' : ' disabled') + '><datalist id="issue-ids">' + issues.map((i) => '<option value="' + i.id + '">' + esc(tx(i.title)) + '</option>').join('') + '</datalist></label></div>' +
+  const camp = D().camps[M.campId(f.zone, f.sector, +f.camp)];
+  const ids = camp ? M.tentIds(camp) : [];
+  let tentsBox;
+  if (!f.assignee) tentsBox = '<div class="sub small muted">' + esc(L.pickMgrHint) + '</div>';
+  else tentsBox = '<div class="sub stack" style="gap:10px"><label class="optrow" style="color:var(--text);font-weight:600"><input type="checkbox" data-change="ntAll"' + (f.allTents ? ' checked' : '') + dis + '>' + esc(L.allTentsOf(pn(f.assignee), camp ? camp.no : f.camp, ids.length)) + '</label>' +
+    (f.allTents ? '' : '<div class="tchips">' + ids.map((n) => '<button type="button" class="tchip" data-act="ntTent" data-id="' + n + '" aria-pressed="' + (f.tents.indexOf(n) >= 0) + '"' + dis + '>' + n + '</button>').join('') + '</div><span class="xs muted">' + esc(L.nSelected(f.tents.length)) + '</span>') + '</div>';
+  return '<div class="modal mid" role="dialog" aria-modal="true" aria-labelledby="nt"><div class="mhead"><div class="row" style="gap:12px"><span class="ticon">' + IC.plus + '</span><div><h2 id="nt" style="font-size:20px">' + esc(L.createNew) + '</h2><span class="small muted">' + esc(L.createSub) + '</span></div></div><button type="button" class="x" data-act="closeModal" aria-label="' + esc(L.close) + '">' + IC.x + '</button></div>' +
+    '<div class="mbody">' + (gm ? '' : '<div class="banner warn"><span style="display:flex">' + IC.okShield + '</span>' + esc(L.gmOnly) + '</div>') +
+    '<label class="f"><span>' + esc(L.titleL) + ' <span class="req">•</span></span><input type="text" id="nt-title" data-mf="title" placeholder="' + esc(L.titlePh) + '" value="' + esc(f.title) + '"' + dis + '></label>' +
+    '<label class="f"><span>' + esc(L.descL) + ' <span class="req">•</span></span><textarea id="nt-desc" data-mf="desc" placeholder="' + esc(L.descPh) + '"' + dis + '>' + esc(f.desc) + '</textarea></label>' +
+    '<div class="grid3"><label class="f"><span>' + esc(L.sectorL) + ' <span class="req">•</span></span><select data-change="ntZs"' + dis + '>' + scope().map((z) => M.SECTOR_ORDER.map((sc) => opt(z + '|' + sc, (scope().length > 1 ? zn(z) + ' · ' : '') + sn(sc), f.zone + '|' + f.sector)).join('')).join('') + '</select></label>' +
+    '<label class="f"><span>' + esc(L.campL) + ' <span class="req">•</span></span><select data-change="ntCamp"' + dis + '>' + campOptions(f.zone, f.sector, f.camp) + '</select></label>' +
+    '<label class="f"><span>' + esc(L.managerL) + ' <span class="req">•</span></span><select data-change="ntAssignee"' + dis + '><option value="">' + esc(L.selectMgr) + '</option>' + Object.keys(M.PEOPLE).map((p) => opt(p, pn(p) + ' · ' + L.proles[M.PEOPLE[p].role] + (p === M.campManager(+f.camp) ? ' (' + L.campMgr(f.camp) + ')' : ''), f.assignee)).join('') + '</select></label></div>' +
+    tentsBox +
+    '<div class="grid3"><label class="f"><span>' + esc(L.prioL) + ' <span class="req">•</span></span><select data-change="ntPrio"' + dis + '>' + ['critical', 'high', 'medium', 'low'].map((p) => opt(p, L.prio[p], f.prio)).join('') + '</select></label>' +
+    '<label class="f"><span>' + esc(L.dueL) + ' <span class="req">•</span></span><input type="datetime-local" id="nt-due" data-mf="due" value="' + esc(f.due) + '"' + dis + '></label>' +
+    '<label class="f"><span>' + esc(L.slaDur) + ' <span class="req">•</span></span><select data-change="ntSla"' + dis + '>' + SLA_OPTS.map((h) => opt(h, L.hoursN(h), f.sla)).join('') + '</select></label></div>' +
     (m.err ? '<span class="err" role="alert">' + esc(m.err) + '</span>' : '') + '</div>' +
-    '<div class="mfoot"><span class="xs muted row" style="gap:6px">' + IC.lock + esc(L.createdAs) + '</span><div class="row"><button type="button" class="btn btn-plain" data-act="closeModal">' + esc(L.cancel) + '</button><button type="button" class="btn btn-solid" data-act="createTask"' + (gm ? '' : ' disabled') + '>' + IC.plus + esc(L.createTask) + '</button></div></div></div>';
+    '<div class="mfoot"><span class="xs row" style="gap:6px;color:var(--green-t)">' + IC.okShield + esc(L.createdAs) + '</span><div class="row"><button type="button" class="btn btn-plain" data-act="closeModal">' + esc(L.cancel) + '</button><button type="button" class="btn btn-solid" data-act="createTask"' + dis + '>' + IC.plus + esc(L.createTask) + '</button></div></div></div>';
 }
 function importModal(m) {
   const gm = isGM();
@@ -558,48 +663,100 @@ function importModal(m) {
 }
 
 /* ================= SUPPORT ================= */
+// Who may act on a request at its current tier from this desk: the tier's own desk role, or the GPM.
+function canAct(t) {
+  if (t.status === 'resolved') return false;
+  const owner = M.tierOwner(t, t.tier || 'manager');
+  return S.role === 'GPM' || owner === S.role;
+}
+function tierWho(t, tier) {
+  const o = M.tierOwner(t, tier);
+  if (tier === 'manager') return L.campMgr(t.camp) + ' · ' + pn(o);
+  if (tier === 'supervisor') return L.sectorSup + ' · ' + pn(o);
+  if (tier === 'gm') return L.tierName.gm + ' · ' + zn(t.zone);
+  return L.gpmDesk;
+}
 function support() {
-  const all = Object.values(D().tickets).filter((t) => inScope(t.zone)).sort((a, b) => (a.status === 'resolved') - (b.status === 'resolved') || b.createdAt - a.createdAt);
-  const list = all.filter((t) => S.ticketF === 'all' || t.prio === S.ticketF);
-  const open = all.filter((t) => t.status === 'open').length;
+  const myTier = S.role === 'GPM' ? 'gpm' : 'gm';
+  const all = Object.values(D().tickets).filter((t) => inScope(t.zone));
+  const mine = all.filter((t) => t.status !== 'resolved' && (t.tier || 'manager') === myTier && (myTier === 'gpm' || M.tierOwner(t, 'gm') === S.role));
+  const want = D().tickets[S.ticket];
+  if (S.ticketJump && want && inScope(want.zone)) {   // opened from elsewhere: show the list that contains it
+    S.ticketJump = false;
+    const inView = S.ticketF === 'resolved' ? want.status === 'resolved' : S.ticketF === 'all' ? want.status !== 'resolved' : mine.indexOf(want) >= 0;
+    if (!inView) S.ticketF = want.status === 'resolved' ? 'resolved' : 'all';
+  }
+  const view = S.ticketF === 'all' ? all.filter((t) => t.status !== 'resolved') : S.ticketF === 'resolved' ? all.filter((t) => t.status === 'resolved') : mine;
+  const list = view.slice().sort((a, b) => a.createdAt - b.createdAt);
   let t = D().tickets[S.ticket];
-  if (!t || !inScope(t.zone)) { t = all[0]; S.ticket = t ? t.id : ''; }
+  if (!t || !inScope(t.zone) || list.indexOf(t) < 0) { t = list[0] || t; S.ticket = t ? t.id : ''; }
   const prioIc = (p) => '<span style="display:flex;color:' + (p === 'high' ? 'var(--red)' : p === 'medium' ? 'var(--amber)' : 'var(--muted)') + '">' + (p === 'high' ? IC.shield : p === 'medium' ? IC.tri : IC.minus) + '</span>';
-  const queue = '<section class="panel" style="flex:3 1 280px;gap:10px" aria-label="' + esc(L.queue) + '"><div class="row between"><h2>' + esc(L.queue) + '</h2><span class="pill p-blue">' + esc(L.unread(open)) + '</span></div>' +
-    '<div class="row" style="gap:6px">' + ['all', 'high', 'medium', 'low'].map((p) => '<button type="button" class="chipbtn" data-act="ticketF" data-id="' + p + '" aria-pressed="' + (S.ticketF === p) + '">' + esc(p === 'all' ? L.all : L.tprio[p]) + '</button>').join('') + '</div>' +
-    '<div class="stack" style="max-height:70vh;overflow-y:auto" data-keep-scroll="queue">' + list.map((x) => '<button type="button" class="qitem" data-act="ticket" data-id="' + x.id + '" aria-pressed="' + (t && x.id === t.id) + '"' + (x.status === 'resolved' ? ' style="opacity:.65"' : '') + '><span class="row between"><span class="row" style="gap:6px">' + (x.status === 'open' ? '<span class="status-dot" style="width:7px;height:7px;background:var(--blue);box-shadow:none"></span>' : '') + '<strong>' + x.id + '</strong><span class="xs muted" dir="ltr">' + esc(x.phone) + '</span></span><span class="row xs muted" style="gap:4px">' + prioIc(x.prio) + fmtAge(now() - x.updatedAt) + '</span></span>' +
-      '<span class="small" dir="auto">' + esc(x.msgs[0].text) + '</span><span class="row" style="gap:6px"><span class="pill p-grey tag">' + esc(L.tcat[x.cat]) + '</span>' + (x.status !== 'open' ? '<span class="pill ' + (x.status === 'resolved' ? 'p-green' : 'p-blue') + ' tag">' + esc(L.tstat[x.status]) + '</span>' : '') + '</span></button>').join('') + '</div></section>';
-  if (!t) return '<main class="page"><div class="row between"><h1>' + esc(L.supTitle) + '</h1></div><div class="split">' + queue + '</div></main>';
+  const qTitle = S.ticketF === 'all' ? L.allOpen : S.ticketF === 'resolved' ? L.resolvedL : L.escalatedTo(L.tierName[myTier]);
+  const queue = '<section class="panel" style="flex:3 1 300px;gap:10px" aria-label="' + esc(qTitle) + '"><div class="row between"><h2>' + esc(qTitle) + '</h2><span class="pill p-blue" style="border:1px solid var(--blue-line)">' + esc(L.nMessages(list.length)) + '</span></div>' +
+    '<div class="row" style="gap:6px">' + [['mine', L.toMe(mine.length)], ['all', L.allOpen], ['resolved', L.resolvedL]].map((f) => '<button type="button" class="chipbtn" data-act="ticketF" data-id="' + f[0] + '" aria-pressed="' + (S.ticketF === f[0] || (f[0] === 'mine' && ['all', 'resolved'].indexOf(S.ticketF) < 0)) + '">' + esc(f[1]) + '</button>').join('') + '</div>' +
+    '<div class="stack" style="max-height:70vh;overflow-y:auto" data-keep-scroll="queue">' + (list.length ? list.map((x) => '<button type="button" class="qitem" data-act="ticket" data-id="' + x.id + '" aria-pressed="' + (t && x.id === t.id) + '"><span class="row between"><span class="row" style="gap:8px"><strong>' + x.id + '</strong><span class="small muted">' + esc(L.camp(x.camp) + ' · ' + L.tentL(t3(x.tent))) + '</span></span><span class="row xs muted" style="gap:4px">' + prioIc(x.prio) + esc(dur(now() - x.createdAt)) + '</span></span>' +
+      '<span dir="auto" style="font-size:14px">' + esc(x.msgs[0].text) + '</span><span class="row" style="gap:6px"><span class="pill p-grey tag">' + esc(L.tcat[x.cat]) + '</span>' + (S.ticketF === 'all' ? '<span class="pill p-blue tag">' + esc(L.tierName[x.tier || 'manager']) + '</span>' : '') + '</span></button>').join('') : '<span class="small muted">' + esc(L.noRequests) + '</span>') + '</div></section>';
+  if (!t) return '<main class="page">' + supHead() + '<div class="split">' + queue + '</div></main>';
   const langName = L.langs[t.lang];
   const bubble = (msg) => {
     if (msg.from === 'system') return '<div class="bub sys">' + esc(tx(msg.text)) + ' · ' + hhmm(msg.at) + '</div>';
-    const trText = msg.tr && msg.tr[LANG] && t.lang !== LANG ? msg.tr[LANG] : '';
+    const trText = msg.tr && msg.tr[LANG] && t.lang !== LANG ? msg.tr[LANG] : (msg.from === 'pilgrim' && t.lang === LANG ? msg.text : '');
     const inb = msg.from === 'pilgrim';
-    return '<div class="bub ' + (inb ? 'in' : 'out') + '"><span dir="auto">' + esc(msg.text) + '</span>' +
-      (trText ? '<span class="tr"><span class="xs row" style="gap:4px;color:var(--blue-t)">' + IC.spark + esc(L.aiTr(t.lang, LANG, L.langs[t.lang], L.langs[LANG])) + '</span><span dir="auto">“' + esc(trText) + '”</span>' + (inb ? '<span class="row" style="gap:6px"><span class="pill p-grey tag">' + esc(L.tcat[t.cat]) + '</span>' + prioIc(t.prio) + '</span>' : '') + '</span>' : '') +
-      '<span class="meta">' + (inb ? t.id : (msg.auto ? L.autoReply : pn(msg.by))) + ' · ' + hhmm(msg.at) + (inb ? '' : ' · ' + L.delivered) + '</span></div>';
+    return '<div class="bub ' + (inb ? 'in big' : 'out') + '"><span dir="auto">' + esc(msg.text) + '</span>' +
+      '<span class="meta">' + (inb ? t.id : (msg.auto ? L.autoReply : pn(msg.by))) + ' · ' + hhmm(msg.at) + ' · ' + (inb ? L.received : L.delivered) + '</span>' +
+      (inb && trText ? '<span class="tr"><span class="xs row" style="gap:4px;color:var(--blue-t)">' + IC.spark + esc(L.aiTr(t.lang, LANG, L.langs[t.lang], L.langs[LANG])) + '</span><span dir="auto">' + esc(trText) + (/[.!?؟]$/.test(trText) ? '' : '.') + '</span><span class="row" style="gap:6px"><span class="pill p-grey tag">' + esc(L.tcat[t.cat]) + '</span><span class="pill p-blue tag">' + esc(L.camp(t.camp) + ' · ' + L.tentL(t3(t.tent))) + '</span></span></span>' : '') + '</div>';
   };
-  const conv = '<section class="panel" style="flex:5 1 420px;gap:10px" aria-label="' + esc(L.pilgrimId(t.id)) + '"><div class="row between"><div class="row" style="gap:10px"><span style="display:flex;color:var(--green)">' + IC.msg + '</span><div><h2>' + esc(L.pilgrimId(t.id)) + '</h2><span class="xs muted"><span dir="ltr">' + esc(t.phone) + '</span> · ' + esc(langName + ' · ' + L.camp(t.camp) + ' · ' + L.tentL(t3(t.tent))) + '</span></div></div>' +
-    '<span class="row" style="gap:6px">' + prioIc(t.prio) + '<span class="pill p-grey tag">' + esc(L.tcat[t.cat]) + '</span><span class="pill p-green tag">WhatsApp</span></span></div>' +
-    '<div class="thread" data-keep-scroll="thread-' + t.id + '-' + t.msgs.length + '" data-scroll-end="1">' + t.msgs.map(bubble).join('') + '</div>' +
+  const conv = '<section class="panel" style="flex:5 1 440px;gap:10px" aria-label="' + esc(L.pilgrimId(t.id)) + '"><div class="row between"><div class="row" style="gap:10px"><span style="display:flex;color:var(--green)">' + IC.msg + '</span><div><h2>' + esc(L.pilgrimLbl(t.id)) + '</h2><span class="small muted">' + esc(L.camp(t.camp) + ' · ' + L.tentL(t3(t.tent)) + ' · ' + langName) + ' · <span dir="ltr">' + esc(t.phone) + '</span></span></div></div>' +
+    '<span class="row" style="gap:6px">' + prioIc(t.prio) + '<span class="pill p-grey tag">' + esc(L.tcat[t.cat]) + '</span></span></div>' +
+    '<div class="thread" data-keep-scroll="thread-' + t.id + '-' + t.msgs.length + '" data-scroll-end="1"><span class="daychip">' + esc(L.dayToday) + '</span>' + t.msgs.map(bubble).join('') + '</div>' +
+    '<div class="row" style="gap:8px">' + (t.issue ? '<button type="button" class="link" data-act="openIssue" data-id="' + t.issue + '">' + esc(L.linked(t.issue)) + '</button>' : '<button type="button" class="btn btn-sm" data-act="ticketIssue">' + IC.plus + esc(L.createIssue) + '</button>') + '</div>' +
     '<div class="row" style="gap:8px;flex-wrap:nowrap"><input type="text" id="reply-' + t.id + '" data-draft="1" placeholder="' + esc(L.replyPh(langName)) + '" value="' + esc(draft('reply-' + t.id)) + '" aria-label="' + esc(L.replyPh(langName)) + '" dir="auto" data-enter="send">' +
     '<button type="button" class="btn btn-solid" data-act="send">' + IC.send + esc(L.send) + '</button></div></section>';
-  const lvls = ['camp', 'sector', 'global'];
-  const lvlIdx = lvls.indexOf(t.level);
-  const pm = t.zone === 'arafat' ? 'Arafat PM' : 'Mina PM';
-  const lvlBox = (i, label, inner) => '<div class="stack" style="gap:4px"><span class="xs muted row" style="gap:6px">' + esc(label) + (i === lvlIdx ? '<span class="pill p-blue">' + esc(L.current) + '</span>' : '') + '</span>' + inner + '</div>';
-  const side = '<section class="panel" style="flex:3 1 280px;gap:12px"><span class="xs muted" style="font-weight:700;letter-spacing:.08em">' + esc(L.tagging) + '</span><div class="row" style="gap:6px"><span class="pill p-grey tag">' + esc(L.tcat[t.cat]) + '</span>' + prioIc(t.prio) + '<span class="pill p-grey tag">' + esc(langName) + '</span><span class="pill p-blue tag">' + esc(L.camp(t.camp) + ' · #' + t3(t.tent)) + '</span></div>' +
-    (t.issue ? '<button type="button" class="link" data-act="openIssue" data-id="' + t.issue + '">' + esc(L.linked(t.issue)) + '</button>' : '<button type="button" class="btn btn-sm" data-act="ticketIssue">' + IC.plus + esc(L.createIssue) + '</button>') +
-    '<span class="xs muted" style="font-weight:700;letter-spacing:.08em;margin-top:4px">' + esc(L.templates) + '</span>' + TEMPLATES.map((tp, i) => '<button type="button" class="tpl" data-act="tpl" data-id="' + i + '" dir="auto">' + esc(tp[t.lang] || tp.en) + '</button>').join('') +
-    '<span class="xs muted" style="font-weight:700;letter-spacing:.08em;margin-top:4px">' + esc(L.escalation) + '</span>' +
-    lvlBox(0, L.lvl1, '<select data-change="ticketSup">' + M.SUPERVISORS.map((p) => '<option value="' + p + '"' + (t.sup === p ? ' selected' : '') + '>' + esc(L.campSup(t.camp, pn(p))) + '</option>').join('') + '</select>') +
-    lvlBox(1, L.lvl2, '<div class="sub small" style="padding:9px 12px">' + esc(L.roleShort[pm]) + '</div>') +
-    lvlBox(2, L.lvl3, '<div class="sub small" style="padding:9px 12px">' + esc(L.roleShort.GPM) + '</div>') +
-    '<button type="button" class="btn btn-sm" data-act="escalate"' + (lvlIdx >= 2 ? ' disabled' : '') + '>' + esc(L.escalate) + '</button>' +
-    '<label class="f">' + esc(L.statusL) + '<select data-change="ticketStatus">' + ['open', 'assigned', 'resolved'].map((s) => '<option value="' + s + '"' + (t.status === s ? ' selected' : '') + '>' + esc(L.tstat[s]) + '</option>').join('') + '</select></label>' +
-    '<button type="button" class="btn btn-solid" style="margin-top:auto" data-act="assignNotify"' + (t.status === 'resolved' ? ' disabled' : '') + '>' + IC.check + esc(L.assignNotify) + '</button></section>';
-  return '<main class="page"><div class="row between"><div class="row" style="gap:10px"><span style="display:flex;color:var(--blue-t)">' + IC.layers + '</span><div><h1>' + esc(L.supTitle) + '</h1><span class="small muted">' + esc(L.supSub) + '</span></div></div><span class="pill p-green" style="border:1px solid var(--green-line)"><span class="dot" style="width:7px;height:7px;border-radius:50%;background:currentColor"></span>' + esc(L.waConnected) + '</span></div>' +
-    '<div class="split" style="align-items:stretch">' + queue + conv + side + '</div></main>';
+  // escalation ladder
+  const cur = M.TIERS.indexOf(t.tier || 'manager');
+  const ladder = M.TIERS.map((tier, k) => {
+    const step = (t.chain || []).find((c) => c.tier === tier);
+    const isCur = k === cur && t.status !== 'resolved';
+    const resolvedHere = t.status === 'resolved' && t.resolved && t.resolved.tier === tier;
+    let state = step ? 'blocked' : isCur ? 'current' : resolvedHere ? 'resolved' : 'pending';
+    const head = '<div class="tierhead"><span class="tmark ' + state + '">' + (state === 'blocked' ? IC.x : state === 'resolved' ? IC.check : state === 'current' ? '●' : '') + '</span><div class="grow"><strong>' + esc(L.tierName[tier]) + '</strong><div class="small muted">' + esc(tierWho(t, tier)) + '</div></div>' +
+      '<span class="pill ' + ({ blocked: 'p-red', current: 'p-amber', resolved: 'p-green', pending: 'p-grey' })[state] + '">' + esc(L.tierSt[state]) + '</span></div>';
+    let body = '';
+    if (step) body = '<div class="blockbox"><span class="xs" style="font-weight:700;letter-spacing:.08em;color:var(--red-t)">' + esc(L.blockReason) + '</span><span>' + esc(tx(step.reason)) + '</span><span class="xs muted">' + esc(tierWho(t, tier).split(' · ')[0] + ' · ' + fmtWhen(step.at)) + '</span></div>';
+    if (resolvedHere) body = '<div class="blockbox ok"><span>' + esc(tx(t.resolved.note) || L.resolvedL) + '</span><span class="xs muted">' + esc(pn(t.resolved.by) + ' · ' + fmtWhen(t.resolved.at)) + '</span></div>';
+    if (isCur && canAct(t)) {
+      body = '<div class="stack" style="gap:8px"><textarea id="esc-' + t.id + '" data-draft="1" rows="3" placeholder="' + esc(tier === 'gpm' ? L.resolvePh : L.escPh) + '">' + esc(draft('esc-' + t.id)) + '</textarea>' + (S.escErr ? '<span class="err">' + esc(S.escErr) + '</span>' : '') +
+        '<div class="row" style="gap:8px"><button type="button" class="btn btn-sm" style="color:var(--green-t);border-color:var(--green-line)" data-act="tResolve">' + IC.check + esc(L.resolveBtn) + '</button>' +
+        (tier !== 'gpm' ? '<button type="button" class="btn btn-sm btn-danger" data-act="tBlock">' + IC.ban + esc(L.blockEsc(L.tierName[M.nextTier(tier)])) + '</button>' : '') + '</div></div>';
+    } else if (isCur) body = '<span class="small muted">' + esc(L.awaiting(tierWho(t, tier))) + '</span>';
+    return '<div class="tier' + (k < M.TIERS.length - 1 ? ' line' : '') + '">' + head + body + '</div>';
+  }).join('');
+  const side = '<section class="panel" style="flex:3 1 320px;gap:14px"><div class="row between"><h2>' + esc(L.escalation) + '</h2><span class="small muted">' + esc(L.perTier) + '</span></div>' + ladder + '</section>';
+  return '<main class="page">' + supHead() + '<div class="split" style="align-items:stretch">' + queue + conv + side + '</div></main>';
+}
+function supHead() {
+  return '<div class="row between"><div class="row" style="gap:10px"><span style="display:flex;color:var(--blue-t)">' + IC.layers + '</span><div><h1>' + esc(L.supTitle) + '</h1><span class="small muted">' + esc(L.supSub) + '</span></div></div><span class="pill p-green" style="border:1px solid var(--green-line)"><span style="width:7px;height:7px;border-radius:50%;background:currentColor;display:inline-block"></span>' + esc(L.waConnected) + '</span></div>';
+}
+async function ticketDecide(kind) {
+  const t = D().tickets[S.ticket];
+  if (!t || !canAct(t)) return;
+  const note = String(S.drafts['esc-' + t.id] || '').trim();
+  if (kind === 'block' && !note) { S.escErr = L.blockReq; return render(); }
+  S.escErr = ''; S.drafts['esc-' + t.id] = '';
+  const tier = t.tier || 'manager', by = S.role, at = now();
+  if (kind === 'block') {
+    const nxt = M.nextTier(tier);
+    await write(async () => {
+      await store.push('tickets', t.id, 'chain', { tier, by, reason: note, at });
+      await store.push('tickets', t.id, 'msgs', { from: 'system', text: { en: STR.en.sys.esc(STR.en.tierName[nxt]), ar: STR.ar.sys.esc(STR.ar.tierName[nxt]) }, at, by });
+      await store.update('tickets', t.id, { tier: nxt, updatedAt: at });
+    }, L.saved);
+  } else {
+    await write(async () => {
+      await store.push('tickets', t.id, 'msgs', { from: 'system', text: { en: STR.en.sys.status(STR.en.tstat.resolved), ar: STR.ar.sys.status(STR.ar.tstat.resolved) }, at, by });
+      await store.update('tickets', t.id, { status: 'resolved', resolved: { tier, by, at, note }, updatedAt: at });
+    }, L.saved);
+  }
 }
 
 /* ================= modals ================= */
@@ -625,28 +782,25 @@ function localInput(t) {
   return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes());
 }
 function newTaskForm() {
-  const z = scope()[0];
+  const z = S.tab !== 'feedback' && inScope(S.tab) ? S.tab : scope()[0];
   const sector = 'TR', c = M.sectorCamps(D(), z, sector)[0];
-  return { title: '', desc: '', zone: z, sector, camp: c ? c.no : 1, tent: '', assignee: M.campManager(c ? c.no : 1), prio: 'high', due: localInput(now() + 24 * H), issue: '' };
+  return { title: '', desc: '', zone: z, sector, camp: c ? c.no : 1, assignee: '', allTents: true, tents: [], prio: 'critical', sla: 2, due: localInput(now() + 2 * H), dueTouched: false };
 }
-
-/* ================= actions ================= */
 async function doCreateTask() {
   const m = S.modal, f = m.form;
   if (!isGM()) return;
-  if (!f.title.trim() || !f.desc.trim() || !f.zone || !f.sector || !f.camp || !f.assignee || !f.prio || !f.due) { m.err = L.req; return render(); }
+  if (!f.title.trim() || !f.desc.trim() || !f.camp || !f.assignee || !f.prio || !f.due || !f.sla) { m.err = L.req; return render(); }
   const due = new Date(f.due).getTime();
   if (!(due > now())) { m.err = L.dueFuture; return render(); }
-  const issue = f.issue.trim().toUpperCase();
-  if (issue && !D().issues[issue]) { m.err = L.badIssue; return render(); }
   const camp = D().camps[M.campId(f.zone, f.sector, parseInt(f.camp, 10))];
-  const tent = String(f.tent).trim() ? parseInt(f.tent, 10) : null;
+  if (!camp) { m.err = L.req; return render(); }
+  const pick = f.allTents ? M.tentIds(camp) : f.tents.slice().sort((a, b) => a - b);
+  if (!pick.length) { m.err = L.pickTents; return render(); }
   const tents = {};
-  if (tent) tents[M.tKey(tent)] = { s: 'pending' };
-  else if (camp) M.tentIds(camp).forEach((n) => { tents[M.tKey(n)] = { s: 'pending' }; });
+  pick.forEach((n) => { tents[M.tKey(n)] = { s: 'pending' }; });
   const id = M.nextId(D().tasks, 'T-', 4), t0 = now();
-  const doc = { id, title: f.title.trim(), desc: f.desc.trim(), zone: f.zone, sector: f.sector, camp: parseInt(f.camp, 10), tent, assignee: f.assignee, prio: f.prio,
-    slaH: Math.max(1, Math.round((due - t0) / H)), createdAt: t0, updatedAt: t0, status: 'opened', source: 'manual', issue, reason: '', doneAt: null, tents, log: [logEv('created')] };
+  const doc = { id, title: f.title.trim(), desc: f.desc.trim(), zone: f.zone, sector: f.sector, camp: camp.no, tent: pick.length === 1 ? pick[0] : null, assignee: f.assignee, prio: f.prio,
+    slaH: +f.sla, dueAt: due, createdAt: t0, updatedAt: t0, status: 'opened', source: 'manual', issue: '', reason: '', doneAt: null, tents, log: [logEv('created')] };
   S.modal = null;
   await write(() => store.set('tasks', id, doc), id + ' · ' + L.saved);
 }
@@ -789,15 +943,6 @@ async function doTicketIssue() {
     await store.update('tickets', t.id, { issue: id, updatedAt: now() });
   }, id + ' · ' + L.saved);
 }
-async function doAssignNotify() {
-  const t = D().tickets[S.ticket];
-  if (!t) return;
-  await write(async () => {
-    await store.push('tickets', t.id, 'msgs', { from: 'staff', by: S.role, text: L.notifyMsg[t.lang] || L.notifyMsg.en, tr: { en: L.notifyMsg.en, ar: L.notifyMsg.ar }, at: now() });
-    await store.push('tickets', t.id, 'msgs', { from: 'system', text: { en: STR.en.sys.assigned(STR.en.people[t.sup]), ar: STR.ar.sys.assigned(STR.ar.people[t.sup]) }, at: now() + 1, by: S.role });
-    await store.update('tickets', t.id, { status: 'assigned', updatedAt: now() });
-  }, L.saved);
-}
 function csv(name, rows) {
   const body = '﻿' + rows.map((r) => r.map((c) => '"' + String(c == null ? '' : c).replace(/"/g, '""') + '"').join(',')).join('\r\n');
   const a = document.createElement('a');
@@ -820,6 +965,9 @@ async function act(a, el) {
     case 'tab': S.tab = id; break;
     case 'sector': S.sector[S.tab] = id; break;
     case 'issueZone': S.issueZone = id; break;
+    case 'mapMode': mapView(S.tab).mode = id; mapSig = ''; break;
+    case 'mapZoom': if (mapEl && mapEl.zoomBy) mapEl.zoomBy(+id); return;
+    case 'mapReset': { const m = (D().zones[S.tab] && D().zones[S.tab].map) || {}; const v = mapView(S.tab); v.center = homeCenter(S.tab); v.zoom = m.zoom || 16; mapSig = ''; break; }
     case 'openCamp': S.campId = id; S.tent = M.tentIds(D().camps[id])[0]; location.hash = '#camps'; return;
     case 'gotoCamp': S.campId = id; if (el.dataset.tent && D().camps[id] && M.tentIds(D().camps[id]).indexOf(+el.dataset.tent) >= 0) S.tent = +el.dataset.tent; S.modal = null; location.hash = '#camps'; render(); return;
     case 'tent': S.tent = +id; break;
@@ -835,23 +983,20 @@ async function act(a, el) {
       for (let i = 0; i < 10; i++) { const x = c.checklist[M.ckKey(i)] || { s: 'pending' }; rows.push([i + 1, L.crit[i], L.chk[x.s], pn(x.by), x.at ? fmtWhen(x.at) : '']); }
       csv(c.id + '-checklist.csv', rows); return;
     }
-    case 'part': S.part = +id; break;
-    case 'view': S.view = id; break;
-    case 'wire': S.wire = !S.wire; break;
-    case 'togglePart': {
+    case 'part': S.part = +id; S.cdraft = undefined; break;
+    case 'cut': S.cut = !S.cut; break;
+    case 'tzoom': S.tzoom = Math.max(0.8, Math.min(1.8, (S.tzoom || 1) + (+id) * 0.2)); break;
+    case 'compSet': S.cdraft = +id; break;
+    case 'compSave': {
       const c = currentCamp(), parts = M.tentParts(c, S.tent).slice();
-      parts[+id] = !parts[+id];
-      S.part = +id;
-      await write(() => store.update('camps', c.id, { ['tents.' + M.tKey(S.tent)]: parts, ['tmeta.' + M.tKey(S.tent) + '.at']: now(), ['tmeta.' + M.tKey(S.tent) + '.by']: S.role })); return;
-    }
-    case 'authorize': {
-      const c = currentCamp();
-      if (M.tentPct(c, S.tent) !== 100) return;
-      await write(() => store.update('camps', c.id, { ['tmeta.' + M.tKey(S.tent) + '.auth']: { by: S.role, at: now() } }), L.ev.auth); return;
+      const v = S.cdraft !== undefined ? S.cdraft : parts[S.part];
+      parts[S.part] = v; S.cdraft = undefined;
+      await write(() => store.update('camps', c.id, { ['tents.' + M.tKey(S.tent)]: parts, ['tmeta.' + M.tKey(S.tent) + '.at']: now(), ['tmeta.' + M.tKey(S.tent) + '.by']: S.role }), L.saved); return;
     }
     case 'exportTent': {
-      const c = currentCamp(), parts = M.tentParts(c, S.tent);
-      csv(c.id + '-tent-' + S.tent + '.csv', [L.csvTent].concat(L.parts.map((p, i) => [p, parts[i] ? L.done : L.pending])).concat([[L.overall, M.partsPct(parts) + '%']])); return;
+      const c = currentCamp(), st = M.componentStates(D(), c, S.tent), info = M.tentInfo(c, S.tent);
+      csv(c.id + '-tent-' + S.tent + '.csv', [L.csvTent].concat(st.map((x) => [x.k + 1 + '. ' + L.parts[x.k], L.compSt[x.state], x.pct + '%', x.issue ? x.issue.id : '']))
+        .concat([[L.overall, '', M.tentPct(c, S.tent) + '%', ''], [L.planL, '', info.plan + '%', ''], [L.contractor, info.contractor, '', ''], [L.packageL, L.pkgName(info.pkg), '', ''], [L.pilgrims, info.pilgrims, '', '']])); return;
     }
     case 'qmsF': S.qmsF[el.dataset.k] = id; break;
     case 'qmsFReset': S.qmsF = { zone: 'all', sev: 'all' }; break;
@@ -869,21 +1014,17 @@ async function act(a, el) {
     case 'taskStatusApply': await doTaskStatus(); return;
     case 'newTask': if (!isGM()) return; S.pop = null; S.modal = { type: 'newTask', form: newTaskForm() }; break;
     case 'createTask': await doCreateTask(); return;
+    case 'ntTent': { const f = m.form, n = +id, i = f.tents.indexOf(n); if (i >= 0) f.tents.splice(i, 1); else f.tents.push(n); m.err = ''; break; }
     case 'import': if (!isGM()) return; S.pop = null; S.modal = { type: 'import' }; break;
     case 'impRemove': m.rows.splice(+id, 1); break;
     case 'impApprove': await doImportApprove(); return;
     case 'ticketF': S.ticketF = id; break;
-    case 'ticket': S.ticket = id; break;
-    case 'openTicket': S.ticket = id; location.hash = '#support'; return;
+    case 'ticket': S.ticket = id; S.escErr = ''; break;
+    case 'openTicket': S.ticket = id; S.ticketJump = true; location.hash = '#support'; return;
     case 'send': await doSend(draft('reply-' + S.ticket)); return;
-    case 'tpl': { const t = D().tickets[S.ticket]; S.drafts['reply-' + S.ticket] = TEMPLATES[+id][t.lang] || TEMPLATES[+id].en; render(); const inp = document.getElementById('reply-' + S.ticket); if (inp) inp.focus(); return; }
-    case 'escalate': {
-      const t = D().tickets[S.ticket], lv = ['camp', 'sector', 'global'], nxt = lv[Math.min(2, lv.indexOf(t.level) + 1)];
-      const who = nxt === 'sector' ? (t.zone === 'arafat' ? 'Arafat PM' : 'Mina PM') : 'GPM';
-      await sysMsg(t, { en: STR.en.sys.esc(STR.en.roleShort[who]), ar: STR.ar.sys.esc(STR.ar.roleShort[who]) }, { level: nxt }); return;
-    }
+    case 'tResolve': await ticketDecide('resolve'); return;
+    case 'tBlock': await ticketDecide('block'); return;
     case 'ticketIssue': await doTicketIssue(); return;
-    case 'assignNotify': await doAssignNotify(); return;
     default: return;
   }
   render();
@@ -914,10 +1055,11 @@ async function change(el) {
       const t = D().tasks[m.id];
       await write(() => store.update('tasks', t.id, { assignee: v, updatedAt: now(), log: (t.log || []).concat([logEv('assignee:' + v)]) }), L.saved); return;
     }
-    case 'ntZone': m.form.zone = v; m.form.camp = (M.sectorCamps(D(), v, m.form.sector)[0] || {}).no || ''; m.form.assignee = M.campManager(+m.form.camp || 1); break;
-    case 'ntSector': m.form.sector = v; m.form.camp = (M.sectorCamps(D(), m.form.zone, v)[0] || {}).no || ''; m.form.assignee = M.campManager(+m.form.camp || 1); break;
-    case 'ntCamp': m.form.camp = v; m.form.assignee = M.campManager(+v); break;
+    case 'ntZs': { const [z, sc] = v.split('|'); m.form.zone = z; m.form.sector = sc; m.form.camp = (M.sectorCamps(D(), z, sc)[0] || {}).no || ''; m.form.tents = []; break; }
+    case 'ntCamp': m.form.camp = v; m.form.tents = []; break;
     case 'ntAssignee': m.form.assignee = v; break;
+    case 'ntAll': m.form.allTents = el.checked; break;
+    case 'ntSla': m.form.sla = +v; if (!m.form.dueTouched) m.form.due = localInput(now() + (+v) * H); break;
     case 'ntPrio': m.form.prio = v; break;
     case 'impFile': if (el.files && el.files[0]) await doImportFile(el.files[0]); return;
     case 'impCell': {
@@ -928,8 +1070,6 @@ async function change(el) {
       r.bad = false;
       break;
     }
-    case 'ticketSup': { const t = D().tickets[S.ticket]; await write(() => store.update('tickets', t.id, { sup: v, updatedAt: now() }), L.saved); return; }
-    case 'ticketStatus': { const t = D().tickets[S.ticket]; await sysMsg(t, { en: STR.en.sys.status(STR.en.tstat[v]), ar: STR.ar.sys.status(STR.ar.tstat[v]) }, { status: v }); return; }
     default: return;
   }
   render();
@@ -947,8 +1087,9 @@ document.addEventListener('click', (e) => {
 document.addEventListener('change', (e) => { if (e.target.getAttribute && e.target.getAttribute('data-change')) change(e.target); });
 document.addEventListener('input', (e) => {
   const el = e.target;
+  if (el.dataset.cpct) { S.cdraft = +el.value; const lab = document.getElementById('comp-pct-v'); if (lab) lab.textContent = el.value + '%'; return; }
   if (el.dataset.draft) { S.drafts[el.id] = el.value; if (el.dataset.rerender) render(); return; }
-  if (S.modal && el.dataset.mf) { S.modal.form[el.dataset.mf] = el.value; return; }
+  if (S.modal && el.dataset.mf) { S.modal.form[el.dataset.mf] = el.value; if (el.dataset.mf === 'due') S.modal.form.dueTouched = true; return; }
   if (S.modal && el.dataset.tf) { S.modal.tf[el.dataset.tf] = el.value; return; }
   if (S.modal && el.dataset.imp !== undefined) { S.modal.rows[+el.dataset.imp][el.dataset.k] = el.value; }
 });

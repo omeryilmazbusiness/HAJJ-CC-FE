@@ -1,6 +1,6 @@
 // Starting data written to storage on first run and by "Reset demo data".
 // Taken from the design PDFs; camps are generated with a fixed random seed so every reset is identical.
-import { ckKey, tKey, campId, zoneStats, dayKey, PART_W, SUPERVISORS } from './model.js';
+import { ckKey, tKey, campId, zoneStats, dayKey, PART_W, TIERS, tierOwner } from './model.js';
 
 function rng(seed) {
   return function () {
@@ -12,21 +12,52 @@ function rng(seed) {
 }
 const H = 3600e3, M = 60e3;
 const SECTOR_PLAN = {
-  arafat: { TR: [14, 9, 4, 1], EG: [11, 6, 4, 1], IQ: [9, 4, 3, 2] },
+  arafat: { TR: [14, 9, 4, 1], EG: [11, 5, 5, 1], IQ: [9, 4, 3, 2] },
   mina: { TR: [12, 7, 4, 1], EG: [10, 5, 3, 2], IQ: [8, 4, 3, 1] }
 };
 const INSPECTORS = { TR: ['R. Aksoy', 'B. Demir', 'M. Yilmaz'], EG: ['A. Fathy', 'S. Nabil'], IQ: ['K. Jabbar', 'Z. Hadi'] };
 const TENT_COUNTS = [60, 58, 64, 60, 56, 62];
-const ALL = [true, true, true, true, true];
+const NC = PART_W.length;
+const FULL = () => PART_W.map(() => 100);
+const pctOf = (v) => Math.round(v.reduce((s, x, i) => s + x * PART_W[i], 0) / 100);
+const CONTRACTORS = ['Abu Sarhad', 'Al Bait Tents', 'Mashariq', 'Al Kiswah Co.'];
+const TYPES = ['smart', 'standard', 'vip'];
+const PKGS = ['A', 'B', 'C', 'D', 'E'];
 
-function camp1Tents() {
-  // Arafat › Turkey › Camp 1, as drawn in the design (tent 104 = 85%, 4 of 5 components)
+// Map: zone centre and where each sector's camps sit (camp polygons are illustrative, not surveyed).
+export const ZONE_MAP = {
+  arafat: { center: [21.3560, 39.9845], zoom: 16, origins: { TR: [21.3588, 39.9800], EG: [21.3588, 39.9872], IQ: [21.3532, 39.9800] } },
+  mina: { center: [21.4140, 39.8935], zoom: 16, origins: { TR: [21.4166, 39.8890], EG: [21.4166, 39.8962], IQ: [21.4112, 39.8890] } }
+};
+function boundary(r, zone, sector, no) {
+  const o = ZONE_MAP[zone].origins[sector];
+  const row = Math.floor((no - 1) / 4), col = (no - 1) % 4;
+  const cy = o[0] - row * 0.00105, cx = o[1] + col * 0.0016;
+  const h = 0.00038 + r() * 0.00012, w = 0.00055 + r() * 0.0002, a = (r() - 0.5) * 0.5;
+  const pts = [[-w, -h], [w, -h * 0.9], [w * 0.95, h], [-w * 1.05, h * 1.1]];
+  return pts.map(([dx, dy]) => [+(cy + dy * Math.cos(a) + dx * Math.sin(a) * 0.4).toFixed(6), +(cx + dx * Math.cos(a) - dy * Math.sin(a) * 0.4).toFixed(6)]);
+}
+
+// A tent near readiness p: finish components in turn, the next one partly.
+function vecFor(p, r) {
+  const v = PART_W.map(() => 0);
+  const order = [0, 5, 7, 6, 2, 1, 4, 8, 3].sort((x, y) => (x === 0 ? -1 : y === 0 ? 1 : r() - 0.5));
+  let left = p;
+  for (const k of order) {
+    if (left <= 0) break;
+    if (left >= PART_W[k]) { v[k] = 100; left -= PART_W[k]; }
+    else { v[k] = Math.round((left / PART_W[k]) * 100 / 5) * 5; left = 0; }
+  }
+  return v;
+}
+function camp1Tents(r) {
+  // Arafat › Turkey › Camp 1 as drawn in the design: 45 tents complete, 10 in progress, 5 not started
   const t = {};
-  for (let n = 101; n <= 160; n++) t[tKey(n)] = ALL.slice();
-  const set = { 104: [1, 1, 1, 1, 0], 107: [1, 0, 1, 1, 0], 113: [0, 1, 1, 0, 0], 118: [1, 0, 1, 1, 1], 122: [1, 1, 0, 0, 0],
-    129: [0, 0, 1, 0, 1], 137: [1, 1, 1, 0, 0], 142: [1, 1, 0, 1, 1], 146: [0, 0, 0, 1, 0], 157: [1, 0, 1, 0, 1],
-    124: [0, 0, 0, 0, 0], 134: [0, 0, 0, 0, 0], 135: [0, 0, 0, 0, 0], 153: [0, 0, 0, 0, 0], 154: [0, 0, 0, 0, 0] };
-  Object.keys(set).forEach((n) => { t[tKey(n)] = set[n].map(Boolean); });
+  for (let n = 101; n <= 160; n++) t[tKey(n)] = FULL();
+  t[tKey(104)] = [100, 67, 70, 0, 35, 100, 100, 100, 50];
+  const partial = { 107: 60, 113: 40, 118: 75, 122: 50, 129: 30, 137: 65, 142: 90, 146: 20, 157: 55 };
+  Object.keys(partial).forEach((n) => { t[tKey(n)] = vecFor(partial[n], r); });
+  [124, 134, 135, 153, 154].forEach((n) => { t[tKey(n)] = PART_W.map(() => 0); });
   return t;
 }
 function camp1Checklist(now) {
@@ -38,31 +69,32 @@ function camp1Checklist(now) {
     c08: { s: 'pending' }, c09: { s: 'returned', at: ago(0.2), by: 'R. Aksoy' }, c10: { s: 'pending' }
   };
 }
+function details(r, zone, sector, no) {
+  return { contractor: CONTRACTORS[Math.floor(r() * CONTRACTORS.length)], tentType: TYPES[Math.floor(r() * TYPES.length)],
+    package: PKGS[Math.floor(r() * PKGS.length)], pilgrimsPerTent: 20 + Math.floor(r() * 9) * 2, boundary: boundary(r, zone, sector, no) };
+}
 
 function genCamp(r, now, zone, sector, no, target, tentCount) {
   let a = Math.max(1, Math.min(10, Math.round(target / 10 + (r() - 0.5) * 1.6)));
   let t = Math.max(0, Math.min(100, 2 * target - 10 * a));
   a = Math.max(0, Math.min(10, Math.round((2 * target - t) / 10)));
-  // tents: start complete, then remove components until the target readiness is reached
+  // tents: start complete, then take work off components until the target readiness is reached
   const tents = [];
-  for (let i = 0; i < tentCount; i++) tents.push(ALL.slice());
+  for (let i = 0; i < tentCount; i++) tents.push(FULL());
   let points = 100 * tentCount;
   const goal = t * tentCount;
   let guard = 0;
-  while (points - goal > 7 && guard++ < 5000) {
-    const idx = Math.floor(tentCount * (1 - r() * r()));
-    const p = tents[Math.min(idx, tentCount - 1)];
-    const k = 1 + Math.floor(r() * 5);
-    for (let j = 0; j < k && points - goal > 7; j++) {
-      const on = p.map((v, i) => (v ? i : -1)).filter((i) => i >= 0);
-      if (!on.length) break;
-      const pick = on[Math.floor(r() * on.length)];
-      p[pick] = false; points -= PART_W[pick];
-    }
+  while (points - goal > 4 && guard++ < 20000) {
+    const v = tents[Math.min(tentCount - 1, Math.floor(tentCount * (1 - r() * r())))];
+    const k = Math.floor(r() * NC);
+    if (!v[k]) continue;
+    const before = pctOf(v);
+    v[k] = r() < 0.5 ? 0 : Math.round(r() * 8) * 10 + 10;
+    if (v[k] >= 100) v[k] = 90;
+    points -= before - pctOf(v);
   }
   const tentMap = {};
-  tents.forEach((p, i) => { tentMap[tKey(101 + i)] = p; });
-  // checklist: a approved, ~1 returned, rest pending
+  tents.forEach((v, i) => { tentMap[tKey(101 + i)] = v; });
   const order = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].sort(() => r() - 0.5);
   const returned = zone === 'arafat' ? 1 + (r() < 0.12 ? 1 : 0) : 1 + (r() < 0.45 ? 1 : 0);
   const insp = INSPECTORS[sector];
@@ -73,7 +105,9 @@ function genCamp(r, now, zone, sector, no, target, tentCount) {
     else if (pos < a + returned) checklist[ckKey(i)] = { s: 'returned', at: now - (1 + r() * 20) * H, by };
     else checklist[ckKey(i)] = { s: 'pending' };
   });
-  return { id: campId(zone, sector, no), zone, sector, no, tentStart: 101, tentCount, checklist, tents: tentMap, tmeta: {} };
+  const tentsAvg = tents.reduce((s, v) => s + pctOf(v), 0) / tentCount;
+  return Object.assign({ id: campId(zone, sector, no), zone, sector, no, tentStart: 101, tentCount, checklist, tents: tentMap, tmeta: {},
+    plan: Math.min(100, Math.round(tentsAvg + 4 + r() * 10)) }, details(r, zone, sector, no));
 }
 
 function buildCamps(now) {
@@ -87,8 +121,10 @@ function buildCamps(now) {
       bands.sort(() => r() - 0.5);
       for (let no = 1; no <= n; no++) {
         if (zone === 'arafat' && sector === 'TR' && no === 1) {
-          camps[campId(zone, sector, 1)] = { id: campId(zone, sector, 1), zone, sector, no: 1, tentStart: 101, tentCount: 60,
-            checklist: camp1Checklist(now), tents: camp1Tents(), tmeta: { t104: { at: now - 3.4 * H, by: 'R. Aksoy' } } };
+          camps[campId(zone, sector, 1)] = Object.assign({ id: campId(zone, sector, 1), zone, sector, no: 1, tentStart: 101, tentCount: 60,
+            checklist: camp1Checklist(now), tents: camp1Tents(r), plan: 88,
+            tmeta: { t104: { at: now - 3.4 * H, by: 'R. Aksoy', pilgrims: 26, plan: 80, notes: { hvac: { en: 'AC Unit 2 · compressor repair', ar: 'وحدة التكييف 2 · إصلاح الضاغط' } } } } },
+            details(r, zone, sector, 1), { contractor: 'Abu Sarhad', tentType: 'smart', package: 'D', pilgrimsPerTent: 26 });
           continue;
         }
         let band = bands[no - 1];
@@ -107,6 +143,7 @@ const I = (id, en, ar, den, dar, cat, sev, status, zone, sector, camp, tent, own
   photo: photo ? 'img/issues/' + id + '.jpg' : '', ai, source: 'field', ageH
 });
 const ISSUES = [
+  I('QMS-0413', 'HVAC malfunction — coil iced over', 'عطل في التكييف — تجمّد ملف المبخّر', 'Evaporator coil fully iced over, no cold air at the vents. Unit hums but airflow is near zero. Tent occupied overnight.', 'ملف المبخّر متجمد بالكامل ولا يخرج هواء بارد من الفتحات. الوحدة تعمل بصوت خافت لكن تدفق الهواء شبه معدوم. الخيمة مشغولة طوال الليل.', 'hvac', 'critical', 'assigned', 'arafat', 'TR', 1, 104, 'ahmet', 1.2, 1, 0.96),
   I('QMS-0412', 'Exposed wiring at tent entrance', 'أسلاك مكشوفة عند مدخل الخيمة', 'Cable insulation stripped where the power run enters the tent; live conductors exposed at hand height.', 'عزل الكابل مقشور عند دخول خط الكهرباء إلى الخيمة؛ موصلات حيّة مكشوفة على ارتفاع اليد.', 'electrical', 'critical', 'open', 'arafat', 'IQ', 7, 212, '', 2, 1, 0.94),
   I('QMS-0415', 'Backup generator offline', 'المولد الاحتياطي متوقف', 'Standby generator for the camp row shows a fault code and does not start on test.', 'المولد الاحتياطي لصف المخيمات يعرض رمز عطل ولا يعمل عند الاختبار.', 'power', 'high', 'open', 'arafat', 'EG', 2, 1, '', 1, 1, 0.89),
   I('QMS-0409', 'Fire extinguisher missing', 'طفاية حريق مفقودة', 'Wall bracket at the tent entrance is empty; extinguisher not found in the tent.', 'الحامل الجداري عند مدخل الخيمة فارغ؛ لم يُعثر على الطفاية داخل الخيمة.', 'fire', 'critical', 'open', 'mina', 'EG', 3, 31, '', 3, 1, 0.92),
@@ -173,20 +210,35 @@ function buildTask(raw, now) {
   return t;
 }
 
+// Pilgrim requests. `chain` holds each tier that could not resolve the request, with its block reason;
+// `tier` is where the request sits now (manager → supervisor → gm → gpm).
+const R = (en, ar) => ({ en, ar });
 const TICKETS = [
+  { id: 'P1330', phone: '+966 56 XXXXXX', lang: 'en', prio: 'high', cat: 'sanitation', zone: 'arafat', sector: 'TR', camp: 3, tent: 306, ageM: 48,
+    text: 'The toilet block next to our tent is flooded', tr: { ar: 'دورات المياه المجاورة لخيمتنا غارقة بالمياه' },
+    chain: [R('Drain line is blocked; plumbing crew required.', 'خط الصرف مسدود؛ يلزم فريق سباكة.'), R('Municipal pump truck needed, cannot be arranged at sector level.', 'يلزم صهريج شفط من البلدية، ولا يمكن ترتيبه على مستوى القطاع.'), R('Needs a budget release and an external contractor above GM limit.', 'يتطلب صرف ميزانية ومقاولًا خارجيًا يتجاوز صلاحية المدير العام.')] },
+  { id: 'P0912', phone: '+966 55 XXXXXX', lang: 'tr', prio: 'high', cat: 'medical', zone: 'arafat', sector: 'TR', camp: 1, tent: 133, ageM: 60,
+    text: 'Yaşlı hacımız için ambulans yola giremiyor', tr: { en: 'The ambulance cannot get onto the road for our elderly pilgrim.', ar: 'لا تستطيع سيارة الإسعاف دخول الطريق من أجل حاجّنا المسن.' },
+    chain: [R('Road blocked by parked buses; traffic police needed.', 'الطريق مغلق بحافلات متوقفة؛ تلزم شرطة المرور.'), R('Traffic control is outside sector authority.', 'تنظيم المرور خارج صلاحية القطاع.'), R('Needs coordination with the Red Crescent and police command.', 'يتطلب التنسيق مع الهلال الأحمر وقيادة الشرطة.')] },
+  { id: 'P2210', phone: '+966 54 XXXXXX', lang: 'tr', prio: 'medium', cat: 'food', zone: 'arafat', sector: 'TR', camp: 2, tent: 207, ageM: 70,
+    text: 'Yemek dağıtımı bugün gecikti, saat kaçta gelecek?', tr: { en: 'Food distribution was late today, what time will it come?', ar: 'تأخر توزيع الطعام اليوم، متى سيصل؟' },
+    chain: [R('Caterer truck held at the checkpoint.', 'شاحنة متعهد الإعاشة محتجزة عند نقطة التفتيش.'), R('Catering contract is managed centrally.', 'عقد الإعاشة يُدار مركزيًا.'), R('Penalty and a replacement caterer need GPM approval.', 'الغرامة ومتعهد بديل يحتاجان إلى موافقة مدير المشروع العام.')] },
+  { id: 'P0588', phone: '+966 50 XXXXXX', lang: 'en', prio: 'medium', cat: 'transport', zone: 'arafat', sector: 'EG', camp: 4, tent: 410, ageM: 85,
+    text: 'The shuttle bus to the Jamarat did not arrive this morning', tr: { ar: 'لم تصل حافلة النقل إلى الجمرات هذا الصباح' },
+    chain: [R('Bus schedules are not managed at camp level.', 'جداول الحافلات لا تُدار على مستوى المخيم.'), R('Transport contractor is not responding.', 'مقاول النقل لا يستجيب.'), R('Contract escalation with the operator is above GM limit.', 'تصعيد العقد مع المشغّل يتجاوز صلاحية المدير العام.')] },
+  { id: 'P1127', phone: '+966 55 XXXXXX', lang: 'ar', prio: 'medium', cat: 'ac', zone: 'mina', sector: 'TR', camp: 1, tent: 133, ageM: 41,
+    text: 'المكيّف يصدر صوتًا عاليًا ولا يبرّد', tr: { en: 'The AC makes a loud noise and does not cool.' },
+    chain: [R('Compressor needs replacement; no spare in camp stock.', 'الضاغط يحتاج إلى استبدال؛ لا توجد قطعة في مخزون المخيم.'), R('Sector spares used up; needs purchase approval.', 'نفدت قطع غيار القطاع؛ يلزم اعتماد شراء.')] },
+  { id: 'P1903', phone: '+966 50 XXXXXX', lang: 'en', prio: 'medium', cat: 'water', zone: 'mina', sector: 'EG', camp: 3, tent: 110, ageM: 21,
+    text: 'No water in the washing area since morning', tr: { ar: 'لا توجد مياه في منطقة الغسيل منذ الصباح' },
+    chain: [R('Tank pump failed; a replacement pump is needed.', 'تعطلت مضخة الخزان؛ تلزم مضخة بديلة.')] },
   { id: 'P1452', phone: '+966 50 XXXXXX', lang: 'tr', prio: 'high', cat: 'ac', zone: 'arafat', sector: 'TR', camp: 1, tent: 104, ageM: 2,
     text: 'Klimalar çalışmıyor, çadır çok sıcak', tr: { en: 'The air conditioners are not working, the tent is very hot.', ar: 'المكيفات لا تعمل، والخيمة حارة جدًا.' },
     auto: { text: 'Mesajınız alındı. Destek ekibimiz konuyu ilgili sorumluya yönlendiriyor.', tr: { en: 'Your message has been received. Our support team is forwarding it to the person in charge.', ar: 'تم استلام رسالتكم. يقوم فريق الدعم بتحويلها إلى المسؤول المختص.' } } },
   { id: 'P0871', phone: '+966 55 XXXXXX', lang: 'en', prio: 'high', cat: 'safety', zone: 'arafat', sector: 'IQ', camp: 7, tent: 212, ageM: 6,
     text: 'There is a loose wire near the entrance of our tent', tr: { ar: 'يوجد سلك مرتخٍ قرب مدخل خيمتنا' } },
-  { id: 'P2210', phone: '+966 54 XXXXXX', lang: 'tr', prio: 'medium', cat: 'food', zone: 'mina', sector: 'TR', camp: 2, tent: 120, ageM: 14,
-    text: 'Yemek dağıtımı bugün gecikti, saat kaçta gelecek?', tr: { en: 'Food distribution was late today, what time will it come?', ar: 'تأخر توزيع الطعام اليوم، متى سيصل؟' } },
-  { id: 'P1903', phone: '+966 50 XXXXXX', lang: 'en', prio: 'medium', cat: 'water', zone: 'mina', sector: 'EG', camp: 3, tent: 110, ageM: 21,
-    text: 'No water in the washing area since morning', tr: { ar: 'لا توجد مياه في منطقة الغسيل منذ الصباح' } },
   { id: 'P0356', phone: '+966 56 XXXXXX', lang: 'en', prio: 'low', cat: 'bedding', zone: 'arafat', sector: 'EG', camp: 2, tent: 130, ageM: 34,
     text: 'Need one extra blanket for my father', tr: { ar: 'أحتاج بطانية إضافية لوالدي' } },
-  { id: 'P1127', phone: '+966 55 XXXXXX', lang: 'ar', prio: 'medium', cat: 'ac', zone: 'mina', sector: 'TR', camp: 1, tent: 133, ageM: 41,
-    text: 'المكيّف يصدر صوتًا عاليًا ولا يبرّد', tr: { en: 'The AC makes a loud noise and does not cool.' } },
   { id: 'P0644', phone: '+966 54 XXXXXX', lang: 'en', prio: 'low', cat: 'safety', zone: 'arafat', sector: 'IQ', camp: 5, tent: 118, ageM: 58, status: 'resolved',
     text: 'The corridor light near our tent is working again, thank you', tr: { ar: 'عادت إضاءة الممر قرب خيمتنا للعمل، شكرًا' } }
 ];
@@ -194,12 +246,17 @@ function buildTicket(raw, now) {
   const at = now - raw.ageM * M;
   const msgs = [{ from: 'pilgrim', text: raw.text, tr: raw.tr, at }];
   if (raw.auto) msgs.push({ from: 'staff', auto: true, text: raw.auto.text, tr: raw.auto.tr, at: at + 30e3 });
-  return { id: raw.id, phone: raw.phone, lang: raw.lang, prio: raw.prio, cat: raw.cat, zone: raw.zone, sector: raw.sector,
-    camp: raw.camp, tent: raw.tent, status: raw.status || 'open', level: 'camp', sup: SUPERVISORS[raw.camp % 2],
-    createdAt: at, updatedAt: at, issue: '', msgs };
+  const t = { id: raw.id, phone: raw.phone, lang: raw.lang, prio: raw.prio, cat: raw.cat, zone: raw.zone, sector: raw.sector,
+    camp: raw.camp, tent: raw.tent, status: raw.status || 'open', tier: 'manager', chain: [], createdAt: at, updatedAt: at, issue: '', msgs };
+  (raw.chain || []).forEach((reason, k) => {
+    const tier = TIERS[k];
+    t.chain.push({ tier, by: tierOwner(t, tier), reason, at: at + (k + 1) * Math.min(15, raw.ageM / 4) * M });
+    t.tier = TIERS[k + 1];
+  });
+  return t;
 }
 
-export const SEED_VERSION = 2;
+export const SEED_VERSION = 3;
 
 export function buildSeed(now) {
   const camps = buildCamps(now);
@@ -228,7 +285,9 @@ export function buildSeed(now) {
       if (i === 1) val = v - (z === 'arafat' ? 2.1 : 1.6);
       history.push({ d: dayKey(now - i * 864e5), v: Math.round(val * 10) / 10 });
     }
-    data.zones[z] = { id: z, satisfaction: m.sat, satisfactionPrev: m.satPrev, complianceTarget: 90, history };
+    const zm = ZONE_MAP[z];
+    data.zones[z] = { id: z, satisfaction: m.sat, satisfactionPrev: m.satPrev, complianceTarget: 90, history,
+      map: { center: zm.center, zoom: zm.zoom, myMapsUrl: '' } };
   });
   data.meta = { seed: { version: SEED_VERSION, at: now } };
   return data;
