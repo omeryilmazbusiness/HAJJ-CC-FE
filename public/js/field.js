@@ -34,7 +34,8 @@ const T = {
     campsOf: (n) => n + ' camp(s) assigned', noCamps: 'No camps assigned to this person.', openIssues: (n) => n + ' open',
     statOpen: 'Open alerts', statCrit: 'Critical', statLate: 'Overdue', statDone: 'Resolved today',
     cmdCenter: 'Open command center', saved: 'Saved', saveErr: 'Could not save: ', loading: 'Loading…', loadErr: 'Could not load data: ',
-    storage: 'Storage', defect: 'Defect', back: 'Back'
+    storage: 'Storage', defect: 'Defect', back: 'Back',
+    aiL: 'AI photo classification', aiCheck: 'Activate / test AI', aiChecking: 'Checking…', aiReady: 'Ready', aiOff: 'Not available', aiLocal: 'Needs the Cloudflare server', by: (m) => 'by ' + m
   },
   ar: {
     app: 'HAJJ 360 QMS', fieldInsp: 'الفحص الميداني', alertsSub: 'التنبيهات',
@@ -62,7 +63,8 @@ const T = {
     campsOf: (n) => 'المخيمات المسندة: ' + n, noCamps: 'لا توجد مخيمات مسندة لهذا الشخص.', openIssues: (n) => n + ' مفتوحة',
     statOpen: 'تنبيهات مفتوحة', statCrit: 'حرجة', statLate: 'متأخرة', statDone: 'حُلّت اليوم',
     cmdCenter: 'فتح مركز القيادة', saved: 'تم الحفظ', saveErr: 'تعذّر الحفظ: ', loading: 'جارٍ التحميل…', loadErr: 'تعذّر تحميل البيانات: ',
-    storage: 'التخزين', defect: 'عيب', back: 'رجوع'
+    storage: 'التخزين', defect: 'عيب', back: 'رجوع',
+    aiL: 'تصنيف الصور بالذكاء الاصطناعي', aiCheck: 'تفعيل / اختبار الذكاء الاصطناعي', aiChecking: 'جارٍ الفحص…', aiReady: 'جاهز', aiOff: 'غير متاح', aiLocal: 'يحتاج إلى خادم Cloudflare', by: (m) => 'بواسطة ' + m
   }
 }[LANG];
 const D = () => store.data;
@@ -109,7 +111,7 @@ const S = {
   role: ls.get('hajj360-field-role', 'inspector'), me: ls.get('hajj360-field-person', 'ahmet'),
   tab: null, loc: null, manual: false, mf: null, photo: null, ai: { state: 'idle' }, cat: '', sev: '', note: '',
   busy: false, err: '', sent: null, alertF: 'all', issue: null, block: null, scan: { on: false, msg: '' },
-  ready: false, loadErr: '', toast: null
+  ready: false, loadErr: '', toast: null, aiChk: null
 };
 S.tab = S.role === 'inspector' ? 'report' : 'alerts';
 
@@ -256,7 +258,7 @@ function captureScreen() {
     const sel = (key, list, labels, cur) => '<select data-change="' + key + '" aria-label="' + esc(key === 'cat' ? T.category : T.severity) + '"><option value="">—</option>' + list.map((v) => '<option value="' + v + '"' + (v === cur ? ' selected' : '') + '>' + esc(labels[v]) + '</option>').join('') + '</select>';
     let head = '';
     if (S.ai.state === 'busy') head = '<span class="spin" aria-hidden="true"></span>' + esc(T.aiBusy);
-    else if (S.ai.state === 'ok') head = esc(T.aiConf(Math.round((S.ai.confidence || 0) * 100)));
+    else if (S.ai.state === 'ok') head = esc(T.aiConf(Math.round((S.ai.confidence || 0) * 100)) + ' · ' + T.by(/llava/i.test(S.ai.model || '') ? 'LLaVA' : 'Llama 3.2 Vision'));
     else if (S.ai.state === 'fail') head = esc(T.aiFail);
     else head = esc(T.aiNone);
     return '<section class="aicard" aria-live="polite"><div class="ait">' + IC.spark + esc(T.aiTitle) + '</div><div class="ais' + (S.ai.state === 'fail' ? ' warn' : '') + '">' + head + '</div>' +
@@ -369,7 +371,11 @@ function profileScreen() {
     '<label class="f">' + esc(T.roleL) + '<select data-change="role"><option value="inspector"' + (S.role === 'inspector' ? ' selected' : '') + '>' + esc(T.roleInsp) + '</option><option value="staff"' + (S.role === 'staff' ? ' selected' : '') + '>' + esc(T.roleStaff) + '</option></select></label>' +
     (S.role === 'staff' ? '<label class="f">' + esc(T.personL) + '<select data-change="person">' + Object.keys(M.PEOPLE).map((p) => '<option value="' + p + '"' + (S.me === p ? ' selected' : '') + '>' + esc(pn(p) + ' · ' + L.proles[M.PEOPLE[p].role]) + '</option>').join('') + '</select></label>' : '') +
     '</div><div class="card stack small"><div class="row between"><span class="muted">' + esc(L.lang) + '</span><a href="' + (LANG === 'ar' ? 'field-en' : 'field') + location.hash + '">' + esc(L.otherLang) + '</a></div>' +
-    '<div class="row between"><span class="muted">' + esc(T.storage) + '</span><span>' + esc(L.conn[st] || st) + '</span></div></div>' +
+    '<div class="row between"><span class="muted">' + esc(T.storage) + '</span><span>' + esc(L.conn[st] || st) + '</span></div>' +
+    '<div class="row between"><span class="muted">' + esc(T.aiL) + '</span><span' + (S.aiChk && S.aiChk.ready === false ? ' class="err"' : S.aiChk && S.aiChk.ready ? ' style="color:var(--green-t)"' : '') + '>' +
+      esc(!S.aiChk ? '—' : S.aiChk.busy ? T.aiChecking : S.aiChk.ready ? T.aiReady : (store.mode !== 'cloudflare' ? T.aiLocal : T.aiOff)) + '</span></div>' +
+    (S.aiChk && S.aiChk.detail ? '<div class="muted xs" dir="ltr" style="word-break:break-word">' + esc(S.aiChk.detail) + '</div>' : '') +
+    '<button type="button" class="fbtn ghost" data-act="aiCheck"' + (S.aiChk && S.aiChk.busy ? ' disabled' : '') + '>' + IC.spark + esc(T.aiCheck) + '</button></div>' +
     '<a class="fbtn ghost" href="' + (LANG === 'ar' ? './' : 'en') + '">' + esc(T.cmdCenter) + '</a></main>';
 }
 
@@ -440,6 +446,15 @@ async function dispatch() {
   if (ok) { S.sent = id; if (S.photo) URL.revokeObjectURL(S.photo.preview); S.photo = null; }
   render();
 }
+async function checkAI() {
+  if (store.mode !== 'cloudflare') { S.aiChk = { ready: false }; return render(); }
+  S.aiChk = { busy: true }; render();
+  try {
+    const j = await (await fetch('/api/ai', { cache: 'no-store' })).json();
+    S.aiChk = { ready: !!j.ready, detail: j.ready ? (j.model || '') : [j.main, j.workersAi, j.error].filter(Boolean).join(' · ') };
+  } catch (e) { S.aiChk = { ready: false, detail: e.message }; }
+  render();
+}
 async function setStatus(status) {
   const i = D().issues[S.issue];
   if (!i) return;
@@ -477,6 +492,7 @@ document.addEventListener('click', (e) => {
     case 'unlock': S.loc = null; S.sent = null; history.replaceState(null, '', location.pathname); break;
     case 'again': lockTent(S.loc); return;
     case 'dispatch': dispatch(); return;
+    case 'aiCheck': checkAI(); return;
     case 'alertF': S.alertF = id; break;
     case 'openIssue': S.issue = id; S.block = null; window.scrollTo(0, 0); break;
     case 'closeIssue': S.issue = null; S.block = null; break;

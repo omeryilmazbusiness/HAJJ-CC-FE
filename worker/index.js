@@ -5,6 +5,7 @@
 //   POST /api/photo  (JPEG/PNG body)  store a field photo → {url}
 //   GET  /api/photo/:id                serve a stored photo
 //   POST /api/classify {image: dataURI, note}  Workers AI classifies a defect photo
+//   GET  /api/ai                       activate the vision model (licence) and report whether AI is ready
 // Each record is one row: (col, id, data JSON, updated ms).
 
 const COLS = ['zones', 'camps', 'issues', 'tasks', 'tickets', 'meta'];
@@ -150,30 +151,77 @@ function pickJson(text) {
   if (!m) return null;
   try { return JSON.parse(m[0]); } catch (e) { return null; }
 }
+const BACKUP = '@cf/llava-hf/llava-1.5-7b-hf';
+// Keyword fallback when a model answers in prose instead of JSON.
+const WORDS = [
+  ['fire', /fire|extinguish|smoke|flame|burn/i], ['electrical', /wire|wiring|cable|socket|outlet|electric|plug|spark/i],
+  ['power', /generator|power|battery|breaker/i], ['hvac', /air ?condition|\bac\b|hvac|cooling|fan|compressor|vent|ice|frost|condens/i],
+  ['plumbing', /water|leak|pipe|drip|tap|faucet|toilet|sink/i], ['lighting', /\blights?\b|\blamps?\b|\bbulbs?\b|lighting/i],
+  ['egress', /\bexits?\b|\bdoors?\b|\bblock(ed|age|ing)\b|\bcrates?\b|\bbox(es)?\b|obstruct/i], ['bedding', /mattress|bed|blanket|pillow|sheet/i],
+  ['structure', /tent|canvas|fabric|torn|tear|pole|rope|frame/i]
+];
+const SEV_OF = { fire: 'critical', electrical: 'critical', egress: 'critical', power: 'high', hvac: 'high', plumbing: 'high', lighting: 'medium', bedding: 'medium', structure: 'medium', service: 'medium' };
+function fromProse(text) {
+  // the subject mentioned first usually is the defect ("an air conditioner with smoke…" → HVAC)
+  let hit = null, at = Infinity;
+  WORDS.forEach((w) => { const m = String(text || '').search(w[1]); if (m >= 0 && m < at) { at = m; hit = w; } });
+  const category = hit ? hit[0] : 'service';
+  return { category, severity: SEV_OF[category], confidence: hit ? 0.6 : 0.3, title_en: '', title_ar: '', notes_en: String(text || '').trim().split(/(?<=\.)\s/)[0] };
+}
+function shape(j, model) {
+  const category = CATS.indexOf(j.category) >= 0 ? j.category : 'service';
+  return json({
+    category, severity: SEVS.indexOf(j.severity) >= 0 ? j.severity : SEV_OF[category],
+    confidence: Math.max(0, Math.min(1, Number(j.confidence) || 0.7)),
+    title: { en: String(j.title_en || '').slice(0, 80), ar: String(j.title_ar || '').slice(0, 80) },
+    notes: String(j.notes_en || '').slice(0, 300), model
+  });
+}
+async function runMain(env, input) {
+  try { return await env.AI.run(MODEL, input); }
+  catch (e) {
+    if (!/agree/i.test(String(e && e.message))) throw e;
+    await env.AI.run(MODEL, { prompt: 'agree' });   // one-time acceptance of the Meta Llama licence
+    return await env.AI.run(MODEL, input);
+  }
+}
 async function classify(env, body) {
   if (!env.AI) throw new Bad('Workers AI binding AI is missing', 501);
   const image = body && body.image;
   if (typeof image !== 'string' || !image.startsWith('data:image/') || image.length > 2000000) throw new Bad('image must be a data URI under 1.5 MB');
   const note = String((body && body.note) || '').slice(0, 400);
-  const input = { messages: [{ role: 'system', content: PROMPT }, { role: 'user', content: 'Classify this tent defect.' + (note ? ' Inspector note: ' + note : '') }], image, max_tokens: 256, temperature: 0.1 };
-  let out;
-  try { out = await env.AI.run(MODEL, input); }
-  catch (e) {
-    if (!/agree/i.test(String(e && e.message))) throw e;
-    await env.AI.run(MODEL, { prompt: 'agree' });   // one-time acceptance of the Meta Llama licence
-    out = await env.AI.run(MODEL, input);
+  const ask = 'Classify this tent defect.' + (note ? ' Inspector note: ' + note : '');
+  let mainErr;
+  try {
+    const out = await runMain(env, { messages: [{ role: 'system', content: PROMPT }, { role: 'user', content: ask }], image, max_tokens: 256, temperature: 0.1 });
+    const raw = out && (out.response !== undefined ? out.response : out.result !== undefined ? out.result : out);
+    const j = raw && typeof raw === 'object' ? raw : (pickJson(raw) || fromProse(raw));
+    return shape(j, MODEL);
+  } catch (e) { mainErr = e; }
+  // Backup: LLaVA describes the photo; categories come from its JSON or from keywords.
+  try {
+    const b64 = image.slice(image.indexOf(',') + 1), bin = atob(b64), bytes = new Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const out = await env.AI.run(BACKUP, { image: bytes, prompt: PROMPT + ' ' + ask, max_tokens: 256 });
+    const text = out && (out.description || out.response || '');
+    return shape(pickJson(text) || fromProse(text), BACKUP);
+  } catch (e) {
+    throw new Bad('AI unavailable: ' + (mainErr && mainErr.message) + ' / backup: ' + (e && e.message), 502);
   }
-  const raw = out && (out.response !== undefined ? out.response : out.result !== undefined ? out.result : out);
-  const j = raw && typeof raw === 'object' ? raw : pickJson(raw);
-  if (!j) throw new Bad('AI returned no classification', 502);
-  return json({
-    category: CATS.indexOf(j.category) >= 0 ? j.category : 'service',
-    severity: SEVS.indexOf(j.severity) >= 0 ? j.severity : 'medium',
-    confidence: Math.max(0, Math.min(1, Number(j.confidence) || 0.7)),
-    title: { en: String(j.title_en || '').slice(0, 80), ar: String(j.title_ar || '').slice(0, 80) },
-    notes: String(j.notes_en || '').slice(0, 300),
-    model: MODEL
-  });
+}
+// GET /api/ai — accepts the model licence if needed and checks both models answer.
+async function aiStatus(env) {
+  if (!env.AI) return json({ ready: false, error: 'Workers AI binding AI is missing' });
+  const res = { ready: false, model: MODEL, backup: BACKUP };
+  try {
+    const out = await runMain(env, { messages: [{ role: 'user', content: 'Reply with the single word OK.' }], max_tokens: 5 });
+    res.main = 'ok'; res.reply = String((out && out.response) || '').slice(0, 20); res.ready = true;
+  } catch (e) { res.main = 'error: ' + (e && e.message); }
+  if (!res.ready) {
+    try { await env.AI.run('@cf/meta/llama-3.1-8b-instruct', { prompt: 'Say OK', max_tokens: 3 }); res.workersAi = 'ok'; }
+    catch (e) { res.workersAi = 'error: ' + (e && e.message); }
+  }
+  return json(res);
 }
 
 export default {
@@ -185,6 +233,7 @@ export default {
       await ensureSchema(env.DB);
       if (url.pathname === '/api/data' && req.method === 'GET') return await getData(env.DB, url);
       if (url.pathname.startsWith('/api/photo/') && req.method === 'GET') return await getPhoto(env.DB, url.pathname.slice(11));
+      if (url.pathname === '/api/ai' && req.method === 'GET') return await aiStatus(env);
       if (req.method !== 'POST') throw new Bad('not found', 404);
       if (url.pathname === '/api/photo') return await putPhoto(env.DB, req);
       const body = await req.json().catch(() => { throw new Bad('invalid JSON'); });
