@@ -216,7 +216,11 @@ async function write(fn, ok) {
 
 /* ---------------- shared bits ---------------- */
 function header(title, sub, right) {
-  return '<header class="fh"><div class="grow"><div class="ft">' + title + '</div>' + (sub ? '<div class="fs">' + esc(sub) + '</div>' : '') + '</div>' + (right || '') + '</header>';
+  return '<header class="fh"><div class="grow"><div class="ft">' + title + '</div>' + (sub ? '<div class="fs">' + esc(sub) + '</div>' : '') + '</div>' + langBtn() + (right || '') + '</header>';
+}
+// switch language, keeping the current screen (tent link etc.)
+function langBtn() {
+  return '<a class="flang" href="' + (LANG === 'ar' ? 'field-en' : 'field') + location.hash + '" lang="' + (LANG === 'ar' ? 'en' : 'ar') + '">' + (LANG === 'ar' ? 'EN' : 'ع') + '</a>';
 }
 function avatarBtn() {
   const init = S.role === 'inspector' ? 'RA' : (M.PEOPLE[S.me] || {}).init || '?';
@@ -276,7 +280,7 @@ function captureScreen() {
     ? '<div class="shot"><img src="' + esc(S.photo.preview) + '" alt=""><label class="shut small" aria-label="' + esc(T.retake) + '">' + IC.cam + '<input type="file" accept="image/*" capture="environment" class="sr" data-photo="1"></label></div>'
     : '<div class="shot empty"><label class="gal" aria-label="' + esc(T.fromGallery) + '">' + IC.img + '<input type="file" accept="image/*" class="sr" data-photo="1"></label>' +
       '<label class="shut" aria-label="' + esc(T.takePhoto) + '"><span></span><input type="file" accept="image/*" capture="environment" class="sr" data-photo="1"></label><span class="flash">' + IC.flash + '</span><span class="phint">' + esc(T.photoHint) + '</span></div>';
-  return '<header class="fh"><button type="button" class="ib" data-act="unlock" aria-label="' + esc(T.back) + '">' + IC.back + '</button><div class="grow ft row1">' + '<span class="acc">' + IC.pin + '</span>' + esc(T.locked(l.camp, t3(l.tent))) + '</div>' + avatarBtn() + '</header>' +
+  return '<header class="fh"><button type="button" class="ib" data-act="unlock" aria-label="' + esc(T.back) + '">' + IC.back + '</button><div class="grow ft row1">' + '<span class="acc">' + IC.pin + '</span>' + esc(T.locked(l.camp, t3(l.tent))) + '</div>' + langBtn() + avatarBtn() + '</header>' +
     '<main class="fm withcta"><div class="loc">' + esc(L.zones[l.zone] + ' › ' + L.sectors[l.sector] + ' › ' + L.camp(l.camp) + ' › ' + L.tentL(t3(l.tent))) + '</div>' + ph + aiBox() +
     '<label class="f">' + esc(T.note) + '<textarea id="note" data-model="note" rows="2" placeholder="' + esc(T.notePh) + '">' + esc(S.note) + '</textarea></label>' +
     (S.err ? '<p class="err" role="alert">' + esc(S.err) + '</p>' : '') + '</main>' +
@@ -311,7 +315,7 @@ function alertsScreen() {
   const per = M.PEOPLE[S.me] || {};
   const first = list[0];
   const statusIc = (i) => (i.status === 'progress' ? '<span class="sti prog" title="' + esc(T.inProg) + '">' + IC.clock + '</span>' : i.owner ? '<span class="sti" title="' + esc(T.assigned) + '">' + IC.target + '</span>' : '<span class="sti" title="' + esc(L.unassigned) + '">' + IC.user + '</span>');
-  return '<header class="fh"><span class="fav big">' + esc(per.init || '?') + '</span><div class="grow"><div class="ft">' + esc(pn(S.me) + ' · ' + L.proles[per.role]) + '</div><div class="fs">' + esc(T.alertsSub) + '</div></div><span class="bellw">' + IC.bell + (all.length ? '<i></i>' : '') + '</span></header>' +
+  return '<header class="fh"><span class="fav big">' + esc(per.init || '?') + '</span><div class="grow"><div class="ft">' + esc(pn(S.me) + ' · ' + L.proles[per.role]) + '</div><div class="fs">' + esc(T.alertsSub) + '</div></div>' + langBtn() + '<span class="bellw">' + IC.bell + (all.length || M.ticketsFor(D(), S.me).length ? '<i></i>' : '') + '</span></header>' +
     '<div class="ftabs" role="tablist">' + tabs.map((t) => '<button type="button" role="tab" aria-selected="' + (S.alertF === t[0]) + '" data-act="alertF" data-id="' + t[0] + '">' + esc(t[1]) + '</button>').join('') + '</div>' +
     '<main class="fm">' + (list.length ? '' : '<p class="muted center">' + esc(T.noAlerts) + '</p>') +
     (first ? '<button type="button" class="hero ' + first.sev + '" data-act="openIssue" data-id="' + first.id + '">' + (first.photo ? '<img src="' + esc(first.photo) + '" alt="">' : '') +
@@ -411,7 +415,7 @@ function dashScreen() {
   const done = Object.values(D().issues).filter((i) => i.status === 'closed' && (i.log || []).some((e) => e.by === S.me && e.ev === 'status:closed' && M.dayKey(e.at) === today)).length;
   const per = M.PEOPLE[S.me] || {};
   const stat = (n, l, c) => '<div class="stat ' + (c || '') + '"><b>' + n + '</b><span>' + esc(l) + '</span></div>';
-  return '<header class="fh"><span class="fav big">' + esc(per.init || '?') + '</span><div class="grow"><div class="ft">' + esc(pn(S.me)) + '</div><div class="fs">' + esc(L.proles[per.role] || '') + '</div></div></header><main class="fm">' +
+  return '<header class="fh"><span class="fav big">' + esc(per.init || '?') + '</span><div class="grow"><div class="ft">' + esc(pn(S.me)) + '</div><div class="fs">' + esc(L.proles[per.role] || '') + '</div></div>' + langBtn() + '</header><main class="fm">' +
     '<div class="stats">' + stat(mine.length, T.statOpen) + stat(mine.filter((i) => i.sev === 'critical').length, T.statCrit, 'r') + stat(mine.filter((i) => slaLeft(i) < 0).length, T.statLate, 'a') + stat(done, T.statDone, 'g') + stat(M.ticketsFor(D(), S.me).length, T.statReqs) + '</div>' +
     mine.slice(0, 3).map((i) => '<button type="button" class="alert" data-act="openIssue" data-id="' + i.id + '"><span class="tno ' + i.sev + '"><small>' + esc(T.tentWord) + '</small>' + t3(i.tent) + '</span><span class="grow stack0"><strong>' + esc(tx(i.title)) + '</strong><span class="muted small">' + esc(L.camp(i.camp)) + '</span></span>' + clockSpan(i) + '</button>').join('') +
     '<a class="fbtn ghost" href="' + (LANG === 'ar' ? './' : 'en') + '">' + esc(T.cmdCenter) + '</a></main>';

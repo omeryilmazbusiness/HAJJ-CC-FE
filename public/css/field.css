@@ -148,3 +148,5 @@ body.field #app{max-width:520px;margin:0 auto;min-height:100vh;min-height:100dvh
 
 .sect{font-size:15px;margin:10px 0 0;display:flex;align-items:center;gap:8px}
 .stats{grid-template-columns:1fr 1fr}
+
+.flang{display:flex;align-items:center;justify-content:center;min-width:42px;height:42px;padding:0 10px;border:1px solid var(--line2);border-radius:999px;color:var(--soft);font-weight:700;font-size:14px}

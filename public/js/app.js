@@ -83,6 +83,7 @@ const IC = {
   hist: sv('<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/>', 18),
   tick: sv('<path d="m5 12 5 5 9-10"/>', 12, 3.2),
   lock: sv('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', 13),
+  globe: sv('<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18"/>', 15),
   cube: sv('<path d="M12 2 3 7v10l9 5 9-5V7l-9-5z"/><path d="m3 7 9 5 9-5"/><path d="M12 12v10"/>', 16),
   okShield: sv('<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6l-8-3z"/><path d="m9 12 2 2 4-4"/>', 16)
 };
@@ -116,7 +117,7 @@ function topbar() {
       const cur = S.route === n[0] || (n[0] === 'camps' && S.route === 'inspector');
       return '<a href="#' + n[0] + '" title="' + esc(L.nav[n[0]]) + '" aria-label="' + esc(L.nav[n[0]]) + '"' + (cur ? ' aria-current="page"' : '') + '>' + n[1] + '</a>';
     }).join('') + '</nav>' +
-    '<div class="who"><span class="status-dot' + dotCls + '" role="img" aria-label="' + esc(L.conn[st]) + '" title="' + esc(L.conn[st]) + '"></span>' +
+    '<div class="who"><a class="langbtn" href="' + L.otherHref + location.hash + '" lang="' + (LANG === 'ar' ? 'en' : 'ar') + '" title="' + esc(L.lang) + '">' + IC.globe + L.otherLang + '</a><span class="status-dot' + dotCls + '" role="img" aria-label="' + esc(L.conn[st]) + '" title="' + esc(L.conn[st]) + '"></span>' +
     '<button type="button" class="avatar-btn" data-act="menu" aria-expanded="' + S.menu + '" aria-label="' + esc(L.menu) + '"><span class="avatar">' + roleInit[S.role] + '</span>' + IC.chev + '</button>' +
     (S.menu ? menu() : '') + '</div></header>';
 }
@@ -139,7 +140,7 @@ function render() {
   if (S.loadErr) body = '<div class="loading">' + esc(L.loadErr + S.loadErr) + '</div>';
   else if (!S.ready) body = '<div class="loading">' + esc(L.loading) + '</div>';
   else body = SCREENS[S.route]();
-  app.innerHTML = topbar() + (L.note[store.mode] ? '<div class="note">' + esc(L.note[store.mode]) + '</div>' : '') + body +
+  app.innerHTML = topbar() + (store.mode === 'local' ? '<div class="note">' + esc(L.note.local) + '</div>' : '') + body +
     (S.ready && S.modal ? modal() : '') +
     (S.toast ? '<div class="toast' + (S.toast.bad ? ' bad' : '') + '" role="status">' + esc(S.toast.msg) + '</div>' : '');
   app.querySelectorAll('[data-keep-scroll]').forEach((el) => {
