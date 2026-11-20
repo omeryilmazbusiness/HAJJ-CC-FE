@@ -4,6 +4,7 @@
 import { store } from './store.js';
 import { STR } from './i18n.js';
 import * as M from './model.js';
+import { taskFromIssue, taskIdFor, syncTaskOfIssue, ensureIssueTasks } from './sync.js';
 
 const LANG = document.documentElement.lang === 'ar' ? 'ar' : 'en';
 const L = STR[LANG];
@@ -506,7 +507,8 @@ async function dispatch() {
     ai: S.ai.state === 'ok' ? Math.round(S.ai.confidence * 100) / 100 : 0, source: 'field', slaH: M.ISSUE_SLA_H[S.sev], blocked: null,
     createdAt: t0, updatedAt: t0, log: [issueLog('created'), { at: t0, by: 'AI', ev: 'owner:' + owner }]
   };
-  const ok = await write(() => store.set('issues', id, doc));
+  // the report also becomes a task on Task Management, assigned to the same manager
+  const ok = await write(() => store.setMany([{ col: 'issues', id, doc }, { col: 'tasks', id: taskIdFor(id), doc: taskFromIssue(doc) }]));
   S.busy = false;
   if (ok) { S.sent = id; if (S.photo) URL.revokeObjectURL(S.photo.preview); S.photo = null; }
   render();
@@ -525,7 +527,7 @@ async function setStatus(status) {
   if (!i) return;
   const patch = { status, updatedAt: now(), log: (i.log || []).concat([issueLog('status:' + status)]) };
   if (status === 'closed') patch.blocked = null;
-  await write(() => store.update('issues', i.id, patch), T.saved);
+  await write(async () => { await store.update('issues', i.id, patch); await syncTaskOfIssue(store, i.id, S.me); }, T.saved);
 }
 async function confirmBlock() {
   const i = D().issues[S.issue], b = S.block;
@@ -535,7 +537,7 @@ async function confirmBlock() {
   await write(() => store.update('issues', i.id, {
     status: 'progress', owner: sup, blocked: { reason: b.reason.trim(), at: now(), by: S.me, from: i.owner }, updatedAt: now(),
     log: (i.log || []).concat([issueLog('blocked'), issueLog('owner:' + sup)])
-  }), T.saved);
+  }).then(() => syncTaskOfIssue(store, i.id, S.me)), T.saved);
   S.issue = null; render();
 }
 
@@ -615,7 +617,7 @@ let raf = 0;
 (async function boot() {
   fromHash();
   render();
-  try { await store.init(() => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; render(); }); }); S.ready = true; }
+  try { await store.init(() => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; render(); }); }); S.ready = true; ensureIssueTasks(store).catch(() => {}); }
   catch (e) { console.error(e); S.loadErr = (e && (e.code || e.message)) || String(e); }
   render();
 })();

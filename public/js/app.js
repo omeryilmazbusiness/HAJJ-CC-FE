@@ -5,6 +5,7 @@ import { STR, TEMPLATES } from './i18n.js';
 import * as M from './model.js';
 import { readSheet } from './xlsx.js';
 import { drawMap } from './map.js';
+import { syncTaskOfIssue, syncIssueOfTask, ensureIssueTasks } from './sync.js';
 
 const LANG = document.documentElement.lang === 'ar' ? 'ar' : 'en';
 const L = STR[LANG];
@@ -531,7 +532,7 @@ function slaText(t) {
 function taskCard(t) {
   const pace = M.taskPace(t, now()), tone = M.paceTone(pace);
   const hot = t.prio === 'critical' && t.status !== 'done';
-  return '<button type="button" class="task' + (hot ? ' hot' : '') + '" data-act="openTask" data-id="' + t.id + '"><span class="row between"><span class="xs muted">' + t.id + '</span>' + prioIcon(t.prio) + '</span>' +
+  return '<button type="button" class="task' + (hot ? ' hot' : '') + '" data-act="openTask" data-id="' + t.id + '"><span class="row between"><span class="xs muted">' + t.id + (t.issue ? ' · <span style="color:var(--blue-t)">' + t.issue + '</span>' : '') + '</span>' + prioIcon(t.prio) + '</span>' +
     '<strong style="font-size:14px">' + esc(tx(t.title)) + '</strong><span class="desc">' + esc(tx(t.desc)) + '</span>' +
     '<span class="loc"><span style="color:var(--blue-t);display:flex">' + IC.pin + '</span><strong class="grow">' + esc(L.campTent(t.camp, t3(t.tent))) + '</strong><span class="xs muted">' + esc(zn(t.zone)) + '</span></span>' +
     (t.status === 'blocked' && t.reason ? '<span class="reason"><span style="display:flex">' + IC.ban + '</span><span>' + esc(tx(t.reason)) + '</span></span>' : '') +
@@ -877,7 +878,10 @@ async function doSaveIssue() {
   if (f.status !== i.status) ev.push(logEv('status:' + f.status));
   if (!ev.length) { S.modal = null; return render(); }
   S.modal = null;
-  await write(() => store.update('issues', i.id, { status: f.status, owner: f.owner || '', updatedAt: now(), log: (i.log || []).concat(ev) }), i.id + ' · ' + L.saved);
+  await write(async () => {
+    await store.update('issues', i.id, { status: f.status, owner: f.owner || '', updatedAt: now(), log: (i.log || []).concat(ev) });
+    await syncTaskOfIssue(store, i.id, S.role);
+  }, i.id + ' · ' + L.saved);
 }
 async function doTaskStatus() {
   const m = S.modal, t = D().tasks[m.id], f = m.form;
@@ -890,7 +894,7 @@ async function doTaskStatus() {
     M.taskTents(t).forEach((x) => { if (x.s !== 'done') patch['tents.' + x.key] = { s: 'done', at: now() }; });
   } else patch.doneAt = null;
   m.err = '';
-  await write(() => store.update('tasks', t.id, patch), t.id + ' · ' + L.saved);
+  await write(async () => { await store.update('tasks', t.id, patch); await syncIssueOfTask(store, t.id, S.role); }, t.id + ' · ' + L.saved);
 }
 async function doTentApply() {
   const m = S.modal, t = D().tasks[m.id], f = m.tf;
@@ -911,7 +915,7 @@ async function doTentApply() {
   else if (t.status === 'done' && f.s !== 'done') { patch.status = 'progress'; patch.doneAt = null; log.push(logEv('status:progress')); }
   patch.log = log;
   m.err = '';
-  await write(() => store.update('tasks', t.id, patch), L.tentL(t3(x.n)) + ' · ' + L.saved);
+  await write(async () => { await store.update('tasks', t.id, patch); await syncIssueOfTask(store, t.id, S.role); }, L.tentL(t3(x.n)) + ' · ' + L.saved);
 }
 async function doSend(text) {
   const t = D().tickets[S.ticket];
@@ -1054,7 +1058,7 @@ async function change(el) {
     case 'taskF': S.taskF[el.dataset.k] = v; break;
     case 'taskAssignee': {
       const t = D().tasks[m.id];
-      await write(() => store.update('tasks', t.id, { assignee: v, updatedAt: now(), log: (t.log || []).concat([logEv('assignee:' + v)]) }), L.saved); return;
+      await write(async () => { await store.update('tasks', t.id, { assignee: v, updatedAt: now(), log: (t.log || []).concat([logEv('assignee:' + v)]) }); await syncIssueOfTask(store, t.id, S.role); }, L.saved); return;
     }
     case 'ntZs': { const [z, sc] = v.split('|'); m.form.zone = z; m.form.sector = sc; m.form.camp = (M.sectorCamps(D(), z, sc)[0] || {}).no || ''; m.form.tents = []; break; }
     case 'ntCamp': m.form.camp = v; m.form.tents = []; break;
@@ -1119,6 +1123,7 @@ function scheduleSnapshot() {
   clearTimeout(snapTimer);
   snapTimer = setTimeout(async () => {
     if (store.status === 'error' || store.status === 'connecting') return;
+    ensureIssueTasks(store).catch((e) => console.warn('task sync', e));
     const k = M.dayKey(now());
     for (const z of M.ZONES) {
       const zd = D().zones[z];
