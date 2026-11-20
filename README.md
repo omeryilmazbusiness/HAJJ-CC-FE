@@ -1,7 +1,7 @@
 # HAJJ 360 — Command Center demo (Firestore edition)
 
 Built to the detailed design ("Enterprise Command Center 2"). Every screen reads from storage and
-every action writes back to it. English: `/` · Arabic (RTL): `/ar` — both pages share the same data.
+every action writes back to it. Arabic (RTL, main): `/` · English: `/en` — both pages share the same data.
 
 ## Run it
 
@@ -26,7 +26,7 @@ reloads the sample for everyone.
 
 **Deploy on Cloudflare (Workers static assets).** From this folder run
 `npx wrangler login` once, then `npx wrangler deploy`. The site goes live at
-`https://hajj360-demo.<your-subdomain>.workers.dev` (Arabic at `/ar`). Hosting on Cloudflare doesn't
+`https://hajj360-demo.<your-subdomain>.workers.dev` (English at `/en`). Hosting on Cloudflare doesn't
 change storage: with a Firebase config in `public/js/firebase-config.js` the data is shared via
 Firestore; without one each browser keeps its own copy.
 
