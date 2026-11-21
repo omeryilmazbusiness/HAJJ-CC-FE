@@ -43,7 +43,10 @@ function fmtAge(ms) {
   const m = Math.max(0, Math.round(ms / 60000));
   return m < 60 ? L.ageM(m) : m < 1440 ? L.ageH(Math.floor(m / 60)) : L.ageD(Math.floor(m / 1440));
 }
-const dur = (ms) => L.dur(M.durParts(ms));
+const dur = (ms) => {
+  const a = Math.abs(ms);
+  return L.dur(M.durParts(a >= 3600e3 ? Math.round(a / 300e3) * 300e3 : a));
+};
 function dueText(due) { const left = due - now(); return left >= 0 ? L.left(dur(left)) : L.overdue(dur(left)); }
 const round = (v) => Math.round(v);
 const cls = (c) => (c ? ' ' + c : '');
@@ -77,6 +80,9 @@ const IC = {
   clock: sv('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', 15),
   glass: sv('<path d="M7 3h10M7 21h10M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9s8 4 8 9"/>', 15),
   ban: sv('<circle cx="12" cy="12" r="9"/><path d="m6 6 12 12"/>', 15),
+  home: sv('<path d="M4 11 12 4l8 7"/><path d="M6 10v10h12V10"/><path d="M10 20v-5h4v5"/>', 16),
+  chip: sv('<rect x="7" y="7" width="10" height="10" rx="1.5"/><path d="M10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4"/>', 16),
+  xc: sv('<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/>', 15),
   pin: sv('<path d="M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/>', 14),
   spark: sv('<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/>', 13),
   msg: sv('<path d="M4 20l1.5-4A8 8 0 1 1 9 19.5L4 20z"/>', 16),
@@ -87,9 +93,35 @@ const IC = {
   lock: sv('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', 13),
   globe: sv('<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18"/>', 15),
   cube: sv('<path d="M12 2 3 7v10l9 5 9-5V7l-9-5z"/><path d="m3 7 9 5 9-5"/><path d="M12 12v10"/>', 16),
+  smile: sv('<circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0"/><path d="M9 9.5h.01M15 9.5h.01"/>', 18),
+  shieldOk: sv('<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6l-8-3z"/><path d="m9 12 2 2 4-4"/>', 18),
+  warn: sv('<path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4"/><path d="M12 17h.01"/>', 18),
+  goal: sv('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/>', 18),
+  mount: sv('<path d="m3 19 6-10 4 6 2-3 6 7H3z"/>', 15),
+  tentI: sv('<path d="M12 4 3 19h18L12 4z"/><path d="M12 4v15"/><path d="m9 19 3-5 3 5"/>', 15),
+  bars: sv('<path d="M4 20h16"/><path d="M7 16v-5M12 16V6M17 16v-8"/>', 18),
+  person: sv('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>', 16),
+  dot: sv('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/>', 15),
+  crown: sv('<path d="m3 8 4.5 4L12 5l4.5 7L21 8l-2 11H5L3 8z"/>', 14),
+  shieldSm: sv('<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6l-8-3z"/>', 14),
+  play: sv('<circle cx="12" cy="12" r="9"/><path d="m10 8 6 4-6 4V8z"/>', 16),
+  reset: sv('<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>', 15),
+  textT: sv('<path d="M5 6h14M12 6v13"/>', 15),
+  lines: sv('<path d="M4 7h16M4 12h16M4 17h10"/>', 15),
+  flag: sv('<path d="M5 21V4"/><path d="M5 4h12l-2 4 2 4H5"/>', 15),
+  cal: sv('<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>', 15),
+  timer: sv('<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2"/><path d="M10 2h4"/>', 15),
+  link2: sv('<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>', 18),
+  chat: sv('<path d="M4 5h16v11H8l-4 4V5z"/>', 18),
+  wa: '<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l1.3-3.9A8.5 8.5 0 1 1 8 19z"/><path d="M9 8.5c0 3.5 2.5 6.5 6.5 6.5l1-1.6-2-1-1 1c-1.2-.5-2.2-1.5-2.7-2.7l1-1-1-2L9 8.5z"/></svg>',
+  arrowUpRight: sv('<path d="M7 17 17 7"/><path d="M8 7h9v9"/>', 13),
   okShield: sv('<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6l-8-3z"/><path d="m9 12 2 2 4-4"/>', 16)
 };
-const sevIcon = (s) => '<span title="' + esc(L.sev[s]) + '" style="display:inline-flex;color:' + (s === 'critical' ? 'var(--red)' : s === 'high' ? 'var(--amber)' : 'var(--muted)') + '">' + (s === 'critical' ? IC.shield : s === 'high' ? IC.tri : IC.minus) + '</span>';
+const sevIcon = (s) => '<span title="' + esc(L.sev[s]) + '" style="display:inline-flex;color:' + (s === 'critical' ? 'var(--red)' : s === 'high' ? 'var(--amber)' : 'var(--soft)') + '">' + (s === 'critical' ? IC.shield : s === 'high' ? IC.tri : IC.minus) + '</span>';
+// manager = shield, supervisor = crown (as in the design)
+const roleIcon = (p) => '<span style="display:inline-flex;color:' + (M.PEOPLE[p] && M.PEOPLE[p].role === 'supervisor' ? 'var(--amber)' : 'var(--blue-t)') + '">' + (M.PEOPLE[p] && M.PEOPLE[p].role === 'supervisor' ? IC.crown : IC.shieldSm) + '</span>';
+// coarse "due" text for compact tables: 2h left · 1d left · Overdue 3h
+function coarse(ms) { const a = Math.abs(ms), m = Math.round(a / 60000); if (m < 60) return L.ageM(m); const h = a / 3600e3; return h < 20 ? L.ageH(Math.round(h)) : L.ageD(Math.max(1, Math.round(h / 24))); }
 const prioIcon = (p) => '<span title="' + esc(L.prioP(L.prio[p])) + '" style="display:inline-flex;color:' + (p === 'critical' ? 'var(--red)' : p === 'high' ? 'var(--amber)' : 'var(--muted)') + '">' + (p === 'critical' ? IC.tri : p === 'high' ? IC.chevUp : p === 'medium' ? IC.eq : IC.down) + '</span>';
 const sevPill = (s) => '<span class="pill ' + (s === 'critical' ? 'p-red' : s === 'high' ? 'p-amber' : 'p-grey') + '">' + esc(L.sev[s]) + '</span>';
 const avatar = (p) => p ? '<span class="avatar sm" title="' + esc(pn(p)) + '">' + esc((M.PEOPLE[p] && M.PEOPLE[p].init) || '?') + '</span>' : '<span class="muted" style="display:inline-flex">' + IC.user + '</span>';
@@ -111,16 +143,17 @@ const logEv = (ev) => ({ at: now(), by: S.role, ev });
 
 /* ---------------- shell ---------------- */
 function topbar() {
-  const navs = [['dashboard', IC.grid], ['camps', IC.layers], ['qms', IC.alert], ['tasks', IC.clip], ['support', IC.users]];
+  const navs = [['dashboard', IC.grid], ['camps', IC.layers], ['qms', IC.alert], ['reports', IC.bars], ['tasks', IC.clip], ['support', IC.users]];
   const st = store.mode === 'local' ? 'local' : store.status;
   const dotCls = st === 'live' ? '' : st === 'local' || st === 'connecting' ? ' local' : ' off';
   return '<header class="topbar"><span class="brand" dir="ltr">' + esc(L.brand) + '</span>' +
     '<nav class="nav" aria-label="HAJJ 360">' + navs.map((n) => {
       const cur = S.route === n[0] || (n[0] === 'camps' && S.route === 'inspector');
+      if (n[0] === 'reports') return '<span class="navx" title="' + esc(L.reportsSoon) + '" aria-hidden="true">' + n[1] + '</span>';
       return '<a href="#' + n[0] + '" title="' + esc(L.nav[n[0]]) + '" aria-label="' + esc(L.nav[n[0]]) + '"' + (cur ? ' aria-current="page"' : '') + '>' + n[1] + '</a>';
     }).join('') + '</nav>' +
-    '<div class="who"><a class="langbtn" href="' + L.otherHref + location.hash + '" lang="' + (LANG === 'ar' ? 'en' : 'ar') + '" title="' + esc(L.lang) + '">' + IC.globe + L.otherLang + '</a><span class="status-dot' + dotCls + '" role="img" aria-label="' + esc(L.conn[st]) + '" title="' + esc(L.conn[st]) + '"></span>' +
-    '<button type="button" class="avatar-btn" data-act="menu" aria-expanded="' + S.menu + '" aria-label="' + esc(L.menu) + '"><span class="avatar">' + roleInit[S.role] + '</span>' + IC.chev + '</button>' +
+    '<div class="who"><a class="langbtn" href="' + L.otherHref + location.hash + '" lang="' + (LANG === 'ar' ? 'en' : 'ar') + '" title="' + esc(L.lang) + '">' + L.otherShort + '</a><span class="status-dot' + dotCls + '" role="img" aria-label="' + esc(L.conn[st]) + '" title="' + esc(L.conn[st]) + '"></span>' +
+    '<button type="button" class="avatar-btn" data-act="menu" aria-expanded="' + S.menu + '" aria-label="' + esc(L.menu + ' · ' + L.roles[S.role]) + '" title="' + esc(L.roles[S.role]) + '"><span class="avatar">' + IC.person + '</span>' + IC.chev + '</button>' +
     (S.menu ? menu() : '') + '</div></header>';
 }
 function menu() {
@@ -166,13 +199,16 @@ function kpis(z) {
   const delta = y === null ? 0 : zs.nusuk - y;
   const sd = (zd.satisfaction || 0) - (zd.satisfactionPrev || 0);
   const sign = (v) => (v >= 0 ? '+' : '') + v.toFixed(1);
-  const card = (title, badge, big, unit, color, sub, bar, border) => '<div class="panel kpi"' + (border ? ' style="border-color:' + border + '"' : '') + '><div class="row between"><span style="font-size:13px;font-weight:600;color:var(--soft)">' + title + '</span>' + badge + '</div>' +
-    '<div><span class="big" style="color:' + color + '">' + big + '</span> <span class="unit">' + unit + '</span></div>' + (bar !== null ? '<span class="bar"><span style="width:' + bar + '%;background:' + color + '"></span></span>' : '') + '<span class="small muted">' + sub + '</span></div>';
+  // QMS issues are counted across every zone the role covers (the board shows all of them)
+  const iss = Object.values(D().issues).filter((i) => inScope(i.zone) && i.status !== 'closed');
+  const crit = iss.filter((i) => i.sev === 'critical').length;
+  const card = (icon, color, title, meta, big, unit, sub) => '<div class="panel kpi" title="' + esc(sub) + '"><div class="khead"><span class="ktitle"><span style="display:flex;color:' + color + '">' + icon + '</span>' + esc(title) + '</span><span class="kmeta">' + meta + '</span></div>' +
+    '<div class="kval"><span class="big" style="color:' + color + '">' + big + '</span><span class="unit">' + esc(unit) + '</span></div></div>';
   return '<section class="kpis" aria-label="KPIs">' +
-    card(esc(L.kpi.nusuk), '<span class="pill p-blue"><span dir="ltr">' + sign(delta) + '</span> ' + esc(L.kpi.pts) + '</span>', round(zs.nusuk), '%', 'var(--blue)', esc(L.kpi.nusukSub), round(zs.nusuk)) +
-    card(esc(L.kpi.comp), '<span class="pill p-grey">' + esc(L.kpi.target(zd.complianceTarget || 90)) + '</span>', round(zs.compliance), '%', 'var(--green)', esc(L.kpi.compSub), round(zs.compliance)) +
-    card(esc(L.kpi.issues), '<span class="pill p-red">' + IC.shield + zs.critical + '</span>', zs.open, esc(L.kpi.open), 'var(--amber)', esc(L.kpi.issuesSub(zs.critical)), null, '#4a1d26') +
-    card(esc(L.kpi.sat), '<span class="pill p-violet"><span dir="ltr">' + sign(sd) + '</span></span>', (zd.satisfaction || 0).toFixed(1), esc(L.kpi.of10), 'var(--violet)', esc(L.kpi.satSub), null) +
+    card(IC.goal, 'var(--blue)', L.kpi.nusuk, '<span dir="ltr">' + sign(delta) + '</span> ' + esc(L.kpi.pts), round(zs.nusuk), '%', L.kpi.nusukSub) +
+    card(IC.shieldOk, 'var(--green)', L.kpi.comp, esc(L.kpi.target(zd.complianceTarget || 90)), round(zs.compliance), '%', L.kpi.compSub) +
+    card(IC.warn, 'var(--amber)', L.kpi.issues, '<span class="row" style="gap:5px;color:var(--red-t)" title="' + esc(L.kpi.issuesSub(crit)) + '">' + IC.shield + crit + '</span>', iss.length, L.kpi.open, L.kpi.issuesSub(crit)) +
+    card(IC.smile, 'var(--violet)', L.kpi.sat, '<span dir="ltr">' + sign(sd) + '</span>', (zd.satisfaction || 0).toFixed(1), L.kpi.of10, L.kpi.satSub) +
     '</section>';
 }
 function regional(z) {
@@ -183,20 +219,20 @@ function regional(z) {
   const sel = pair.find((s) => s.code === S.sector[z]) || pair[0];
   const bandColor = { ok: 'var(--green)', risk: 'var(--blue)', crit: 'var(--red)' };
   const bandIcon = { ok: IC.check, risk: IC.clock, crit: IC.shield };
-  return '<section class="panel" style="flex:4 1 380px" aria-label="' + esc(L.regional(zn(z))) + '"><div class="row between"><h2>' + esc(L.regional(zn(z))) + '</h2><span class="small muted">' + esc(L.hiLo(zs.sectors.length)) + '</span></div>' +
+  return '<section class="panel reg" aria-label="' + esc(L.regional(zn(z))) + '"><div class="phead"><h2>' + esc(L.regional(zn(z))) + '</h2><span class="xs muted">' + esc(L.hiLo(zs.sectors.length)) + '</span></div>' +
     '<div class="cards">' + pair.map((s, k) => {
       const on = s.code === sel.code;
-      return '<button type="button" class="sector" data-act="sector" data-id="' + s.code + '" aria-pressed="' + on + '"><span class="row between" style="width:100%"><span class="row" style="gap:8px"><span style="font-size:16px;font-weight:600">' + esc(sn(s.code)) + '</span><span class="pill ' + (k === 0 ? 'p-green' : 'p-red') + '">' + esc(k === 0 ? L.highest : L.lowest) + '</span></span><span style="font-size:20px;font-weight:700;color:' + (on ? 'var(--blue)' : 'var(--text)') + '">' + round(s.pct) + '%</span></span>' +
-        '<span class="bar"><span style="width:' + round(s.pct) + '%;background:' + (on ? 'var(--blue)' : '#64748b') + '"></span></span><span class="small muted">' + esc(L.campsN(s.camps.length)) + '</span>' +
-        '<span class="row small" style="gap:4px 12px;font-weight:600"><span style="color:var(--green-t)" title="' + esc(L.bands.ok) + '">' + IC.check + ' ' + s.ok + '</span><span style="color:var(--amber-t)" title="' + esc(L.bands.risk) + '">' + IC.glass + ' ' + s.risk + '</span><span style="color:var(--red-t)" title="' + esc(L.bands.crit) + '">' + IC.shield + ' ' + s.crit + '</span></span></button>';
+      return '<button type="button" class="sector" data-act="sector" data-id="' + s.code + '" aria-pressed="' + on + '"><span class="row between" style="width:100%;flex-wrap:nowrap"><span class="row" style="gap:8px;flex-wrap:nowrap"><span class="sname">' + esc(sn(s.code)) + '</span><span class="tagb ' + (k === 0 ? 'g' : 'r') + '">' + esc(k === 0 ? L.highest : L.lowest) + '</span></span><span class="spct" style="color:' + (on ? 'var(--blue)' : 'var(--text)') + '">' + round(s.pct) + '%</span></span>' +
+        '<span class="bar" style="height:5px"><span style="width:' + round(s.pct) + '%;background:' + (on ? 'var(--blue)' : '#64748b') + '"></span></span><span class="xs muted">' + esc(L.campsN(s.camps.length)) + '</span>' +
+        '<span class="row sband"><span title="' + esc(L.bands.ok) + '"><i style="color:var(--green)">' + IC.check + '</i>' + s.ok + '</span><span title="' + esc(L.bands.risk) + '"><i>' + IC.glass + '</i>' + s.risk + '</span><span title="' + esc(L.bands.crit) + '"><i style="color:var(--red)">' + IC.shield + '</i>' + s.crit + '</span></span></button>';
     }).join('') + '</div>' +
-    '<div><div class="row between" style="padding-bottom:6px"><span class="xs muted" style="font-weight:600;letter-spacing:.1em;text-transform:uppercase">' + esc(L.sectorCamps(sn(sel.code))) + '</span></div><div class="camplist" data-keep-scroll="camps-' + z + sel.code + '">' +
+    '<span class="caps">' + esc(L.sectorCamps(sn(sel.code))) + '</span><div class="camplist" data-keep-scroll="camps-' + z + sel.code + '">' +
     sel.camps.map((c) => {
       const p = round(c.stats.pct);
-      return '<button type="button" class="camp" data-act="openCamp" data-id="' + c.camp.id + '" aria-label="' + esc(L.openCamp(L.camp(c.camp.no)) + ', ' + p + '%, ' + L.bands[c.band]) + '"><span style="flex:0 0 74px;font-weight:600">' + esc(L.camp(c.camp.no)) + '</span>' +
-        '<span class="bar grow" style="height:4px"><span style="width:' + p + '%;background:' + bandColor[c.band] + '"></span></span><span style="flex:0 0 40px;text-align:end;font-weight:600">' + p + '%</span><span class="small muted" style="flex:0 0 64px">' + esc(L.tentsN(c.camp.tentCount)) + '</span>' +
-        '<span style="display:flex;color:' + bandColor[c.band] + '" title="' + esc(L.bands[c.band]) + '">' + bandIcon[c.band] + '</span></button>';
-    }).join('') + '</div></div></section>';
+      return '<button type="button" class="camp" data-act="openCamp" data-id="' + c.camp.id + '" aria-label="' + esc(L.openCamp(L.camp(c.camp.no)) + ', ' + p + '%, ' + L.bands[c.band]) + '"><span class="cname">' + esc(L.camp(c.camp.no)) + '</span>' +
+        '<span class="cbar"><span class="bar" style="height:4px"><span style="width:' + p + '%;background:' + bandColor[c.band] + '"></span></span></span><span class="cpct">' + p + '%</span><span class="ctents">' + esc(L.tentsN(c.camp.tentCount)) + '</span>' +
+        '<span class="cic" style="color:' + bandColor[c.band] + '" title="' + esc(L.bands[c.band]) + '">' + bandIcon[c.band] + '</span></button>';
+    }).join('') + '</div></section>';
 }
 // Camp Boundaries: camp polygons (stored per camp) over aerial or street tiles.
 function mapPanel(z) {
@@ -204,23 +240,25 @@ function mapPanel(z) {
   const mv = mapView(z);
   const c = (zd.map && zd.map.center) || [21.355, 39.984];
   const my = (zd.map && zd.map.myMapsUrl) || ('https://www.google.com/maps/@' + c[0] + ',' + c[1] + ',' + (mv.zoom - 1) + 'z/data=!3m1!1e3');
-  return '<section class="panel" style="flex:4 1 380px;gap:10px" aria-label="' + esc(L.boundaries) + '"><div class="row between"><h2>' + esc(L.boundaries) + '</h2>' +
-    '<div class="seg sm">' + [['aerial', L.aerial], ['map', L.liveMap]].map((m) => '<button type="button" data-act="mapMode" data-id="' + m[0] + '" aria-pressed="' + (mv.mode === m[0]) + '">' + esc(m[1]) + '</button>').join('') + '</div></div>' +
-    '<div class="mapwrap"><div id="map-slot" class="map"></div><a class="map-link" href="' + esc(my) + '" target="_blank" rel="noopener">' + esc(L.openMyMaps) + ' ↗</a>' +
-    '<div class="map-ctl"><button type="button" data-act="mapZoom" data-id="1" aria-label="' + esc(L.zoomIn) + '">+</button><button type="button" data-act="mapZoom" data-id="-1" aria-label="' + esc(L.zoomOut) + '">−</button><button type="button" data-act="mapReset" aria-label="' + esc(L.recenter) + '">⟲</button></div>' +
-    '<div class="map-legend"><span><i class="lg green"></i>' + esc(L.bands.ok) + '</span><span><i class="lg blue"></i>' + esc(L.bands.risk) + '</span><span><i class="lg red"></i>' + esc(L.bands.crit) + '</span></div></div></section>';
+  return '<section class="panel mapp" aria-label="' + esc(L.boundaries) + '"><div class="phead"><h2>' + esc(L.boundaries) + '</h2>' +
+    '<div class="seg xs2">' + [['aerial', L.aerial], ['map', L.liveMap]].map((m) => '<button type="button" data-act="mapMode" data-id="' + m[0] + '" aria-pressed="' + (mv.mode === m[0]) + '">' + esc(m[1]) + '</button>').join('') + '</div></div>' +
+    '<div class="mapwrap"><div id="map-slot" class="map"></div><a class="map-link" href="' + esc(my) + '" target="_blank" rel="noopener">' + esc(L.openMyMaps) + ' ' + IC.arrowUpRight + '</a>' +
+    '<div class="map-ctl"><button type="button" data-act="mapZoom" data-id="1" aria-label="' + esc(L.zoomIn) + '">+</button><button type="button" data-act="mapZoom" data-id="-1" aria-label="' + esc(L.zoomOut) + '">−</button><button type="button" data-act="mapReset" aria-label="' + esc(L.recenter) + '">' + IC.reset + '</button></div>' +
+    '<div class="map-legend"><span title="' + esc(L.bands.risk) + '"><i class="lg blue"></i>' + esc(L.blueB) + '</span><span title="' + esc(L.bands.ok) + '"><i class="lg green"></i>' + esc(L.greenB) + '</span></div></div></section>';
 }
 const MAPV = {};
 // centre of all camp boundaries in a zone (falls back to the zone's stored centre)
 function homeCenter(z) {
   const pts = [];
-  M.zoneCamps(D(), z).forEach((c) => (c.boundary || []).forEach((q) => pts.push(q)));
+  // frame the selected sector's first camps (the design shows a close aerial view)
+  M.sectorCamps(D(), z, S.sector[z] || 'TR').slice(0, 6).forEach((c) => (c.boundary || []).forEach((q) => pts.push(q)));
+  if (!pts.length) M.zoneCamps(D(), z).forEach((c) => (c.boundary || []).forEach((q) => pts.push(q)));
   if (!pts.length) return (((D().zones[z] || {}).map || {}).center || [21.355, 39.984]).slice();
   const la = pts.map((q) => q[0]), ln = pts.map((q) => q[1]);
   return [(Math.min(...la) + Math.max(...la)) / 2, (Math.min(...ln) + Math.max(...ln)) / 2];
 }
 function mapView(z) {
-  if (!MAPV[z]) { MAPV[z] = { center: homeCenter(z), zoom: ((D().zones[z] || {}).map || {}).zoom || 16, mode: 'aerial' }; }
+  if (!MAPV[z]) { MAPV[z] = { center: homeCenter(z), zoom: (((D().zones[z] || {}).map || {}).zoom || 16) + 1, mode: 'aerial' }; }
   return MAPV[z];
 }
 let tentCanvas = null, tentApi = null;
@@ -233,7 +271,7 @@ function placeTent() {
   if (!tentCanvas) {
     tentCanvas = document.createElement('canvas');
     tentCanvas.className = 'tent3d';
-    tentApi = mountTent(tentCanvas, { states: st, cut: S.cut, selected: S.part, onPick: (k) => { S.part = k; S.cdraft = undefined; render(); } });
+    tentApi = mountTent(tentCanvas, { states: st, cut: S.cut, selected: S.part, onPick: (k) => { S.part = k; S.edit = true; S.cdraft = undefined; render(); } });
   }
   slot.appendChild(tentCanvas);
   tentApi.update(st, S.cut, S.part);
@@ -243,7 +281,7 @@ function placeMap() {
   const slot = document.getElementById('map-slot');
   if (!slot) return;
   const z = S.tab;
-  const tone = { ok: 'green', risk: 'blue', crit: 'red' };
+  const tone = { ok: 'green', risk: 'blue', crit: 'blue' };   // design: green = on track, blue = still in progress
   const polys = M.zoneCamps(D(), z).filter((c) => c.boundary).map((c) => {
     const st = M.campStats(c), band = M.campBand(st.pct);
     return { id: c.id, pts: c.boundary, tone: tone[band], on: c.sector === S.sector[z], short: String(c.no), label: sn(c.sector) + ' · ' + L.camp(c.no) + ' · ' + round(st.pct) + '%' };
@@ -262,45 +300,46 @@ function trendPanel(z) {
   const pts = M.trendSeries(D().zones[z], zs.nusuk, now());
   const line = 'M' + pts.map((v, n) => (Math.round(n * 3000 / 29) / 10) + ',' + (Math.round((100 - v) * 10) / 10)).join(' L');
   const pace = (pts[29] - pts[22]) / 7;
-  const eta = pace > 0.05 ? Math.ceil((100 - pts[29]) / pace) : null;
-  return '<section class="panel" style="flex:3 1 300px" aria-label="' + esc(L.trend) + '"><div><h2>' + esc(L.trend) + '</h2><span class="small muted">' + esc(L.trendSub(zn(z))) + '</span></div>' +
-    '<div dir="ltr" style="display:flex;gap:8px"><div aria-hidden="true" class="muted xs" style="display:flex;flex-direction:column;justify-content:space-between;height:200px;text-align:right"><span>100</span><span>75</span><span>50</span><span>25</span><span>0</span></div>' +
-    '<div style="flex:1;min-width:0"><svg role="img" aria-label="' + esc(L.trendAria(round(zs.nusuk))) + '" viewBox="0 0 300 100" preserveAspectRatio="none" style="display:block;width:100%;height:200px;overflow:visible">' +
+  return '<section class="panel trend" aria-label="' + esc(L.trend) + '"><h2>' + esc(L.trend) + '</h2>' +
+    '<div dir="ltr" class="tchart"><div aria-hidden="true" class="yax"><span>100</span><span>75</span><span>50</span><span>25</span><span>0</span></div>' +
+    '<div style="flex:1;min-width:0;position:relative"><svg role="img" aria-label="' + esc(L.trendAria(round(zs.nusuk))) + '" viewBox="0 0 300 100" preserveAspectRatio="none" class="tsvg">' +
+    '<defs><linearGradient id="tg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#38bdf8" stop-opacity=".32"/><stop offset="1" stop-color="#38bdf8" stop-opacity=".02"/></linearGradient></defs>' +
     '<path d="M0,0 H300 M0,25 H300 M0,50 H300 M0,75 H300 M0,100 H300" fill="none" stroke="#1c2740" vector-effect="non-scaling-stroke"/>' +
-    '<path d="' + line + ' L300,100 L0,100 Z" fill="#38bdf8" fill-opacity=".14"/><path d="' + line + '" fill="none" stroke="#38bdf8" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>' +
-    '<div aria-hidden="true" class="muted xs" style="display:flex;justify-content:space-between;padding-top:6px"><span>' + L.d30 + '</span><span>' + L.d20 + '</span><span>' + L.d10 + '</span><span>' + L.today + '</span></div></div></div>' +
-    '<div class="row" style="margin-top:auto;gap:10px;align-items:stretch"><div class="sub" style="flex:1 1 110px"><div class="muted xs">' + esc(L.pace7) + '</div><div style="font-size:17px;font-weight:700;color:var(--blue-t)"><span dir="ltr">' + (pace >= 0 ? '+' : '') + pace.toFixed(1) + '</span> ' + esc(L.perDay) + '</div></div>' +
-    '<div class="sub" style="flex:1 1 110px"><div class="muted xs">' + esc(L.eta) + '</div><div style="font-size:17px;font-weight:700">' + esc(eta ? L.etaN(eta) : L.etaNone) + '</div></div></div></section>';
+    '<path d="' + line + ' L300,100 L0,100 Z" fill="url(#tg)"/><path d="' + line + '" fill="none" stroke="#38bdf8" stroke-width="1.6" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>' +
+    '<span class="tend" style="top:' + (100 - pts[29]) + '%"></span>' +
+    '<div aria-hidden="true" class="xax"><span>' + L.d30 + '</span><span>' + L.d20 + '</span><span>' + L.d10 + '</span><span>' + L.today + '</span></div></div></div>' +
+    '<span class="xs muted tcap" title="' + esc(L.pace7 + ': ' + (pace >= 0 ? '+' : '') + pace.toFixed(1) + ' ' + L.perDay) + '">' + esc(L.trendSub(zn(z))) + '</span></section>';
 }
 function issuesWidget(defZone) {
   const zones = scope();
   const z = zones.indexOf(S.issueZone) >= 0 ? S.issueZone : (zones.indexOf(defZone) >= 0 ? defZone : zones[0]);
-  const list = Object.values(D().issues).filter((i) => i.zone === z && i.status !== 'closed').sort(M.sortBySevThenNew).slice(0, 4);
+  const list = Object.values(D().issues).filter((i) => i.zone === z && i.status !== 'closed').sort(M.sortBySevThenNew).slice(0, 3);
   const tasks = Object.values(D().tasks).filter((t) => t.zone === z);
   const counts = { opened: 0, progress: 0, blocked: 0, done: 0 };
   tasks.forEach((t) => { counts[t.status]++; });
-  const colIcon = { opened: [IC.minus, 'var(--blue)'], progress: [IC.clock, 'var(--amber)'], blocked: [IC.ban, 'var(--red)'], done: [IC.check, 'var(--green)'] };
-  return '<div style="flex:1 1 520px;min-width:0;display:flex;flex-direction:column;gap:14px"><section class="panel" style="gap:8px"><div class="row between"><div class="row"><h2>' + esc(L.issuesW) + '</h2>' +
-    '<div class="seg sm">' + zones.map((k) => '<button type="button" data-act="issueZone" data-id="' + k + '" aria-pressed="' + (k === z) + '">' + esc(zn(k)) + '</button>').join('') + '</div></div><a class="link" href="#qms">' + esc(L.viewBoard) + IC.right + '</a></div>' +
-    (list.length ? '<div class="tscroll"><table><tbody>' + list.map((i) => '<tr class="click" data-act="openIssue" data-id="' + i.id + '"><td class="muted" style="white-space:nowrap">' + i.id + '</td><td><strong>' + esc(tx(i.title)) + '</strong></td><td class="soft small">' + esc(sn(i.sector) + ' › ' + L.camp(i.camp) + ' › ' + L.tentL(t3(i.tent))) + '</td><td>' + sevIcon(i.sev) + '</td><td>' + issueStatusIcon(i) + '</td><td>' + (i.owner ? esc(pn(i.owner)) : '<span style="color:var(--amber-t)">' + esc(L.unassigned) + '</span>') + '</td><td class="muted">' + fmtAge(now() - i.createdAt) + '</td></tr>').join('') + '</tbody></table></div>' : '<span class="small muted">' + esc(L.noIssues) + '</span>') +
-    '</section><div class="row" style="gap:12px;align-items:stretch">' + M.TASK_FLOW.map((k) => '<a class="counter" href="#tasks" style="color:var(--text)"><span class="row small" style="gap:8px;font-weight:600;color:var(--soft)"><span style="display:flex;color:' + colIcon[k][1] + '">' + colIcon[k][0] + '</span>' + esc(L.taskCols[k]) + '</span><span class="big" style="color:' + colIcon[k][1] + '">' + counts[k] + '</span></a>').join('') + '</div></div>';
+  const colIcon = { opened: [IC.dot, 'var(--blue)'], progress: [IC.clock, 'var(--amber)'], blocked: [IC.ban, 'var(--red)'], done: [IC.check, 'var(--green)'] };
+  return '<div class="dleft"><section class="panel iw"><div class="phead"><div class="row" style="gap:12px"><h2>' + esc(L.issuesW) + '</h2>' +
+    '<div class="seg xs2">' + zones.map((k) => '<button type="button" data-act="issueZone" data-id="' + k + '" aria-pressed="' + (k === z) + '">' + esc(zn(k)) + '</button>').join('') + '</div></div><a class="link" href="#qms">' + esc(L.viewBoard) + ' ' + IC.right + '</a></div>' +
+    (list.length ? '<div class="tscroll"><table class="mini"><tbody>' + list.map((i) => '<tr class="click" data-act="openIssue" data-id="' + i.id + '"><td class="muted" style="white-space:nowrap">' + i.id + '</td><td class="ttl"><strong>' + esc(tx(i.title)) + '</strong></td><td class="soft">' + esc(sn(i.sector) + ' › ' + L.camp(i.camp) + ' › ' + L.tentL(t3(i.tent))) + '</td><td>' + sevIcon(i.sev) + '</td><td>' + issueStatusIcon(i) + '</td><td class="soft">' + (i.owner ? esc(pn(i.owner)) : '—') + '</td><td class="muted">' + fmtAge(now() - i.createdAt) + '</td></tr>').join('') + '</tbody></table></div>' : '<span class="small muted">' + esc(L.noIssues) + '</span>') +
+    '</section><div class="counters">' + M.TASK_FLOW.map((k) => '<a class="counter" href="#tasks"><span class="clab"><span style="display:flex;color:' + colIcon[k][1] + '">' + colIcon[k][0] + '</span>' + esc(L.taskCols[k]) + '</span><span class="big" style="color:' + colIcon[k][1] + '">' + counts[k] + '</span></a>').join('') + '</div></div>';
 }
 function issueStatusIcon(i) {
-  const m = { open: [IC.target, 'var(--red-t)'], assigned: [IC.user, 'var(--blue-t)'], progress: [IC.clock, 'var(--blue-t)'], closed: [IC.check, 'var(--green)'] }[i.status];
+  const m = { open: [IC.dot, 'var(--red-t)'], assigned: [IC.user, 'var(--blue-t)'], progress: [IC.clock, 'var(--blue-t)'], closed: [IC.check, 'var(--green)'] }[i.status];
   return '<span style="display:inline-flex;color:' + (i.blocked ? 'var(--red)' : m[1]) + '" title="' + esc(i.blocked ? L.tst.blocked : L.istatus[i.status]) + '">' + (i.blocked ? IC.ban : m[0]) + '</span>';
 }
 function taskDueCell(t) {
-  if (t.status === 'done') return '<span style="color:var(--green-t)">' + esc(L.doneAgo(dur(now() - (t.doneAt || now())))) + '</span>';
+  if (t.status === 'done') return '<span style="color:var(--green-t)">' + esc(L.doneAgo(coarse(now() - (t.doneAt || now())))) + '</span>';
   const due = M.taskDue(t), late = due < now();
-  return '<span style="color:' + (late ? 'var(--red-t)' : 'var(--soft)') + '">' + esc(dueText(due)) + '</span>';
+  return '<span style="color:' + (late ? 'var(--red-t)' : 'var(--text)') + '">' + esc(late ? L.overdue(coarse(now() - due)) : L.left(coarse(due - now()))) + '</span>';
 }
 function tasksWidget(z) {
-  const list = Object.values(D().tasks).filter((t) => t.zone === z).sort((a, b) => (a.status === 'done') - (b.status === 'done') || M.taskDue(a) - M.taskDue(b)).slice(0, 5);
-  const stIcon = { opened: [IC.minus, 'var(--blue)'], progress: [IC.clock, 'var(--amber)'], blocked: [IC.ban, 'var(--red)'], done: [IC.check, 'var(--green)'] };
-  return '<section class="panel" style="flex:1 1 520px;gap:8px"><div class="row between"><h2 class="row" style="gap:8px"><span style="display:flex;color:var(--blue-t)">' + IC.clip + '</span>' + esc(L.tasksW) + '</h2><div class="row"><a class="link" href="#tasks">' + esc(L.openBoard) + IC.right + '</a>' +
-    '<button type="button" class="btn btn-sm" data-act="newTask"' + (isGM() ? '' : ' disabled title="' + esc(L.gmOnlyShort) + '"') + '>' + IC.plus + esc(L.newTask) + '</button></div></div>' +
-    '<div class="tscroll"><table><thead><tr>' + L.thTasks.slice(0, 3).map((h, i) => '<th' + (i === 1 ? ' style="width:45%"' : '') + '>' + esc(h) + '</th>').join('') + '<th></th><th></th><th>' + esc(L.thTasks[3]) + '</th></tr></thead><tbody>' +
-    list.map((t) => '<tr class="click" data-act="openTask" data-id="' + t.id + '"><td class="muted">' + t.id + '</td><td><strong>' + esc(tx(t.title)) + '</strong> <span class="muted small">· ' + esc(t.tent ? L.tentL(t3(t.tent)) : L.camp(t.camp)) + '</span></td><td><span class="row" style="gap:8px">' + avatar(t.assignee) + esc(t.assignee ? pn(t.assignee) : L.unassigned) + '</span></td><td><span style="display:inline-flex;color:' + stIcon[t.status][1] + '" title="' + esc(L.tstatus[t.status]) + '">' + stIcon[t.status][0] + '</span></td><td>' + prioIcon(t.prio) + '</td><td>' + taskDueCell(t) + '</td></tr>').join('') +
+  // most recently active assigned tasks in this zone
+  const list = Object.values(D().tasks).filter((t) => t.zone === z && t.assignee).sort((a, b) => (b.updatedAt || b.createdAt) - (a.updatedAt || a.createdAt)).slice(0, 5);
+  const stIcon = { opened: [IC.dot, 'var(--blue)'], progress: [IC.clock, 'var(--amber)'], blocked: [IC.ban, 'var(--red)'], done: [IC.check, 'var(--green)'] };
+  return '<section class="panel tw"><div class="phead"><h2 class="row" style="gap:10px"><span style="display:flex;color:var(--blue-t)">' + IC.clip + '</span>' + esc(L.tasksW) + '</h2><div class="row" style="gap:16px"><a class="link" href="#tasks">' + esc(L.openBoard) + ' ' + IC.right + '</a>' +
+    '<button type="button" class="btn btn-ghost" data-act="newTask"' + (isGM() ? '' : ' disabled title="' + esc(L.gmOnlyShort) + '"') + '>' + IC.plus + esc(L.newTask) + '</button></div></div>' +
+    '<div class="tscroll"><table class="mini tt"><thead><tr><th>' + esc(L.thTasks[0]) + '</th><th style="width:44%">' + esc(L.thTasks[1]) + '</th><th>' + esc(L.thTasks[2]) + '</th><th></th><th></th><th>' + esc(L.thTasks[3]) + '</th></tr></thead><tbody>' +
+    list.map((t) => '<tr class="click" data-act="openTask" data-id="' + t.id + '"><td class="muted">' + t.id + '</td><td class="ttl"><strong>' + esc(tx(t.title) + ' · ' + (t.tent ? L.tentL(t3(t.tent)) : L.camp(t.camp))) + '</strong></td><td><span class="row" style="gap:8px;flex-wrap:nowrap">' + avatar(t.assignee) + '<span class="soft">' + esc(pn(t.assignee)) + '</span></span></td><td><span style="display:inline-flex;color:' + stIcon[t.status][1] + '" title="' + esc(L.tstatus[t.status]) + '">' + stIcon[t.status][0] + '</span></td><td>' + prioIcon(t.prio) + '</td><td style="font-weight:600">' + taskDueCell(t) + '</td></tr>').join('') +
     '</tbody></table></div></section>';
 }
 function feedbackPanel() {
@@ -314,13 +353,13 @@ function dashboard() {
   const openTickets = Object.values(D().tickets).filter((t) => inScope(t.zone) && t.status !== 'resolved').length;
   const tab = (id, icon, badge) => {
     const locked = id !== 'feedback' && !inScope(id);
-    return '<button type="button" data-act="tab" data-id="' + id + '" aria-pressed="' + (S.tab === id) + '"' + (locked ? ' disabled title="' + esc(L.noAccess) + '"' : '') + '>' + icon + esc(L.tabs[id]) + (badge ? '<span class="pill p-red">' + badge + '</span>' : '') + (locked ? IC.lock : '') + '</button>';
+    return '<button type="button" data-act="tab" data-id="' + id + '" aria-pressed="' + (S.tab === id) + '"' + (locked ? ' disabled title="' + esc(L.noAccess) + '"' : '') + '>' + icon + esc(L.tabs[id]) + (badge ? '<span class="tbadge">' + badge + '</span>' : '') + (locked ? IC.lock : '') + '</button>';
   };
   const z = S.tab === 'feedback' ? zones[0] : S.tab;
-  let html = '<main class="page"><nav class="seg" aria-label="Zones" style="align-self:flex-start">' + tab('arafat', IC.layers) + tab('mina', IC.tri) + tab('feedback', IC.msg, openTickets) + '</nav>';
+  let html = '<main class="page dash"><nav class="tabs" aria-label="Zones">' + tab('arafat', IC.mount) + tab('mina', IC.tentI) + tab('feedback', IC.msg, openTickets) + '</nav>';
   if (S.tab === 'feedback') html += feedbackPanel();
-  else html += kpis(z) + '<div class="split">' + regional(z) + mapPanel(z) + trendPanel(z) + '</div>';
-  html += '<div class="split">' + issuesWidget(z) + tasksWidget(z) + '</div></main>';
+  else html += kpis(z) + '<div class="drow">' + regional(z) + mapPanel(z) + trendPanel(z) + '</div>';
+  html += '<div class="drow3">' + issuesWidget(z) + tasksWidget(z) + '</div></main>';
   return html;
 }
 
@@ -346,7 +385,7 @@ function tentFilterPop(camp, ids) {
   const pct = (n) => M.tentPct(camp, n);
   const opt = (group, key, label, n, icon) => '<label class="optrow"><input type="checkbox" data-change="tentF" data-group="' + group + '" value="' + key + '"' + (S.tentF[group].indexOf(key) >= 0 ? ' checked' : '') + '>' + (icon || '') + '<span>' + esc(label) + '</span><span class="n">' + n + '</span></label>';
   const shown = ids.filter((n) => tentPasses(camp, n)).length;
-  return '<div class="popover" style="top:44px;inset-inline-start:0" role="dialog" aria-label="' + esc(L.filter) + '">' +
+  return '<div class="popover fpop" role="dialog" aria-label="' + esc(L.filter) + '">' +
     '<span class="xs muted" style="font-weight:700;letter-spacing:.08em">' + esc(L.statusH) + '</span>' +
     '<label class="optrow"><input type="checkbox" data-change="tentFAll" data-group="status"' + (!S.tentF.status.length ? ' checked' : '') + '><span>' + esc(L.allStatuses) + '</span><span class="n">' + ids.length + '</span></label>' +
     opt('status', 'v', L.verified, cnt((n) => pct(n) === 100)) + opt('status', 'p', L.inProgress, cnt((n) => pct(n) > 0 && pct(n) < 100)) + opt('status', 'n', L.pendingL, cnt((n) => pct(n) === 0)) +
@@ -355,45 +394,55 @@ function tentFilterPop(camp, ids) {
     ['r100', 'r50', 'r1', 'r0'].map((k) => opt('rate', k, L.rates[k], cnt((n) => rateBand(pct(n)) === k))).join('') +
     '<div class="row between" style="margin-top:6px"><button type="button" class="link" data-act="tentFReset">' + esc(L.resetAll) + '</button><button type="button" class="btn btn-solid btn-sm" data-act="pop" data-id="">' + esc(L.showN(shown)) + '</button></div></div>';
 }
-function camps() {
-  const camp = currentCamp();
-  if (!camp) return '<main class="page"></main>';
-  const st = M.campStats(camp);
+function crumbPop(camp) {
   const zoneSel = '<select id="pick-zone" data-change="pickZone" aria-label="' + esc(L.zoneL) + '">' + scope().map((z) => '<option value="' + z + '"' + (z === camp.zone ? ' selected' : '') + '>' + esc(zn(z)) + '</option>').join('') + '</select>';
   const secs = M.SECTOR_ORDER.filter((s) => M.sectorCamps(D(), camp.zone, s).length);
   const secSel = '<select id="pick-sector" data-change="pickSector" aria-label="' + esc(L.sectorL) + '">' + secs.map((s) => '<option value="' + s + '"' + (s === camp.sector ? ' selected' : '') + '>' + esc(sn(s)) + '</option>').join('') + '</select>';
   const campSel = '<select id="pick-camp" data-change="pickCamp" aria-label="' + esc(L.campL) + '">' + M.sectorCamps(D(), camp.zone, camp.sector).map((c) => '<option value="' + c.id + '"' + (c.id === camp.id ? ' selected' : '') + '>' + esc(L.camp(c.no)) + '</option>').join('') + '</select>';
+  return '<div class="popover" style="top:44px;inset-inline-start:0;width:300px" role="dialog" aria-label="' + esc(L.campL) + '"><label class="f">' + esc(L.zoneL) + zoneSel + '</label><label class="f">' + esc(L.sectorL) + secSel + '</label><label class="f">' + esc(L.campL) + campSel + '</label>' +
+    '<a class="link" href="qr?camp=' + camp.id + '" target="_blank" rel="noopener">' + IC.grid + esc(L.printQr) + '</a></div>';
+}
+function camps() {
+  const camp = currentCamp();
+  if (!camp) return '<main class="page"></main>';
+  const st = M.campStats(camp);
   const chk = [];
   for (let i = 0; i < 10; i++) chk.push(Object.assign({ i }, (camp.checklist && camp.checklist[M.ckKey(i)]) || { s: 'pending' }));
   const ids = M.tentIds(camp);
   if (ids.indexOf(S.tent) < 0) S.tent = ids[0];
-  const sel = S.tent, selPct = M.tentPct(camp, sel), selParts = M.partsDone(M.tentParts(camp, sel)), selIssues = openIssuesAt(camp, sel);
-  return '<main class="page"><div class="row between"><div class="row picker" style="gap:8px"><span style="display:flex;color:var(--blue-t)">' + IC.layers + '</span>' + zoneSel + '<span class="muted">›</span>' + secSel + '<span class="muted">›</span>' + campSel + '</div>' +
-    '<div class="row"><a class="btn btn-plain" href="qr?camp=' + camp.id + '" target="_blank" rel="noopener">' + IC.grid + esc(L.printQr) + '</a><button type="button" class="btn btn-plain" data-act="exportChecklist">' + IC.download + esc(L.exportChecklist) + '</button></div></div>' +
-    '<div class="split" style="align-items:flex-start">' +
+  const tentsPct = round(st.tentsPct), readiness = round((tentsPct + st.checkPct) / 2);
+  const tIcon = { v: [IC.check, 'var(--green)'], p: [IC.clock, 'var(--amber)'], n: [IC.glass, 'var(--muted)'] };
+  return '<main class="page camps">' +
+    '<div class="panel crumbbar"><div style="position:relative"><button type="button" class="crumb" data-act="pop" data-id="crumb" aria-expanded="' + (S.pop === 'crumb') + '"><span style="display:flex;color:var(--blue-t)">' + IC.layers + '</span>' + esc(zn(camp.zone) + ' › ' + sn(camp.sector) + ' › ' + L.camp(camp.no)) + IC.chev + '</button>' + (S.pop === 'crumb' ? crumbPop(camp) : '') + '</div>' +
+    '<button type="button" class="btn btn-plain" data-act="exportChecklist">' + IC.download + esc(L.exportChecklist) + '</button></div>' +
+    '<div class="campgrid">' +
     // checklist
-    '<section class="panel" style="flex:4 1 420px;gap:10px" aria-label="' + esc(L.checklistTitle) + '"><div class="row between"><div><h2>' + esc(L.checklistTitle) + '</h2><div style="font-size:20px;font-weight:700;margin-top:4px">' + esc(L.completedOf(st.approved)) + ' <span class="small muted" style="font-weight:500">' + esc(L.completed) + '</span></div></div><span style="font-size:18px;font-weight:700;color:var(--green-t)">' + st.checkPct + '%</span></div>' +
-    '<span class="bar"><span style="width:' + st.checkPct + '%;background:var(--green)"></span></span><div>' +
+    '<section class="panel ckl" aria-label="' + esc(L.checklistTitle) + '"><h2>' + esc(L.checklistTitle) + '</h2><div class="row between" style="align-items:baseline"><div><span class="ckbig">' + esc(L.completedOf(st.approved)) + '</span> <span class="ckcomp">' + esc(L.completed) + '</span></div><span class="ckpct">' + st.checkPct + '%</span></div>' +
+    '<span class="bar" style="height:7px"><span style="width:' + st.checkPct + '%;background:var(--green)"></span></span><div class="cklist">' +
     chk.map((x) => {
-      const on = x.s === 'approved', ret = x.s === 'returned';
-      const right = on ? '<span class="small muted">' + esc(fmtWhen(x.at)) + '</span>' : ret ? '<span class="small" style="color:var(--red-t)">' + esc(L.returnedAt(fmtWhen(x.at).toLowerCase())) + '</span>' : '<span class="small muted">—</span>';
-      return '<div class="check"><span class="box' + (on ? ' on' : ret ? ' ret' : '') + '" aria-hidden="true">' + (on ? '<span style="color:#052e22;display:flex">' + IC.tick + '</span>' : '') + '</span>' +
-        '<span class="grow" style="flex:1 1 170px"><strong style="display:block;font-size:13px">' + esc(L.crit[x.i]) + '</strong><span class="xs muted">' + esc(L.criterion(String(x.i + 1).padStart(2, '0'))) + (x.by ? ' · ' + esc(pn(x.by)) : '') + '</span></span>' +
-        '<span style="display:flex;color:' + (on ? 'var(--green)' : ret ? 'var(--red)' : 'var(--muted)') + '" title="' + esc(L.chk[x.s]) + '">' + (on ? IC.check : ret ? IC.ban : IC.glass) + '</span><span style="flex:0 0 150px;text-align:end">' + right + '</span>' +
-        '<span class="row" style="gap:6px;flex:0 0 auto">' + (x.s === 'pending' ? '<button type="button" class="btn btn-sm" data-act="chk" data-id="' + x.i + '" data-v="approved">' + esc(L.approve) + '</button><button type="button" class="btn btn-sm btn-danger" data-act="chk" data-id="' + x.i + '" data-v="returned">' + esc(L.ret) + '</button>' : '<button type="button" class="btn btn-sm btn-plain" data-act="chk" data-id="' + x.i + '" data-v="pending">' + esc(L.undo) + '</button>') + '</span></div>';
-    }).join('') + '</div><div class="row small muted" style="gap:14px;padding-top:6px"><span class="row" style="gap:4px;color:var(--green-t)">' + IC.check + esc(L.chk.approved) + '</span><span class="row" style="gap:4px">' + IC.glass + esc(L.chk.pending) + '</span><span class="row" style="gap:4px;color:var(--red-t)">' + IC.ban + esc(L.chk.returned) + '</span></div></section>' +
+      const on = x.s === 'approved', ret = x.s === 'returned', open = S.ck === x.i;
+      const right = on ? esc(fmtWhen(x.at)) : ret ? esc(L.returnedAt(fmtWhen(x.at).toLowerCase())) : '—';
+      return '<div class="check' + (open ? ' open' : '') + '"><button type="button" class="ckrow" data-act="ckSel" data-id="' + x.i + '" aria-expanded="' + open + '"><span class="box' + (on ? ' on' : '') + '" aria-hidden="true">' + (on ? '<span style="color:#052e22;display:flex">' + IC.tick + '</span>' : '') + '</span>' +
+        '<span class="grow"><strong>' + esc(L.crit[x.i]) + '</strong><span class="xs muted">' + esc(L.criterion(String(x.i + 1).padStart(2, '0'))) + '</span></span>' +
+        '<span class="ckic" style="color:' + (on ? 'var(--green)' : ret ? 'var(--red)' : 'var(--soft)') + '" title="' + esc(L.chk[x.s] + (x.by ? ' · ' + pn(x.by) : '')) + '">' + (on ? IC.check : ret ? IC.xc : IC.glass) + '</span><span class="ckwhen">' + right + '</span></button>' +
+        (open ? '<div class="ckact">' + (x.by ? '<span class="xs muted grow">' + esc(L.chk[x.s] + ' · ' + pn(x.by)) + '</span>' : '<span class="grow"></span>') + (x.s === 'pending' ? '<button type="button" class="btn btn-sm" data-act="chk" data-id="' + x.i + '" data-v="approved">' + esc(L.approve) + '</button><button type="button" class="btn btn-sm btn-danger" data-act="chk" data-id="' + x.i + '" data-v="returned">' + esc(L.ret) + '</button>' : '<button type="button" class="btn btn-sm btn-plain" data-act="chk" data-id="' + x.i + '" data-v="pending">' + esc(L.undo) + '</button>') + '</div>' : '') + '</div>';
+    }).join('') + '</div><div class="row cklegend"><span>' + '<i style="color:var(--green)">' + IC.check + '</i>' + esc(L.chk.approved) + '</span><span><i>' + IC.glass + '</i>' + esc(L.chk.pending) + '</span><span><i style="color:var(--red)">' + IC.xc + '</i>' + esc(L.chk.returned) + '</span></div></section>' +
     // matrix
-    '<section class="panel" style="flex:7 1 560px" aria-label="' + esc(L.matrix(L.camp(camp.no))) + '"><div class="row between" style="align-items:flex-start"><div class="stack"><div class="row" style="position:relative"><h2>' + esc(L.matrix(L.camp(camp.no))) + '</h2>' +
-    '<button type="button" class="btn btn-sm" data-act="pop" data-id="tentF" aria-expanded="' + (S.pop === 'tentF') + '">' + IC.filter + esc(L.filter) + ((S.tentF.status.length + S.tentF.rate.length) ? ' <span class="count">' + (S.tentF.status.length + S.tentF.rate.length) + '</span>' : '') + '</button>' + (S.pop === 'tentF' ? tentFilterPop(camp, ids) : '') + '</div>' +
-    '<div class="row small" style="gap:14px;font-weight:600"><span style="color:var(--green-t)">' + st.bands.v + ' ' + esc(L.verified) + '</span><span style="color:var(--amber-t)">' + st.bands.p + ' ' + esc(L.inProgress) + '</span><span class="soft">' + st.bands.n + ' ' + esc(L.pendingL) + '</span></div></div>' +
-    '<div style="text-align:end"><div class="xs muted" style="font-weight:700;letter-spacing:.08em">' + esc(L.campReadiness) + '</div><div style="font-size:34px;font-weight:700;color:var(--blue)">' + round(st.pct) + '%</div><div class="xs muted">' + esc(L.readinessSub(st.checkPct, round(st.tentsPct))) + '</div></div></div>' +
-    '<div class="row between" style="padding:12px 16px;border:1px solid var(--blue-line);border-radius:12px;background:#0a1c2e"><div><div style="font-size:16px;font-weight:600">' + esc(L.tentL('#' + sel)) + '</div><div class="small soft">' + esc(L.tentCardLine(selPct, selParts)) + (selIssues.length ? ' · <span style="color:var(--red-t)">' + esc(L.tentIssues(selIssues.length)) + '</span>' : '') + '</div></div>' +
-    '<a class="btn btn-solid" href="#inspector">' + IC.cube + esc(L.openInspector) + '</a></div>' +
+    '<section class="panel mtx" aria-label="' + esc(L.matrix(L.camp(camp.no))) + '"><div class="row between" style="align-items:flex-start;flex-wrap:nowrap"><div class="stack" style="gap:10px"><div class="row" style="position:relative;gap:16px"><h2>' + esc(L.matrix(L.camp(camp.no))) + '</h2>' +
+    '<span style="position:relative"><button type="button" class="pillbtn" data-act="pop" data-id="tentF" aria-expanded="' + (S.pop === 'tentF') + '">' + IC.filter + esc(L.filter) + ((S.tentF.status.length + S.tentF.rate.length) ? ' <span class="count">' + (S.tentF.status.length + S.tentF.rate.length) + '</span>' : '') + '</button>' + (S.pop === 'tentF' ? tentFilterPop(camp, ids) : '') + '</span></div>' +
+    '<div class="row mstat"><span><i style="color:var(--green)">' + IC.check + '</i><b>' + st.bands.v + '</b>' + esc(L.verified) + '</span><span><i style="color:var(--amber)">' + IC.clock + '</i><b>' + st.bands.p + '</b>' + esc(L.inProgress) + '</span><span><i>' + IC.glass + '</i><b>' + st.bands.n + '</b>' + esc(L.pendingL) + '</span></div></div>' +
+    '<div style="text-align:end"><div class="caps" style="margin:0">' + esc(L.campReadiness) + '</div><div class="ready">' + readiness + '%</div><div class="xs muted">' + esc(L.readinessSub(st.checkPct, tentsPct)) + '</div></div></div>' +
     '<div class="matrix">' + ids.filter((n) => tentPasses(camp, n)).map((n) => {
-      const p = M.tentPct(camp, n), b = M.tentBand(p), flag = openIssuesAt(camp, n).length;
-      return '<button type="button" class="tent ' + b + '" data-act="tent" data-id="' + n + '" aria-pressed="' + (n === sel) + '" aria-label="' + esc(L.tentAria(n, p)) + '"><span class="tn">' + n + '</span><span class="tp">' + p + '%</span>' +
-        '<span class="bar" style="width:100%;height:3px"><span style="width:' + p + '%;background:' + (b === 'v' ? 'var(--green)' : b === 'p' ? 'var(--amber)' : 'var(--line2)') + '"></span></span>' + (flag ? '<span class="flag" title="' + esc(L.tentIssues(flag)) + '"></span>' : '') + '</button>';
+      const p = M.tentPct(camp, n), b = M.tentBand(p), on = S.pop === 'tent' && n === S.tent;
+      return '<div class="tcell"><button type="button" class="tent ' + b + '" data-act="tent" data-id="' + n + '" aria-pressed="' + on + '" aria-label="' + esc(L.tentAria(n, p)) + '"><span class="row between" style="width:100%;flex-wrap:nowrap"><span class="tn">' + n + '</span><span class="ti" style="color:' + tIcon[b][1] + '">' + tIcon[b][0] + '</span></span><span class="tp">' + p + '%</span>' +
+        '<span class="bar" style="width:100%;height:3px"><span style="width:' + p + '%;background:' + (b === 'v' ? 'var(--green)' : b === 'p' ? 'var(--amber)' : 'var(--line2)') + '"></span></span></button>' + (on ? tentPop(camp, n) : '') + '</div>';
     }).join('') + '</div></section></div></main>';
+}
+function tentPop(camp, n) {
+  const p = M.tentPct(camp, n), k = M.partsDone(M.tentParts(camp, n)), iss = openIssuesAt(camp, n);
+  return '<div class="popover tentpop" role="dialog" aria-label="' + esc(L.tentL(n)) + '"><strong style="font-size:15px">' + esc(L.tentL(n)) + '</strong><span class="small soft">' + esc(L.tentCardLine(p, k)) + '</span>' +
+    (iss.length ? '<span class="small" style="color:var(--red-t)">' + esc(L.tentIssues(iss.length)) + '</span>' : '') +
+    '<a class="btn btn-solid btn-sm" href="#inspector">' + IC.cube + esc(L.openTentDetail) + '</a></div>';
 }
 
 /* ================= INSPECTOR ================= */
@@ -405,40 +454,42 @@ function inspector() {
   const info = M.tentInfo(camp, n);
   const st = M.componentStates(D(), camp, n);
   const pct = M.tentPct(camp, n);
-  if (S.partFor !== camp.id + n) { S.partFor = camp.id + n; const iss = st.find((x) => x.state === 'issue'); S.part = iss ? iss.k : 0; S.cdraft = undefined; }
+  if (S.partFor !== camp.id + n) { S.partFor = camp.id + n; const iss = st.find((x) => x.state === 'issue'); S.part = iss ? iss.k : 0; S.cdraft = undefined; S.edit = false; }
   const sel = st[S.part] || st[0];
   const anyIssue = st.find((x) => x.state === 'issue');
   const chip = anyIssue || sel;
-  const status = pct >= 100 ? ['done', L.compSt.done, 'p-green'] : pct > 0 ? ['progress', L.compSt.progress, 'p-amber'] : ['pending', L.compSt.pending, 'p-grey'];
+  const status = pct >= 100 ? [L.compSt.done, 'p-green', IC.check] : pct > 0 ? [L.compSt.progress, 'p-amber', IC.clock] : [L.compSt.pending, 'p-grey', IC.glass];
   const note = (k) => tx(info.notes[M.COMPONENTS[k]]) || L.running[k](st[k].pct);
-  const running = st.filter((x) => x.state === 'progress' || x.state === 'issue');
+  const running = st.filter((x) => x.state === 'progress').concat(st.filter((x) => x.state === 'issue'));
   const stLabel = (x) => '<span class="cst ' + STATE_TONE[x.state] + '">' + ({ done: IC.check, progress: IC.clock, issue: IC.tri, pending: IC.glass })[x.state] + esc(L.compSt[x.state]) + '</span>';
-  const vb = M.tentIds(camp);
   const ring = (v, r, color, w) => '<circle cx="60" cy="60" r="' + r + '" fill="none" stroke="' + color + '" stroke-width="' + w + '" stroke-linecap="round" stroke-dasharray="' + (v / 100 * 2 * Math.PI * r).toFixed(1) + ' 999"/>';
-  const editor = '<div class="sub stack" style="gap:10px"><div class="row between"><strong>' + (sel.k + 1) + '. ' + esc(L.parts[sel.k]) + '</strong>' + stLabel(sel) + '</div>' +
+  const editor = '<div class="ceditor"><div class="row between"><strong>' + (sel.k + 1) + '. ' + esc(L.parts[sel.k]) + '</strong>' + stLabel(sel) + '</div>' +
     (sel.issue ? '<button type="button" class="link" data-act="openIssue" data-id="' + sel.issue.id + '">' + IC.tri + esc(sel.issue.id + ' · ' + tx(sel.issue.title)) + '</button>' : '') +
-    '<div class="row" style="gap:10px"><input type="range" min="0" max="100" step="5" id="comp-pct" data-cpct="1" value="' + (S.cdraft !== undefined ? S.cdraft : sel.pct) + '" style="flex:1" aria-label="' + esc(L.progressPct) + '"><strong id="comp-pct-v" style="width:44px;text-align:end">' + (S.cdraft !== undefined ? S.cdraft : sel.pct) + '%</strong></div>' +
+    '<div class="row" style="gap:10px;flex-wrap:nowrap"><input type="range" min="0" max="100" step="5" id="comp-pct" data-cpct="1" value="' + (S.cdraft !== undefined ? S.cdraft : sel.pct) + '" style="flex:1" aria-label="' + esc(L.progressPct) + '"><strong id="comp-pct-v" style="width:44px;text-align:end">' + (S.cdraft !== undefined ? S.cdraft : sel.pct) + '%</strong></div>' +
     '<div class="row" style="gap:6px"><button type="button" class="btn btn-sm btn-plain" data-act="compSet" data-id="0">' + esc(L.compSt.pending) + '</button><button type="button" class="btn btn-sm btn-plain" data-act="compSet" data-id="50">50%</button><button type="button" class="btn btn-sm btn-plain" data-act="compSet" data-id="100">' + esc(L.compSt.done) + '</button>' +
     '<button type="button" class="btn btn-sm btn-solid" data-act="compSave" style="margin-inline-start:auto">' + esc(L.saveComp) + '</button></div></div>';
-  return '<main class="page" style="max-width:1500px"><div class="row between"><div class="row" style="gap:12px"><span class="ticon">' + IC.cube + '</span><div><h1>' + esc(L.tentL(t3(n))) + '</h1><span class="small muted">' + esc(L.tentSub(camp.no, zn(camp.zone), info.pkg, 1447)) + '</span></div></div>' +
-    '<div class="row"><span class="pill ' + status[2] + '">' + IC.clock + esc(status[1] + ' · ' + pct + '%') + '</span><a class="x" href="#camps" aria-label="' + esc(L.close) + '">' + IC.x + '</a></div></div>' +
-    '<div class="split"><section class="panel stage3d" style="flex:6 1 520px" aria-label="3D">' +
-    '<div class="pilg">' + IC.users + '<strong>' + info.pilgrims + '</strong><span class="small muted">' + esc(L.pilgrims) + '</span></div>' +
-    '<div class="s3w"><div class="stage3" id="tent-slot" role="img" aria-label="' + esc(L.tentL(t3(n)) + ' · 3D') + '"></div><span class="hint3d">' + esc(S.walk ? L.walkHint : L.dragRotate) + '</span>' +
+  const dlg = '<div class="scrim tscrim" data-tscrim="1"><div class="tdlg" role="dialog" aria-modal="true" aria-labelledby="tdh">' +
+    '<div class="tdhead"><div class="row" style="gap:12px;flex-wrap:nowrap"><span class="ticon">' + IC.cube + '</span><div><h1 id="tdh">' + esc(L.tentL(t3(n))) + '</h1><span class="xs muted">' + esc(L.tentSub(camp.no, zn(camp.zone), info.pkg, 1447)) + '</span></div></div>' +
+    '<div class="row" style="gap:14px"><span class="stpill ' + status[1] + '">' + status[2] + esc(status[0] + ' · ' + pct + '%') + '</span><a class="x" href="#camps" aria-label="' + esc(L.close) + '">' + IC.x + '</a></div></div>' +
+    '<div class="tdbody"><section class="stage3d" aria-label="3D">' +
+    '<div class="pilg">' + IC.users + '<strong>' + info.pilgrims + '</strong><span class="xs muted">' + esc(L.pilgrims) + '</span></div>' +
+    '<div class="s3w"><div class="stage3" id="tent-slot" role="img" aria-label="' + esc(L.tentL(t3(n)) + ' · 3D · ' + L.dragRotate) + '" title="' + esc(S.walk ? L.walkHint : L.dragRotate) + '"></div>' + (S.walk ? '<span class="hint3d">' + esc(L.walkHint) + '</span>' : '') +
     (S.walk ? '<div class="walkpad" dir="ltr"><button type="button" data-act="wmove" data-id="1" aria-label="' + esc(L.fwd) + '">▲</button><button type="button" data-act="wturn" data-id="-1" aria-label="' + esc(L.turnL) + '">◀</button><button type="button" data-act="wmove" data-id="-1" aria-label="' + esc(L.back) + '">▼</button><button type="button" data-act="wturn" data-id="1" aria-label="' + esc(L.turnR) + '">▶</button></div>' : '') + '</div>' +
-    '<div class="row between"><button type="button" class="chipline' + (chip.state === 'issue' ? ' bad' : '') + '" data-act="' + (chip.issue ? 'openIssue' : 'part') + '" data-id="' + (chip.issue ? chip.issue.id : chip.k) + '">' + (chip.state === 'issue' ? IC.tri : '') + esc(L.parts[chip.k]) + IC.right + '</button>' +
-    '<div class="row" style="gap:6px"><button type="button" class="btn btn-sm btn-plain" data-act="tzoom" data-id="-1" aria-label="' + esc(L.zoomOut) + '">−</button><button type="button" class="btn btn-sm btn-plain" data-act="tzoom" data-id="1" aria-label="' + esc(L.zoomIn) + '">+</button><button type="button" class="chipbtn" data-act="walk" aria-pressed="' + !!S.walk + '">' + esc(S.walk ? L.walkOut : L.walkIn) + '</button>' + (S.walk ? '' : '<button type="button" class="chipbtn" data-act="cut" aria-pressed="' + !!S.cut + '">' + esc(L.cutaway) + '</button>') + '</div></div></section>' +
-    '<div style="flex:4 1 380px;min-width:0;display:flex;flex-direction:column;gap:14px">' +
-    '<section class="panel facts"><div><span class="xs muted">' + esc(L.contractor) + '</span><strong>' + esc(info.contractor) + '</strong></div><div><span class="xs muted">' + esc(L.tentType) + '</span><strong>' + esc(L.ttypes[info.type] || info.type) + '</strong></div><div><span class="xs muted">' + esc(L.packageL) + '</span><strong>' + esc(L.pkgName(info.pkg)) + '</strong></div></section>' +
-    '<section class="panel" style="gap:12px"><div class="row" style="gap:20px;align-items:center"><svg viewBox="0 0 120 120" width="120" height="120" style="transform:rotate(-90deg)" aria-hidden="true"><circle cx="60" cy="60" r="50" fill="none" stroke="#1c2740" stroke-width="10"/>' + ring(pct, 50, '#38bdf8', 10) + '<circle cx="60" cy="60" r="38" fill="none" stroke="#1c2740" stroke-width="4"/>' + ring(info.plan, 38, '#818cf8', 4) + '</svg>' +
-    '<div class="stack" style="gap:6px"><strong style="font-size:30px;line-height:1">' + pct + '%</strong><span style="font-weight:600">' + esc(L.compPlan) + '</span><div class="row" style="gap:18px"><div class="stack" style="gap:0"><span class="xs muted">' + esc(L.planL) + '</span><strong style="font-size:20px;color:#a5b4fc">' + info.plan + '%</strong></div><div class="stack" style="gap:0"><span class="xs muted">' + esc(L.pilgrims) + '</span><strong style="font-size:20px">' + info.pilgrims + '</strong></div></div>' +
-    (pct < info.plan ? '<span class="small" style="color:var(--amber-t)">' + esc(L.behindPlan(info.plan - pct)) + '</span>' : '') + '</div></div>' +
-    '<span class="xs muted" style="font-weight:700;letter-spacing:.08em">' + esc(L.runningNow) + '</span>' +
+    '<div class="s3foot"><button type="button" class="chipline' + (chip.state === 'issue' ? ' bad' : '') + '" data-act="' + (chip.issue ? 'openIssue' : 'part') + '" data-id="' + (chip.issue ? chip.issue.id : chip.k) + '">' + (chip.state === 'issue' ? IC.tri : '') + esc(L.parts[chip.k]) + '<span class="flip" style="display:flex;color:var(--muted)">' + sv('<path d="m9 6 6 6-6 6"/>', 14) + '</span></button>' +
+    '<div class="s3ctl"><button type="button" data-act="tzoom" data-id="-1" aria-label="' + esc(L.zoomOut) + '">−</button><button type="button" data-act="tzoom" data-id="1" aria-label="' + esc(L.zoomIn) + '">+</button><span class="sep"></span>' +
+    '<button type="button" class="walkb" data-act="walk" aria-pressed="' + !!S.walk + '" title="' + esc(S.walk ? L.walkOut : L.walkIn) + '" aria-label="' + esc(S.walk ? L.walkOut : L.walkIn) + '">' + (S.walk ? IC.x : IC.play) + '</button>' +
+    (S.walk ? '' : '<button type="button" class="cutb" data-act="cut" aria-pressed="' + !!S.cut + '">' + esc(L.cutaway) + '</button>') + '</div></div></section>' +
+    '<div class="tdside">' +
+    '<section class="card facts"><div><i>' + IC.home + '</i><span><span class="lbl">' + esc(L.contractor) + '</span><strong>' + esc(info.contractor) + '</strong></span></div><div><i>' + IC.chip + '</i><span><span class="lbl">' + esc(L.tentType) + '</span><strong>' + esc(L.ttypes[info.type] || info.type) + '</strong></span></div><div><i>' + IC.layers + '</i><span><span class="lbl">' + esc(L.packageL) + '</span><strong>' + esc(L.pkgName(info.pkg)) + '</strong></span></div></section>' +
+    '<section class="card"><div class="row" style="gap:22px;flex-wrap:nowrap"><div class="ringw"><svg viewBox="0 0 120 120" width="100" height="100" style="transform:rotate(-90deg)" aria-hidden="true"><circle cx="60" cy="60" r="50" fill="none" stroke="#1c2740" stroke-width="9"/>' + ring(pct, 50, '#38bdf8', 9) + ring(info.plan, 57, '#6366f1', 2) + '</svg><strong>' + pct + '%</strong></div>' +
+    '<div class="stack" style="gap:10px" title="' + esc(pct < info.plan ? L.behindPlan(info.plan - pct) : '') + '"><span class="cptitle">' + esc(L.compPlan) + '</span><div class="row" style="gap:28px"><div class="stack" style="gap:2px"><span class="lbl">' + esc(L.planL) + '</span><strong class="plan">' + info.plan + '%</strong></div><div class="stack" style="gap:2px"><span class="lbl">' + esc(L.pilgrims.toUpperCase()) + '</span><strong class="pil"><span style="display:flex;color:var(--blue-t)">' + IC.users + '</span>' + info.pilgrims + '</strong></div></div></div></div>' +
+    '<span class="lbl" style="margin-top:6px">' + esc(L.runningNow) + '</span>' +
     (running.length ? running.map((x) => '<button type="button" class="runrow' + (x.state === 'issue' ? ' bad' : '') + '" data-act="part" data-id="' + x.k + '"><span class="dotc ' + STATE_TONE[x.state] + '"></span><span class="grow">' + esc(note(x.k)) + '</span><strong>' + x.pct + '%</strong></button>').join('') : '<span class="small muted">' + esc(L.nothingRunning) + '</span>') + '</section>' +
-    '<section class="panel" style="gap:6px"><div class="row between"><h2>' + esc(L.compTitle) + '</h2><span class="xs muted">' + esc(L.compHint) + '</span></div>' +
-    st.map((x) => '<button type="button" class="comprow' + (S.part === x.k ? ' on' : '') + (x.state === 'issue' ? ' bad' : '') + '" data-act="part" data-id="' + x.k + '"><span class="muted" style="width:18px">' + (x.k + 1) + '</span><span class="grow">' + esc(L.parts[x.k]) + '</span>' + stLabel(x) + '</button>' + (S.part === x.k ? editor : '')).join('') + '</section></div></div>' +
-    '<footer class="panel" style="flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between;padding:14px 20px"><span class="muted small">' + esc(info.at ? L.lastUpdate(fmtWhen(info.at), pn(info.by)) : L.noUpdate) + '</span><div class="row" style="gap:10px"><button type="button" class="btn btn-plain" data-act="exportTent">' + IC.download + esc(L.exportReport) + '</button>' +
-    '<a class="btn btn-solid" href="#camps">' + IC.tick + esc(L.okay) + '</a></div></footer></main>';
+    '<section class="card" style="gap:2px"><div class="row between" style="margin-bottom:6px"><span class="cptitle">' + esc(L.compTitle) + '</span><span class="xs muted">' + esc(L.compHint) + '</span></div>' +
+    st.map((x) => '<button type="button" class="comprow' + (S.edit && S.part === x.k ? ' on' : '') + (x.state === 'issue' ? ' bad' : '') + '" data-act="part" data-id="' + x.k + '"><span class="muted" style="width:14px">' + (x.k + 1) + '</span><span class="grow">' + esc(L.parts[x.k]) + '</span>' + stLabel(x) + '</button>' + (S.edit && S.part === x.k ? editor : '')).join('') + '</section></div></div>' +
+    '<div class="tdfoot"><span class="xs muted">' + esc(info.at ? L.lastUpdate(fmtWhen(info.at).replace(L.dayToday, L.dayToday.toLowerCase()), '') : L.noUpdate) + '</span><div class="row" style="gap:10px"><button type="button" class="btn btn-text" data-act="exportTent">' + IC.download + esc(L.exportReport) + '</button>' +
+    '<a class="btn btn-okay" href="#camps">' + IC.tick + esc(L.okay) + '</a></div></div></div></div>';
+  return camps() + dlg;
 }
 
 /* ================= QMS BOARD ================= */
@@ -454,15 +505,15 @@ function qms() {
       '<span class="xs muted" style="font-weight:700;margin-top:6px">' + esc(L.sev.critical + ' / ' + L.sev.high + ' / ' + L.sev.medium) + '</span>' + chips('sev', [['all', L.all], ['critical', L.sev.critical], ['high', L.sev.high], ['medium', L.sev.medium]]) +
       '<div class="row between" style="margin-top:6px"><button type="button" class="link" data-act="qmsFReset">' + esc(L.resetAll) + '</button></div></div>' : '') + '</div></div>' +
     '<div class="board">' + M.ISSUE_FLOW.map((st) => {
-      const cards = list.filter((i) => i.status === st).sort(M.sortBySevThenNew);
+      const cards = list.filter((i) => i.status === st).sort((a, b) => (a.pos || 0) - (b.pos || 0) || b.createdAt - a.createdAt);
       return '<section class="col" aria-label="' + esc(L.istatus[st]) + '"><div class="colhead"><h2 style="color:' + colColor[st] + '">' + esc(L.istatus[st]) + '</h2><span class="count">' + cards.length + '</span></div>' +
         (cards.length ? cards.map(issueCard).join('') : '<span class="small muted" style="padding:4px">' + esc(L.emptyCol) + '</span>') + '</section>';
     }).join('') + '</div></main>';
 }
 function issueCard(i) {
   return '<button type="button" class="issue" data-act="openIssue" data-id="' + i.id + '"><span class="photo' + (i.photo ? ' has' : '') + '">' + (i.photo ? '<img src="' + esc(i.photo) + '" alt="" loading="lazy">' : esc(L.fieldPhoto)) + '</span>' +
-    '<span class="grow stack" style="gap:6px;min-width:0"><span class="ihead"><span class="xs muted">' + i.id + ' · <span style="color:var(--blue-t)">' + IC.spark + '</span> ' + esc(L.cat[i.cat]) + '</span>' + sevIcon(i.sev) + '</span>' +
-    '<strong style="font-size:13px">' + esc(tx(i.title)) + '</strong><span class="loc"><span style="color:var(--blue-t);display:flex">' + IC.pin + '</span><span class="stack" style="gap:0"><strong>' + esc(L.tentL(t3(i.tent))) + '</strong><span class="xs muted">' + esc(L.locZSC(zn(i.zone), sn(i.sector), i.camp)) + '</span></span></span>' +
+    '<span class="grow stack icbody"><span class="ihead"><span class="icat"><span class="muted">' + i.id + '</span><span style="color:var(--blue-t);display:inline-flex">' + IC.spark + '</span>' + esc(L.cat[i.cat]) + '</span>' + sevIcon(i.sev) + '</span>' +
+    '<strong class="ititle" title="' + esc(tx(i.title)) + '">' + esc(tx(i.title)) + '</strong><span class="loc"><span style="color:var(--blue-t);display:flex">' + IC.pin + '</span><span class="stack" style="gap:0"><strong>' + esc(L.tentL(t3(i.tent))) + '</strong><span class="xs muted">' + esc(L.locZSC(zn(i.zone), sn(i.sector), i.camp)) + '</span></span></span>' +
     (i.blocked ? '<span class="reason"><span style="display:flex">' + IC.ban + '</span><span>' + esc(i.blocked.reason) + '</span></span>' : '') +
     '<span class="row between small muted">' + avatar(i.owner) + '<span class="row" style="gap:4px">' + IC.clock + fmtAge(now() - i.createdAt) + '</span></span></span></button>';
 }
@@ -471,20 +522,22 @@ function issueModal(m) {
   if (!i) return '';
   const f = m.form;
   const tasks = Object.values(D().tasks).filter((t) => t.issue === i.id);
-  const stIcons = { open: IC.minus, assigned: IC.user, progress: IC.clock, closed: IC.check };
-  return '<div class="modal mid" role="dialog" aria-modal="true" aria-labelledby="mh"><div class="mhead"><div class="row small"><span class="muted">' + i.id + '</span><span class="row" style="gap:4px;color:var(--blue-t)">' + stIcons[i.status] + esc(L.istatus[i.status]) + '</span><span class="row" style="gap:4px">' + sevIcon(i.sev) + esc(L.sev[i.sev]) + '</span></div><button type="button" class="x" data-act="closeModal" aria-label="' + esc(L.close) + '">' + IC.x + '</button></div>' +
-    '<div class="mbody"><div class="row" style="align-items:flex-start;gap:20px"><div class="stack" style="flex:0 1 220px"><div class="photo' + (i.photo ? ' has' : '') + '" style="width:220px;height:200px;flex:none">' + (i.photo ? '<img src="' + esc(i.photo) + '" alt="' + esc(tx(i.title)) + '">' : esc(L.fieldPhoto)) + '</div><span class="xs muted row" style="gap:4px"><span style="color:var(--blue-t)">' + IC.spark + '</span>' + esc(i.source === 'support' ? L.fromTicket(i.ticket) : i.ai ? L.aiConf(round(i.ai * 100)) : L.fromField) + '</span></div>' +
-    '<div class="grow stack" style="flex:1 1 320px;gap:12px"><div><h2 id="mh" style="font-size:20px">' + esc(tx(i.title)) + '</h2><span class="small muted">' + esc(L.cat[i.cat]) + '</span></div>' +
-    '<div class="sub" style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;background:var(--sel)"><div class="stack" style="gap:2px"><span class="xs muted">' + esc(L.zoneL) + '</span><strong>' + esc(zn(i.zone)) + '</strong></div><div class="stack" style="gap:2px"><span class="xs muted">' + esc(L.sectorL) + '</span><strong>' + esc(sn(i.sector)) + '</strong></div>' +
-    '<div class="stack" style="gap:2px"><span class="xs muted">' + esc(L.campL) + '</span><button type="button" class="link" data-act="gotoCamp" data-id="' + M.campId(i.zone, i.sector, i.camp) + '" data-tent="' + i.tent + '">' + esc(L.camp(i.camp)) + '</button></div><div class="stack" style="gap:2px"><span class="xs muted">' + esc(L.tentLL) + '</span><strong style="font-size:18px">' + t3(i.tent) + '</strong></div></div>' +
-    '<div class="stack" style="gap:4px"><span class="xs muted">' + esc(L.descL) + '</span><span dir="auto">' + esc(tx(i.desc)) + '</span></div>' +
+  const stIcons = { open: [IC.dot, 'var(--amber)'], assigned: [IC.user, 'var(--violet)'], progress: [IC.clock, 'var(--blue)'], closed: [IC.check, 'var(--green)'] };
+  const ownerCell = m.ownerEdit
+    ? '<select id="iss-owner" data-change="issueOwner" aria-label="' + esc(L.ownerL) + '"><option value="">' + esc(L.unassigned) + '</option>' + Object.keys(M.PEOPLE).map((p) => '<option value="' + p + '"' + (f.owner === p ? ' selected' : '') + '>' + esc(pn(p) + ' · ' + L.proles[M.PEOPLE[p].role]) + '</option>').join('') + '</select>'
+    : '<button type="button" class="ownerb" data-act="ownerEdit" title="' + esc(L.changeOwner) + '">' + avatar(f.owner) + '<strong>' + esc(f.owner ? pn(f.owner) : L.unassigned) + '</strong></button>';
+  return '<div class="modal imodal" role="dialog" aria-modal="true" aria-labelledby="mh"><div class="mhead nb"><div class="row" style="gap:14px"><span class="muted small">' + i.id + '</span><span class="row" style="gap:5px;font-size:11.5px;font-weight:600;color:' + stIcons[i.status][1] + '">' + stIcons[i.status][0] + esc(L.istatus[i.status]) + '</span><span class="row" style="gap:5px;font-size:11.5px;font-weight:600;color:var(--soft)">' + sevIcon(i.sev) + esc(L.sev[i.sev]) + '</span></div><button type="button" class="x" data-act="closeModal" aria-label="' + esc(L.close) + '">' + IC.x + '</button></div>' +
+    '<div class="mbody ibody"><div class="stack" style="gap:10px"><div class="iphoto">' + (i.photo ? '<img src="' + esc(i.photo) + '" alt="' + esc(tx(i.title)) + '">' : '<span class="muted small">' + esc(L.fieldPhoto) + '</span>') + '</div><span class="xs muted row" style="gap:6px"><span style="color:var(--blue-t);display:flex">' + IC.spark + '</span>' + esc(i.source === 'support' ? L.fromTicket(i.ticket) : i.ai ? L.aiConf(round(i.ai * 100)) : L.fromField) + '</span></div>' +
+    '<div class="stack" style="gap:12px;min-width:0"><div><h2 id="mh" class="ititle2">' + esc(tx(i.title)) + '</h2><span class="xs muted">' + esc(L.cat[i.cat]) + '</span></div>' +
+    '<div class="iloc"><div><span class="lbl">' + esc(L.zoneL) + '</span><strong>' + esc(zn(i.zone)) + '</strong></div><div><span class="lbl">' + esc(L.sectorL) + '</span><strong>' + esc(sn(i.sector)) + '</strong></div>' +
+    '<div><span class="lbl">' + esc(L.campL) + '</span><button type="button" class="link" style="font-size:12.5px;min-height:0" data-act="gotoCamp" data-id="' + M.campId(i.zone, i.sector, i.camp) + '" data-tent="' + i.tent + '">' + esc(L.camp(i.camp)) + ' ' + IC.arrowUpRight + '</button><button type="button" class="link" style="font-size:9.5px;min-height:0;font-weight:500" data-act="gotoCamp" data-id="' + M.campId(i.zone, i.sector, i.camp) + '" data-tent="' + i.tent + '">' + esc(L.viewCamp) + '</button></div><div><span class="lbl">' + esc(L.tentLL) + '</span><strong style="font-size:16px">' + t3(i.tent) + '</strong></div></div>' +
+    '<div class="stack" style="gap:4px"><span class="lbl">' + esc(L.descL) + '</span><span dir="auto" style="font-size:12px">' + esc(tx(i.desc)) + '</span></div>' +
     (i.blocked ? '<div class="banner warn" style="border-color:var(--red-line);background:var(--red-bg);color:var(--red-t)"><span style="display:flex">' + IC.ban + '</span><span><strong>' + esc(L.tst.blocked + ' · ' + pn(i.blocked.by)) + '</strong> — ' + esc(i.blocked.reason) + '</span></div>' : '') +
-    '<div class="grid2" style="grid-template-columns:repeat(3,1fr)"><label class="f">' + esc(L.ownerL) + '<select id="iss-owner" data-change="issueOwner"><option value="">' + esc(L.unassigned) + '</option>' + Object.keys(M.PEOPLE).map((p) => '<option value="' + p + '"' + (f.owner === p ? ' selected' : '') + '>' + esc(pn(p) + ' · ' + L.proles[M.PEOPLE[p].role]) + '</option>').join('') + '</select></label>' +
-    '<div class="stack" style="gap:6px"><span class="xs muted">' + esc(L.reportedL) + '</span><strong>' + esc(fmtWhen(i.createdAt)) + '</strong></div><div class="stack" style="gap:6px"><span class="xs muted">' + esc(L.ageL) + '</span><strong>' + fmtAge(now() - i.createdAt) + '</strong></div></div>' +
-    '<div class="stack"><span class="xs muted">' + esc(L.updateStatus) + '</span><div class="steps">' + M.ISSUE_FLOW.map((s) => '<button type="button" data-act="issueStatus" data-id="' + s + '" aria-pressed="' + (f.status === s) + '">' + stIcons[s] + esc(L.istatus[s]) + '</button>').join('') + '</div>' + (m.err ? '<span class="err">' + esc(m.err) + '</span>' : '') + '</div>' +
-    (tasks.length ? '<div class="stack"><span class="xs muted">' + esc(L.linkedTask) + '</span>' + tasks.map((t) => '<button type="button" class="link" data-act="openTask" data-id="' + t.id + '">' + t.id + ' · ' + esc(tx(t.title)) + ' · ' + esc(L.tstatus[t.status]) + '</button>').join('') + '</div>' : '') +
-    historyList(i.log) + '</div></div></div>' +
-    '<div class="mfoot"><span></span><div class="row"><button type="button" class="btn btn-plain" data-act="closeModal">' + esc(L.close) + '</button><button type="button" class="btn btn-solid" data-act="saveIssue">' + esc(L.save) + '</button></div></div></div>';
+    '<div class="iinfo"><div><span class="lbl">' + esc(L.ownerL) + '</span>' + ownerCell + '</div><div><span class="lbl">' + esc(L.reportedL) + '</span><strong>' + esc(fmtWhen(i.createdAt)) + '</strong></div><div><span class="lbl">' + esc(L.ageL) + '</span><strong>' + fmtAge(now() - i.createdAt) + '</strong></div></div>' +
+    (tasks.length ? '<div class="row" style="gap:8px"><span class="lbl">' + esc(L.linkedTask) + '</span>' + tasks.map((t) => '<button type="button" class="link" data-act="openTask" data-id="' + t.id + '">' + t.id + ' · ' + esc(L.tstatus[t.status]) + '</button>').join('') + '</div>' : '') +
+    '<div class="stack" style="gap:8px"><span class="lbl">' + esc(L.updateStatus) + '</span><div class="isteps">' + M.ISSUE_FLOW.map((s2) => '<button type="button" data-act="issueStatus" data-id="' + s2 + '" aria-pressed="' + (f.status === s2) + '" title="' + esc(L.istatus[s2]) + '" aria-label="' + esc(L.istatus[s2]) + '" style="color:' + stIcons[s2][1] + '">' + stIcons[s2][0] + '</button>').join('') + '</div>' + (m.err ? '<span class="err">' + esc(m.err) + '</span>' : '') + '</div>' +
+    '</div></div>' +
+    '<div class="mfoot nb" style="justify-content:flex-end"><button type="button" class="btn btn-plain" data-act="closeModal">' + esc(L.close) + '</button><button type="button" class="btn btn-solid" data-act="saveIssue">' + esc(L.save) + '</button></div></div>';
 }
 function evText(ev) {
   const [k, v] = String(ev).split(':');
@@ -517,24 +570,24 @@ function slaText(t) {
 function taskCard(t) {
   const pace = M.taskPace(t, now()), tone = M.paceTone(pace);
   const hot = t.prio === 'critical' && t.status !== 'done';
-  return '<button type="button" class="task' + (hot ? ' hot' : '') + '" data-act="openTask" data-id="' + t.id + '"><span class="row between"><span class="xs muted">' + t.id + (t.issue ? ' · <span style="color:var(--blue-t)">' + t.issue + '</span>' : '') + '</span>' + prioIcon(t.prio) + '</span>' +
-    '<strong style="font-size:14px">' + esc(tx(t.title)) + '</strong><span class="desc">' + esc(tx(t.desc)) + '</span>' +
+  return '<button type="button" class="task' + (hot ? ' hot' : '') + '" data-act="openTask" data-id="' + t.id + '"' + (t.issue ? ' title="' + esc(L.linked(t.issue)) + '"' : '') + '><span class="row between"><span class="tid">' + t.id + '</span>' + prioIcon(t.prio) + '</span>' +
+    '<strong class="ttitle">' + esc(tx(t.title)) + '</strong><span class="desc">' + esc(tx(t.desc)) + '</span>' +
     '<span class="loc"><span style="color:var(--blue-t);display:flex">' + IC.pin + '</span><strong class="grow">' + esc(L.campTent(t.camp, t3(t.tent))) + '</strong><span class="xs muted">' + esc(zn(t.zone)) + '</span></span>' +
     (t.status === 'blocked' && t.reason ? '<span class="reason"><span style="display:flex">' + IC.ban + '</span><span>' + esc(tx(t.reason)) + '</span></span>' : '') +
-    '<span class="row small" style="gap:8px">' + avatar(t.assignee) + (t.assignee ? '<strong>' + esc(pn(t.assignee)) + '</strong><span class="muted">' + esc(L.proles[M.PEOPLE[t.assignee].role]) + '</span>' : '<span class="muted">' + esc(L.unassigned) + '</span>') + '</span>' +
-    '<span class="row between xs" style="border-top:1px solid var(--row);padding-top:8px"><span class="row muted" style="gap:4px">' + IC.clock + esc(slaText(t)) + '</span><span style="font-weight:700;color:var(--' + tone + (tone === 'grey' ? ')' : '-t)') + '">' + esc(L.pace[pace]) + '</span></span></button>';
+    '<span class="row tass">' + (t.assignee ? roleIcon(t.assignee) + '<strong>' + esc(pn(t.assignee)) + '</strong><span class="muted">' + esc(L.proles[M.PEOPLE[t.assignee].role]) + '</span>' : '<span class="muted" style="display:flex">' + IC.user + '</span><span class="muted" style="font-weight:600">' + esc(L.unassigned) + '</span>') + '</span>' +
+    '<span class="row between tsla"><span class="row muted" style="gap:5px">' + IC.clock + esc(slaText(t)) + '</span><span class="row" style="gap:10px"><span style="font-weight:600;color:var(--' + tone + (tone === 'grey' ? ')' : '-t)') + '">' + esc(L.pace[pace]) + '</span><span class="muted" style="display:flex">' + IC.chev + '</span></span></span></button>';
 }
 function tasks() {
   const list = Object.values(D().tasks).filter(taskVisible);
   const total = Object.values(D().tasks).filter((t) => inScope(t.zone)).length;
-  const col = { opened: [IC.minus, 'var(--blue-t)'], progress: [IC.clock, 'var(--amber)'], blocked: [IC.ban, 'var(--red)'], done: [IC.check, 'var(--green)'] };
+  const col = { opened: [IC.dot, 'var(--blue)'], progress: [IC.clock, 'var(--amber)'], blocked: [IC.ban, 'var(--red)'], done: [IC.check, 'var(--green)'] };
   const sel = (key, opts) => '<label class="f">' + opts.label + '<select data-change="taskF" data-k="' + key + '">' + opts.items.map((o) => '<option value="' + o[0] + '"' + (S.taskF[key] === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>').join('') + '</select></label>';
   const nf = ['zone', 'prio', 'who'].filter((k) => S.taskF[k] !== 'all').length;
-  return '<main class="page"><div class="row between"><div class="row" style="align-items:baseline"><h1>' + esc(L.tmTitle) + '</h1><span class="small muted">' + esc(L.tmSub(total)) + '</span></div><div class="row">' +
+  return '<main class="page"><div class="row between"><div class="row" style="align-items:baseline"><h1>' + esc(L.tmTitle) + '</h1><span class="small muted">' + esc(L.tmSub(total, scope().map(zn).join(' & '))) + '</span></div><div class="row">' +
     '<button type="button" class="btn btn-plain" data-act="import"' + (isGM() ? '' : ' disabled title="' + esc(L.gmOnlyShort) + '"') + '>' + IC.upload + esc(L.importQQ) + '</button>' +
     '<button type="button" class="btn btn-solid" data-act="newTask"' + (isGM() ? '' : ' disabled title="' + esc(L.gmOnlyShort) + '"') + '>' + IC.plus + esc(L.newTask) + '</button></div></div>' +
-    '<div class="row"><div style="position:relative;flex:0 1 320px"><span class="muted" style="position:absolute;top:12px;inset-inline-start:12px;display:flex">' + IC.search + '</span><input type="search" id="task-search" data-draft="1" data-rerender="1" placeholder="' + esc(L.search) + '" aria-label="' + esc(L.search) + '" value="' + esc(draft('task-search')) + '" style="padding-inline-start:34px"></div>' +
-    '<div style="position:relative"><button type="button" class="btn btn-plain" data-act="pop" data-id="taskF" aria-expanded="' + (S.pop === 'taskF') + '">' + IC.filter + esc(L.filter) + (nf ? ' <span class="count">' + nf + '</span>' : '') + '</button>' +
+    '<div class="row"><div class="tsearch"><span class="muted">' + IC.search + '</span><input type="search" id="task-search" data-draft="1" data-rerender="1" placeholder="' + esc(L.search) + '" aria-label="' + esc(L.search) + '" value="' + esc(draft('task-search')) + '"></div>' +
+    '<div style="position:relative"><button type="button" class="pillbtn tall" data-act="pop" data-id="taskF" aria-expanded="' + (S.pop === 'taskF') + '">' + IC.filter + esc(L.filter) + (nf ? ' <span class="count">' + nf + '</span>' : '') + '</button>' +
     (S.pop === 'taskF' ? '<div class="popover" style="top:46px;inset-inline-start:0;width:280px" role="dialog" aria-label="' + esc(L.filter) + '">' +
       sel('zone', { label: L.zoneL, items: [['all', L.all]].concat(scope().map((z) => [z, zn(z)])) }) +
       sel('prio', { label: L.prioL, items: [['all', L.all]].concat(['critical', 'high', 'medium', 'low'].map((p) => [p, L.prio[p]])) }) +
@@ -557,39 +610,65 @@ function taskModal(m) {
   const t = D().tasks[m.id];
   if (!t) return '';
   const tents = M.taskTents(t), c = M.tentCounts(t);
-  const stCol = { opened: 'var(--blue-t)', progress: 'var(--amber-t)', blocked: 'var(--red-t)', done: 'var(--green-t)' };
-  const icon = { done: [IC.check, 'var(--green)'], progress: [IC.clock, 'var(--blue-t)'], delayed: [IC.tri, 'var(--amber)'], blocked: [IC.ban, 'var(--red)'], pending: [IC.glass, 'var(--muted)'] };
-  const rail = [['tents', IC.grid, L.tentsTab], ['details', IC.info, L.detailsTab], ['history', IC.hist, L.historyTab]];
+  const stCol = { opened: ['var(--blue-t)', IC.dot], progress: ['var(--amber-t)', IC.clock], blocked: ['var(--red-t)', IC.ban], done: ['var(--green-t)', IC.check] };
+  const icon = { done: [IC.check, 'var(--green)'], progress: [IC.clock, 'var(--amber)'], delayed: [IC.tri, 'var(--orange)'], blocked: [IC.ban, 'var(--red)'], pending: [IC.glass, 'var(--muted)'] };
+  const rail = [['details', IC.info, L.detailsTab], ['tents', IC.grid, L.tentsTab], ['history', IC.hist, L.historyTab], ['notes', IC.chat, L.notesTab], ['links', IC.link2, L.linksTab]];
   let body = '';
   if (m.view === 'tents') {
-    const sel = tents.find((x) => x.n === m.tent);
-    body = '<div class="row between"><div><h2 style="font-size:20px">' + esc(L.tentResp) + '</h2><span class="small muted">' + esc(L.tentRespSub(t.assignee ? pn(t.assignee) + ' · ' + L.proles[M.PEOPLE[t.assignee].role] : L.unassigned, t.camp, tents.length)) + '</span></div>' +
-      '<div class="row small" style="gap:12px">' + M.TENT_STATES.map((s) => '<span class="row" style="gap:4px"><span style="display:flex;color:' + icon[s][1] + '">' + icon[s][0] + '</span>' + (c[s] || 0) + ' ' + esc(L.tst[s]) + '</span>').join('') + '</div></div>' +
-      '<span class="small muted">' + esc(L.tentsHint) + '</span><div class="tiles">' + tents.map((x) => '<button type="button" class="ttile ' + x.s + '" data-act="taskTent" data-id="' + x.n + '" aria-pressed="' + (m.tent === x.n) + '"><span class="row between"><strong style="font-size:15px">' + esc(L.tentL(t3(x.n))) + '</strong><span style="display:flex;color:' + icon[x.s][1] + '" title="' + esc(L.tst[x.s]) + '">' + icon[x.s][0] + '</span></span>' +
-        '<span class="xs muted">' + esc(L.slaL + ' ' + L.ageH(t.slaH)) + '</span><span class="xs">' + tentLine(t, x) + '</span><span class="bar" style="height:3px"><span style="width:' + (x.s === 'done' ? 100 : x.pct || 0) + '%;background:' + icon[x.s][1] + '"></span></span></button>').join('') + '</div>' +
-      (sel ? tentEditor(t, sel, m) : '');
+    const tf = m.tfil || [];
+    const shown = tents.filter((x) => !tf.length || tf.indexOf(x.s) >= 0);
+    const selIdx = shown.findIndex((x) => x.n === m.tent);
+    const sel = selIdx >= 0 ? shown[selIdx] : null;
+    const filt = '<span style="position:relative"><button type="button" class="pillbtn" data-act="pop" data-id="tfil" aria-expanded="' + (S.pop === 'tfil') + '">' + IC.filter + esc(L.filter) + (tf.length ? ' <span class="count">' + tf.length + '</span>' : '') + '</button>' +
+      (S.pop === 'tfil' ? '<div class="popover" style="top:36px;inset-inline-start:0;width:220px" role="dialog" aria-label="' + esc(L.filter) + '">' + M.TENT_STATES.map((k) => '<label class="optrow"><input type="checkbox" data-change="tfil" value="' + k + '"' + (tf.indexOf(k) >= 0 ? ' checked' : '') + '><span style="display:flex;color:' + icon[k][1] + '">' + icon[k][0] + '</span><span>' + esc(L.tst[k]) + '</span><span class="n">' + (c[k] || 0) + '</span></label>').join('') + '</div>' : '') + '</span>';
+    body = '<div class="row between" style="align-items:flex-start;flex-wrap:nowrap"><div><h2 class="mtitle">' + esc(L.tentResp) + '</h2><span class="row msub">' + (t.assignee ? roleIcon(t.assignee) : '') + esc(L.tentRespSub(t.assignee ? pn(t.assignee) + ' · ' + L.proles[M.PEOPLE[t.assignee].role] : L.unassigned, t.camp, tents.length)) + '</span></div>' +
+      '<div class="row tcounts">' + M.TENT_STATES.map((k) => '<span><i style="color:' + icon[k][1] + '">' + icon[k][0] + '</i><b>' + (c[k] || 0) + '</b>' + esc(L.tst[k]) + '</span>').join('') + '</div></div>' +
+      '<div class="row" style="gap:12px">' + filt + '<span class="xs muted">' + esc(L.tentsHint) + '</span></div>' +
+      '<div class="tiles" style="position:relative">' + shown.map((x) => '<button type="button" class="ttile ' + x.s + '" data-act="taskTent" data-id="' + x.n + '" aria-pressed="' + (m.tent === x.n && !!m.tpop) + '"><span class="row between" style="flex-wrap:nowrap"><strong>' + esc(L.tentL(t3(x.n))) + '</strong><span style="display:flex;color:' + icon[x.s][1] + '" title="' + esc(L.tst[x.s]) + '">' + icon[x.s][0] + '</span></span>' +
+        '<span class="xs muted">' + esc(L.slaL + ' ' + L.ageH(t.slaH)) + '</span><span class="tline">' + tentLine(t, x) + '</span><span class="bar" style="height:3px"><span style="width:' + (x.s === 'done' ? 100 : x.pct || 0) + '%;background:' + icon[x.s][1] + '"></span></span></button>').join('') +
+      (sel && m.tpop ? tentPopover(t, sel, m, Math.floor(selIdx / 6)) : '') + '</div>';
   } else if (m.view === 'details') {
     const f = m.form;
-    body = '<div class="stack" style="gap:4px"><h2 style="font-size:20px">' + esc(tx(t.title)) + '</h2><span dir="auto" class="soft">' + esc(tx(t.desc)) + '</span></div>' +
-      '<div class="sub" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px"><div class="stack" style="gap:2px"><span class="xs muted">' + esc(L.zoneL + ' / ' + L.sectorL) + '</span><strong>' + esc(zn(t.zone) + ' › ' + sn(t.sector)) + '</strong></div><div class="stack" style="gap:2px"><span class="xs muted">' + esc(L.campL) + '</span><button type="button" class="link" data-act="gotoCamp" data-id="' + M.campId(t.zone, t.sector, t.camp) + '" data-tent="' + (t.tent || '') + '">' + esc(L.campTent(t.camp, t3(t.tent))) + '</button></div>' +
-      '<div class="stack" style="gap:2px"><span class="xs muted">' + esc(L.slaL) + '</span><strong>' + esc(slaText(t)) + '</strong></div><div class="stack" style="gap:2px"><span class="xs muted">' + esc(L.createdL) + '</span><strong>' + esc(fmtWhen(t.createdAt)) + '</strong></div><div class="stack" style="gap:2px"><span class="xs muted">' + esc(L.dueAt) + '</span><strong>' + esc(fmtWhen(M.taskDue(t))) + '</strong></div>' +
-      (t.issue ? '<div class="stack" style="gap:2px"><span class="xs muted">QMS</span><button type="button" class="link" data-act="openIssue" data-id="' + t.issue + '">' + esc(t.issue) + '</button></div>' : '') + '</div>' +
+    body = '<div class="stack" style="gap:4px"><h2 class="mtitle">' + esc(tx(t.title)) + '</h2><span dir="auto" class="soft">' + esc(tx(t.desc)) + '</span></div>' +
+      '<div class="sub" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px"><div class="stack" style="gap:2px"><span class="lbl">' + esc(L.zoneL + ' / ' + L.sectorL) + '</span><strong>' + esc(zn(t.zone) + ' › ' + sn(t.sector)) + '</strong></div><div class="stack" style="gap:2px"><span class="lbl">' + esc(L.campL) + '</span><button type="button" class="link" data-act="gotoCamp" data-id="' + M.campId(t.zone, t.sector, t.camp) + '" data-tent="' + (t.tent || '') + '">' + esc(L.campTent(t.camp, t3(t.tent))) + '</button></div>' +
+      '<div class="stack" style="gap:2px"><span class="lbl">' + esc(L.slaL) + '</span><strong>' + esc(slaText(t)) + '</strong></div><div class="stack" style="gap:2px"><span class="lbl">' + esc(L.createdL) + '</span><strong>' + esc(fmtWhen(t.createdAt)) + '</strong></div><div class="stack" style="gap:2px"><span class="lbl">' + esc(L.dueAt) + '</span><strong>' + esc(fmtWhen(M.taskDue(t))) + '</strong></div></div>' +
       '<div class="grid2"><label class="f">' + esc(L.assigneeL) + '<select data-change="taskAssignee"><option value="">' + esc(L.unassigned) + '</option>' + Object.keys(M.PEOPLE).map((p) => '<option value="' + p + '"' + (t.assignee === p ? ' selected' : '') + '>' + esc(pn(p) + ' · ' + L.proles[M.PEOPLE[p].role]) + '</option>').join('') + '</select></label>' +
-      '<div class="stack" style="gap:6px"><span class="xs muted">' + esc(L.prioL) + '</span><span class="row" style="gap:6px">' + prioIcon(t.prio) + esc(L.prio[t.prio]) + '</span></div></div>' +
-      '<div class="stack"><span class="xs muted">' + esc(L.changeStatus) + '</span><div class="steps">' + M.TASK_FLOW.map((s) => '<button type="button" data-act="taskStatusPick" data-id="' + s + '" aria-pressed="' + (f.status === s) + '">' + esc(L.tstatus[s]) + '</button>').join('') + '</div>' +
+      '<div class="stack" style="gap:6px"><span class="lbl">' + esc(L.prioL) + '</span><span class="row" style="gap:6px">' + prioIcon(t.prio) + esc(L.prio[t.prio]) + '</span></div></div>' +
+      '<div class="stack"><span class="lbl">' + esc(L.changeStatus) + '</span><div class="steps">' + M.TASK_FLOW.map((s2) => '<button type="button" data-act="taskStatusPick" data-id="' + s2 + '" aria-pressed="' + (f.status === s2) + '">' + esc(L.tstatus[s2]) + '</button>').join('') + '</div>' +
       (f.status === 'blocked' ? '<label class="f" style="margin-top:6px">' + esc(L.blockedReasonL) + '<textarea id="task-reason" data-mf="reason" placeholder="' + esc(L.blockedPh) + '">' + esc(f.reason) + '</textarea></label>' : '') +
       (m.err ? '<span class="err">' + esc(m.err) + '</span>' : '') + '<div><button type="button" class="btn btn-solid btn-sm" data-act="taskStatusApply"' + (f.status === t.status && f.status !== 'blocked' ? ' disabled' : '') + '>' + esc(L.applyStatus) + '</button></div></div>';
+  } else if (m.view === 'notes') {
+    const notes = t.comments || [];
+    body = '<h2 class="mtitle">' + esc(L.notesTab) + '</h2><div class="stack">' + (notes.length ? notes.map((n) => '<div class="sub stack" style="gap:4px"><span class="xs muted">' + esc(pn(n.by) + ' · ' + fmtWhen(n.at)) + '</span><span dir="auto">' + esc(n.text) + '</span></div>').join('') : '<span class="small muted">' + esc(L.noNotes) + '</span>') + '</div>' +
+      '<div class="row" style="gap:8px;flex-wrap:nowrap"><input type="text" id="task-note" data-draft="1" placeholder="' + esc(L.notePh) + '" value="' + esc(draft('task-note')) + '" dir="auto"><button type="button" class="btn btn-solid" data-act="taskNote">' + esc(L.addNote) + '</button></div>';
+  } else if (m.view === 'links') {
+    const iss = t.issue ? D().issues[t.issue] : null;
+    const same = Object.values(D().tasks).filter((o) => o.id !== t.id && o.zone === t.zone && o.sector === t.sector && o.camp === t.camp && (!t.tent || !o.tent || o.tent === t.tent));
+    body = '<h2 class="mtitle">' + esc(L.linksTab) + '</h2><div class="stack" style="gap:10px">' +
+      (iss ? '<button type="button" class="sub row" style="color:var(--text);text-align:start" data-act="openIssue" data-id="' + iss.id + '"><span class="muted">' + iss.id + '</span><strong class="grow">' + esc(tx(iss.title)) + '</strong>' + issueStatusIcon(iss) + '</button>' : '<span class="small muted">' + esc(L.noLinkedIssue) + '</span>') +
+      '<button type="button" class="link" data-act="gotoCamp" data-id="' + M.campId(t.zone, t.sector, t.camp) + '" data-tent="' + (t.tent || '') + '">' + IC.pin + esc(zn(t.zone) + ' › ' + sn(t.sector) + ' › ' + L.campTent(t.camp, t3(t.tent))) + '</button>' +
+      (same.length ? '<span class="lbl" style="margin-top:6px">' + esc(L.sameCamp) + '</span>' + same.slice(0, 6).map((o) => '<button type="button" class="link" data-act="openTask" data-id="' + o.id + '">' + esc(o.id + ' · ' + tx(o.title) + ' · ' + L.tstatus[o.status]) + '</button>').join('') : '') + '</div>';
   } else {
-    body = '<h2>' + esc(L.history) + '</h2><div class="stack">' + (t.log || []).slice().reverse().map((e) => '<div class="row small" style="gap:10px;border-top:1px solid var(--row);padding-top:6px"><span class="muted" style="flex:0 0 140px">' + esc(fmtWhen(e.at)) + '</span><span class="grow">' + esc(evText(e.ev)) + '</span><span class="muted">' + esc(pn(e.by)) + '</span></div>').join('') + '</div>';
+    body = '<h2 class="mtitle">' + esc(L.history) + '</h2><div class="stack">' + (t.log || []).slice().reverse().map((e) => '<div class="row small" style="gap:10px;border-top:1px solid var(--row);padding-top:6px"><span class="muted" style="flex:0 0 140px">' + esc(fmtWhen(e.at)) + '</span><span class="grow">' + esc(evText(e.ev)) + '</span><span class="muted">' + esc(pn(e.by)) + '</span></div>').join('') + '</div>';
   }
-  return '<div class="modal wide" role="dialog" aria-modal="true" aria-label="' + esc(t.id + ' ' + tx(t.title)) + '"><div class="mhead"><div class="row small"><span class="muted">' + t.id + '</span><span style="font-weight:600;color:' + stCol[t.status] + '">' + esc(L.tstatus[t.status]) + '</span><span class="row" style="gap:4px">' + prioIcon(t.prio) + esc(L.prioP(L.prio[t.prio])) + '</span><strong>' + esc(tx(t.title)) + '</strong></div><button type="button" class="x" data-act="closeModal" aria-label="' + esc(L.close) + '">' + IC.x + '</button></div>' +
-    '<div style="display:flex;min-height:420px"><nav class="rail" aria-label="' + esc(t.id) + '">' + rail.map((r) => '<button type="button" data-act="taskView" data-id="' + r[0] + '" aria-pressed="' + (m.view === r[0]) + '" title="' + esc(r[2]) + '" aria-label="' + esc(r[2]) + '">' + r[1] + '</button>').join('') + '</nav><div class="mbody grow">' + body + '</div></div></div>';
+  return '<div class="modal tmodal" role="dialog" aria-modal="true" aria-label="' + esc(t.id + ' ' + tx(t.title)) + '"><nav class="rail" aria-label="' + esc(t.id) + '">' + rail.map((r) => '<button type="button" data-act="taskView" data-id="' + r[0] + '" aria-pressed="' + (m.view === r[0]) + '" title="' + esc(r[2]) + '" aria-label="' + esc(r[2]) + '">' + r[1] + '</button>').join('') + '</nav>' +
+    '<div class="tmain"><div class="mhead nb"><div class="row" style="gap:14px"><span class="muted small">' + t.id + '</span><span class="row" style="gap:6px;font-weight:600;font-size:11.5px;color:' + stCol[t.status][0] + '">' + stCol[t.status][1] + esc(L.tstatus[t.status]) + '</span><span class="row" style="gap:6px;font-size:11.5px;font-weight:600;color:' + (t.prio === 'critical' ? 'var(--red-t)' : t.prio === 'high' ? 'var(--amber-t)' : 'var(--soft)') + '">' + prioIcon(t.prio) + esc(L.prioP(L.prio[t.prio])) + '</span></div><button type="button" class="x" data-act="closeModal" aria-label="' + esc(L.close) + '">' + IC.x + '</button></div>' +
+    '<div class="mbody tbody">' + body + '</div></div></div>';
+}
+function tentPopover(t, x, m, row) {
+  const icon = { done: IC.check, progress: IC.clock, delayed: IC.tri, blocked: IC.ban, pending: IC.glass };
+  const tone = { done: 'var(--green-t)', progress: 'var(--amber-t)', delayed: 'var(--orange)', blocked: 'var(--red-t)', pending: 'var(--soft)' }[x.s];
+  const due = x.due || M.taskDue(t);
+  const when = x.s === 'done' ? L.doneAgo(dur(now() - (x.at || now()))) : x.s === 'pending' ? L.notStarted : x.s === 'blocked' ? '' : (due < now() ? L.overdue(dur(now() - due)) : L.left(dur(due - now())));
+  return '<div class="popover tpop" style="top:' + (row * 87 + 112) + 'px" role="dialog" aria-label="' + esc(L.tentL(t3(x.n))) + '"><div class="row between" style="flex-wrap:nowrap"><span class="row" style="gap:10px;flex-wrap:nowrap"><span style="display:flex;color:' + tone + '">' + icon[x.s] + '</span><strong style="font-size:15px">' + esc(L.tentL(t3(x.n))) + '</strong></span><button type="button" class="x" style="width:28px;height:28px" data-act="tentPopClose" aria-label="' + esc(L.close) + '">' + IC.x + '</button></div>' +
+    '<span style="font-size:11px;font-weight:700;color:' + tone + '">' + esc([L.tst[x.s], L.slaL + ' ' + L.ageH(t.slaH), when].filter(Boolean).join(' · ')) + '</span>' +
+    (x.reason ? '<span class="lbl" style="margin-top:6px">' + esc(L.reasonL) + '</span><span style="font-size:12.5px">' + esc(tx(x.reason)) + '</span>' : '') +
+    ((x.s === 'progress' || x.s === 'delayed') ? '<span class="xs muted">' + esc(L.pctDone(x.pct || 0)) + '</span>' : '') +
+    (m.tedit ? tentEditor(t, x, m) : '<button type="button" class="link" style="align-self:flex-start" data-act="tentEdit">' + esc(L.setTent) + '</button>') + '</div>';
 }
 function tentEditor(t, x, m) {
   const f = m.tf;
-  return '<div class="sub stack" style="gap:10px;border-color:' + (x.s === 'delayed' ? 'var(--amber-line)' : x.s === 'blocked' ? 'var(--red-line)' : 'var(--line2)') + '"><div class="row between"><strong style="font-size:15px">' + esc(L.tentL(t3(x.n))) + '</strong><span class="small">' + esc(L.tst[x.s]) + ' · ' + esc(L.slaL + ' ' + L.ageH(t.slaH)) + ' · ' + tentLine(t, x) + '</span></div>' +
-    (x.reason ? '<div class="stack" style="gap:2px"><span class="xs muted">' + esc(L.reasonL) + '</span><span>' + esc(tx(x.reason)) + '</span><span class="xs muted">' + esc(L.pctDone(x.pct || 0)) + '</span></div>' : '') +
-    '<span class="xs muted">' + esc(L.setTent) + '</span><div class="steps" style="flex-wrap:wrap">' + M.TENT_STATES.map((s) => '<button type="button" data-act="tentState" data-id="' + s + '" aria-pressed="' + (f.s === s) + '">' + esc(L.tst[s]) + '</button>').join('') + '</div>' +
+  return '<div class="stack" style="gap:8px;border-top:1px solid var(--line);padding-top:10px;margin-top:2px"><div class="steps" style="flex-wrap:wrap">' + M.TENT_STATES.map((st) => '<button type="button" data-act="tentState" data-id="' + st + '" aria-pressed="' + (f.s === st) + '">' + esc(L.tst[st]) + '</button>').join('') + '</div>' +
     ((f.s === 'progress' || f.s === 'delayed') ? '<label class="f" style="max-width:160px">' + esc(L.progressPct) + '<input type="number" min="0" max="99" id="tent-pct" data-tf="pct" value="' + esc(f.pct) + '"></label>' : '') +
     ((f.s === 'delayed' || f.s === 'blocked') ? '<label class="f">' + esc(L.reasonL) + '<input type="text" id="tent-reason" data-tf="reason" placeholder="' + esc(L.reasonPh) + '" value="' + esc(f.reason) + '"></label>' : '') +
     (m.err ? '<span class="err">' + esc(m.err) + '</span>' : '') + '<div><button type="button" class="btn btn-solid btn-sm" data-act="tentApply">' + esc(L.applyStatus) + '</button></div></div>';
@@ -603,23 +682,25 @@ function newTaskModal(m) {
   const opt = (v, label, cur) => '<option value="' + v + '"' + (String(cur) === String(v) ? ' selected' : '') + '>' + esc(label) + '</option>';
   const camp = D().camps[M.campId(f.zone, f.sector, +f.camp)];
   const ids = camp ? M.tentIds(camp) : [];
+  const fld = (label, icon, inner) => '<label class="f nf"><span>' + esc(label) + ' <span class="req">•</span></span><span class="fi"><i>' + icon + '</i>' + inner + '</span></label>';
   let tentsBox;
-  if (!f.assignee) tentsBox = '<div class="sub small muted">' + esc(L.pickMgrHint) + '</div>';
-  else tentsBox = '<div class="sub stack" style="gap:10px"><label class="optrow" style="color:var(--text);font-weight:600"><input type="checkbox" data-change="ntAll"' + (f.allTents ? ' checked' : '') + dis + '>' + esc(L.allTentsOf(pn(f.assignee), camp ? camp.no : f.camp, ids.length)) + '</label>' +
+  if (!f.assignee) tentsBox = '<div class="nbox">' + esc(L.pickMgrHint) + '</div>';
+  else tentsBox = '<div class="nbox stack" style="gap:10px"><label class="optrow" style="color:var(--text);font-weight:600"><input type="checkbox" data-change="ntAll"' + (f.allTents ? ' checked' : '') + dis + '>' + esc(L.allTentsOf(pn(f.assignee), camp ? camp.no : f.camp, ids.length)) + '</label>' +
     (f.allTents ? '' : '<div class="tchips">' + ids.map((n) => '<button type="button" class="tchip" data-act="ntTent" data-id="' + n + '" aria-pressed="' + (f.tents.indexOf(n) >= 0) + '"' + dis + '>' + n + '</button>').join('') + '</div><span class="xs muted">' + esc(L.nSelected(f.tents.length)) + '</span>') + '</div>';
-  return '<div class="modal mid" role="dialog" aria-modal="true" aria-labelledby="nt"><div class="mhead"><div class="row" style="gap:12px"><span class="ticon">' + IC.plus + '</span><div><h2 id="nt" style="font-size:20px">' + esc(L.createNew) + '</h2><span class="small muted">' + esc(L.createSub) + '</span></div></div><button type="button" class="x" data-act="closeModal" aria-label="' + esc(L.close) + '">' + IC.x + '</button></div>' +
-    '<div class="mbody">' + (gm ? '' : '<div class="banner warn"><span style="display:flex">' + IC.okShield + '</span>' + esc(L.gmOnly) + '</div>') +
-    '<label class="f"><span>' + esc(L.titleL) + ' <span class="req">•</span></span><input type="text" id="nt-title" data-mf="title" placeholder="' + esc(L.titlePh) + '" value="' + esc(f.title) + '"' + dis + '></label>' +
-    '<label class="f"><span>' + esc(L.descL) + ' <span class="req">•</span></span><textarea id="nt-desc" data-mf="desc" placeholder="' + esc(L.descPh) + '"' + dis + '>' + esc(f.desc) + '</textarea></label>' +
-    '<div class="grid3"><label class="f"><span>' + esc(L.sectorL) + ' <span class="req">•</span></span><select data-change="ntZs"' + dis + '>' + scope().map((z) => M.SECTOR_ORDER.map((sc) => opt(z + '|' + sc, (scope().length > 1 ? zn(z) + ' · ' : '') + sn(sc), f.zone + '|' + f.sector)).join('')).join('') + '</select></label>' +
-    '<label class="f"><span>' + esc(L.campL) + ' <span class="req">•</span></span><select data-change="ntCamp"' + dis + '>' + campOptions(f.zone, f.sector, f.camp) + '</select></label>' +
-    '<label class="f"><span>' + esc(L.managerL) + ' <span class="req">•</span></span><select data-change="ntAssignee"' + dis + '><option value="">' + esc(L.selectMgr) + '</option>' + Object.keys(M.PEOPLE).map((p) => opt(p, pn(p) + ' · ' + L.proles[M.PEOPLE[p].role] + (p === M.campManager(+f.camp) ? ' (' + L.campMgr(f.camp) + ')' : ''), f.assignee)).join('') + '</select></label></div>' +
+  const sectors = scope().map((z) => '<optgroup label="' + esc(zn(z)) + '">' + M.SECTOR_ORDER.map((sc) => opt(z + '|' + sc, sn(sc), f.zone + '|' + f.sector)).join('') + '</optgroup>').join('');
+  return '<div class="modal nmodal" role="dialog" aria-modal="true" aria-labelledby="nt"><div class="mhead nb"><div class="row" style="gap:12px;flex-wrap:nowrap"><span class="ticon nt">' + IC.plus + '</span><div><h2 id="nt" class="ntitle">' + esc(L.createNew) + '</h2><span class="small muted">' + esc(L.createSub) + '</span></div></div><button type="button" class="x" data-act="closeModal" aria-label="' + esc(L.close) + '">' + IC.x + '</button></div>' +
+    '<div class="mbody nbody">' + (gm ? '' : '<div class="banner warn"><span style="display:flex">' + IC.okShield + '</span>' + esc(L.gmOnly) + '</div>') +
+    fld(L.titleL, IC.textT, '<input type="text" id="nt-title" data-mf="title" placeholder="' + esc(L.titlePh) + '" value="' + esc(f.title) + '"' + dis + '>') +
+    fld(L.descL, IC.lines, '<textarea id="nt-desc" data-mf="desc" rows="2" placeholder="' + esc(L.descPh) + '"' + dis + '>' + esc(f.desc) + '</textarea>') +
+    '<div class="grid3">' + fld(L.sectorS, IC.pin, '<select data-change="ntZs"' + dis + ' aria-label="' + esc(L.sectorS) + '">' + sectors + '</select>') +
+    fld(L.campL, IC.tentI, '<select data-change="ntCamp"' + dis + ' aria-label="' + esc(L.campL) + '">' + campOptions(f.zone, f.sector, f.camp) + '</select>') +
+    fld(L.managerL, IC.user, '<select data-change="ntAssignee"' + dis + ' aria-label="' + esc(L.managerL) + '"><option value="">' + esc(L.selectMgr) + '</option>' + Object.keys(M.PEOPLE).map((p) => opt(p, pn(p) + ' · ' + L.proles[M.PEOPLE[p].role] + (p === M.campManager(+f.camp) ? ' (' + L.campMgr(f.camp) + ')' : ''), f.assignee)).join('') + '</select>') + '</div>' +
     tentsBox +
-    '<div class="grid3"><label class="f"><span>' + esc(L.prioL) + ' <span class="req">•</span></span><select data-change="ntPrio"' + dis + '>' + ['critical', 'high', 'medium', 'low'].map((p) => opt(p, L.prio[p], f.prio)).join('') + '</select></label>' +
-    '<label class="f"><span>' + esc(L.dueL) + ' <span class="req">•</span></span><input type="datetime-local" id="nt-due" data-mf="due" value="' + esc(f.due) + '"' + dis + '></label>' +
-    '<label class="f"><span>' + esc(L.slaDur) + ' <span class="req">•</span></span><select data-change="ntSla"' + dis + '>' + SLA_OPTS.map((h) => opt(h, L.hoursN(h), f.sla)).join('') + '</select></label></div>' +
+    '<div class="grid3">' + fld(L.prioL, IC.flag, '<select data-change="ntPrio"' + dis + ' aria-label="' + esc(L.prioL) + '">' + ['critical', 'high', 'medium', 'low'].map((p) => opt(p, L.prio[p], f.prio)).join('') + '</select>') +
+    fld(L.dueL, '<button type="button" class="calb" data-act="ntPick" aria-label="' + esc(L.dueL) + '"' + dis + '>' + IC.cal + '</button>', '<input type="text" id="nt-due" data-mf="dueTxt" inputmode="numeric" placeholder="DD/MM/YYYY HH:MM" value="' + esc(f.dueTxt) + '"' + dis + '><input type="datetime-local" id="nt-due-pick" class="hidpick" data-change="ntDuePick" tabindex="-1" aria-hidden="true">') +
+    fld(L.slaDur, IC.timer, '<select data-change="ntSla"' + dis + ' aria-label="' + esc(L.slaDur) + '">' + SLA_OPTS.map((h) => opt(h, L.hoursN(h), f.sla)).join('') + '</select>') + '</div>' +
     (m.err ? '<span class="err" role="alert">' + esc(m.err) + '</span>' : '') + '</div>' +
-    '<div class="mfoot"><span class="xs row" style="gap:6px;color:var(--green-t)">' + IC.okShield + esc(L.createdAs) + '</span><div class="row"><button type="button" class="btn btn-plain" data-act="closeModal">' + esc(L.cancel) + '</button><button type="button" class="btn btn-solid" data-act="createTask"' + dis + '>' + IC.plus + esc(L.createTask) + '</button></div></div></div>';
+    '<div class="mfoot nb"><span class="xs row" style="gap:6px;color:var(--soft)"><span style="display:flex;color:var(--green)">' + IC.okShield + '</span>' + esc(L.createdAs) + '</span><div class="row" style="gap:16px"><button type="button" class="btn btn-text" data-act="closeModal">' + esc(L.cancel) + '</button><button type="button" class="btn btn-okay" data-act="createTask"' + dis + '>' + IC.plus + esc(L.createTask) + '</button></div></div></div>';
 }
 function importModal(m) {
   const gm = isGM();
@@ -629,23 +710,21 @@ function importModal(m) {
       '<div class="row" style="justify-content:center"><label class="btn btn-solid" style="cursor:pointer">' + esc(L.chooseFile) + '<input type="file" id="imp-file" accept=".xlsx,.csv" class="sr" data-change="impFile"' + (gm ? '' : ' disabled') + '></label><a class="btn" href="samples/QQ_Hajj_Requests.xlsx" download>' + IC.download + esc(L.useSample) + '</a></div></div>';
   } else {
     const opt = (v, label, cur) => '<option value="' + v + '"' + (String(cur) === String(v) ? ' selected' : '') + '>' + esc(label) + '</option>';
-    body = '<div class="banner info"><span style="display:flex">' + IC.spark + '</span><span class="grow">' + esc(L.parsed(m.file, m.rows.length)) + '</span><label class="link" style="cursor:pointer">' + esc(L.replaceFile) + '<input type="file" id="imp-file2" accept=".xlsx,.csv" class="sr" data-change="impFile"></label></div>' +
-      '<div class="tscroll"><table class="imp" style="min-width:1180px"><thead><tr>' + L.impTh.map((h) => '<th>' + esc(h) + '</th>').join('') + '</tr></thead><tbody>' +
+    body = '<div class="banner info ibar"><span style="display:flex">' + IC.spark + '</span><span class="grow">' + esc(L.parsed(m.file, m.rows.length)) + '</span><label class="link" style="cursor:pointer">' + esc(L.replaceFile) + '<input type="file" id="imp-file2" accept=".xlsx,.csv" class="sr" data-change="impFile"></label></div>' +
+      '<div class="tscroll"><table class="imp" style="min-width:1000px"><thead><tr>' + L.impTh.map((h) => '<th>' + esc(h) + '</th>').join('') + '</tr></thead><tbody>' +
       m.rows.map((r, n) => '<tr' + (r.bad ? ' style="outline:1px solid var(--red-line)"' : '') + '><td class="muted">' + (n + 1) + '</td>' +
         '<td style="width:110px"><select data-change="impCell" data-row="' + n + '" data-k="prio">' + ['critical', 'high', 'medium', 'low'].map((p) => opt(p, L.prio[p], r.prio)).join('') + '</select></td>' +
         '<td style="width:190px"><input type="text" id="imp-' + n + '-title" data-imp="' + n + '" data-k="title" value="' + esc(r.title) + '"></td>' +
         '<td><input type="text" id="imp-' + n + '-desc" data-imp="' + n + '" data-k="desc" value="' + esc(r.desc) + '"></td>' +
-        '<td style="width:100px"><select data-change="impCell" data-row="' + n + '" data-k="zone">' + scope().map((z) => opt(z, zn(z), r.zone)).join('') + '</select></td>' +
-        '<td style="width:100px"><select data-change="impCell" data-row="' + n + '" data-k="sector">' + M.SECTOR_ORDER.map((s) => opt(s, sn(s), r.sector)).join('') + '</select></td>' +
-        '<td style="width:110px"><select data-change="impCell" data-row="' + n + '" data-k="camp"><option value="">—</option>' + campOptions(r.zone, r.sector, r.camp) + '</select></td>' +
+        '<td style="width:90px" title="' + esc(zn(r.zone) + ' › ' + sn(r.sector)) + '"><select data-change="impCell" data-row="' + n + '" data-k="camp" aria-label="' + esc(L.campL + ' · ' + zn(r.zone) + ' › ' + sn(r.sector)) + '"><option value="">—</option>' + campOptions(r.zone, r.sector, r.camp) + '</select></td>' +
         '<td style="width:74px"><input type="text" id="imp-' + n + '-tent" data-imp="' + n + '" data-k="tent" value="' + esc(r.tent) + '"></td>' +
         '<td style="width:78px"><select data-change="impCell" data-row="' + n + '" data-k="sla">' + [2, 4, 6, 8, 12, 24, 48, 72].map((h) => opt(h, L.ageH(h), r.sla)).join('') + '</select></td>' +
         '<td style="width:130px"><select data-change="impCell" data-row="' + n + '" data-k="mgr">' + Object.keys(M.PEOPLE).map((p) => opt(p, pn(p), r.mgr)).join('') + '</select></td>' +
         '<td><button type="button" class="x" style="width:32px;height:32px" data-act="impRemove" data-id="' + n + '" aria-label="' + esc(L.removeRow + ' ' + (n + 1)) + '">' + IC.x + '</button></td></tr>').join('') + '</tbody></table></div>';
   }
-  return '<div class="modal wide" role="dialog" aria-modal="true" aria-labelledby="iq"><div class="mhead"><h2 id="iq" class="row" style="gap:8px;font-size:18px"><span style="color:var(--blue-t);display:flex">' + IC.upload + '</span>' + esc(L.impTitle) + '</h2><button type="button" class="x" data-act="closeModal" aria-label="' + esc(L.close) + '">' + IC.x + '</button></div>' +
+  return '<div class="modal qmodal" role="dialog" aria-modal="true" aria-labelledby="iq"><div class="mhead nb"><h2 id="iq" class="row" style="gap:10px;font-size:18px"><span style="color:var(--blue-t);display:flex">' + IC.upload + '</span>' + esc(L.impTitle) + '</h2><button type="button" class="x" data-act="closeModal" aria-label="' + esc(L.close) + '">' + IC.x + '</button></div>' +
     '<div class="mbody">' + (gm ? '' : '<div class="banner warn">' + esc(L.gmOnly) + '</div>') + body + (m.err ? '<span class="err" role="alert">' + esc(m.err) + '</span>' : '') + '</div>' +
-    '<div class="mfoot"><span class="xs muted row" style="gap:6px">' + IC.lock + esc(L.reviewedAs) + '</span><div class="row"><button type="button" class="btn btn-plain" data-act="closeModal">' + esc(L.cancel) + '</button>' +
+    '<div class="mfoot"><span class="xs muted row" style="gap:6px">' + IC.lock + esc(L.reviewedAs) + '</span><div class="row" style="gap:10px"><button type="button" class="btn btn-plain" data-act="closeModal">' + esc(L.cancel) + '</button>' +
     (m.rows ? '<button type="button" class="btn btn-solid" data-act="impApprove"' + (gm && m.rows.length ? '' : ' disabled') + '>' + IC.check + esc(L.approveN(m.rows.length)) + '</button>' : '') + '</div></div></div>';
 }
 
@@ -658,9 +737,9 @@ function canAct(t) {
 }
 function tierWho(t, tier) {
   const o = M.tierOwner(t, tier);
-  if (tier === 'manager') return L.campMgr(t.camp) + ' · ' + pn(o);
-  if (tier === 'supervisor') return L.sectorSup + ' · ' + pn(o);
-  if (tier === 'gm') return L.tierName.gm + ' · ' + zn(t.zone);
+  if (tier === 'manager') return L.campMgr(t.camp);
+  if (tier === 'supervisor') return L.sectorSup;
+  if (tier === 'gm') return L.tierName.gm;
   return L.gpmDesk;
 }
 function support() {
@@ -674,31 +753,31 @@ function support() {
     if (!inView) S.ticketF = want.status === 'resolved' ? 'resolved' : 'all';
   }
   const view = S.ticketF === 'all' ? all.filter((t) => t.status !== 'resolved') : S.ticketF === 'resolved' ? all.filter((t) => t.status === 'resolved') : mine;
-  const list = view.slice().sort((a, b) => a.createdAt - b.createdAt);
+  const list = view.slice().sort((a, b) => b.createdAt - a.createdAt);
   let t = D().tickets[S.ticket];
   if (!t || !inScope(t.zone) || list.indexOf(t) < 0) { t = list[0] || t; S.ticket = t ? t.id : ''; }
   const prioIc = (p) => '<span style="display:flex;color:' + (p === 'high' ? 'var(--red)' : p === 'medium' ? 'var(--amber)' : 'var(--muted)') + '">' + (p === 'high' ? IC.shield : p === 'medium' ? IC.tri : IC.minus) + '</span>';
   const qTitle = S.ticketF === 'all' ? L.allOpen : S.ticketF === 'resolved' ? L.resolvedL : L.escalatedTo(L.tierName[myTier]);
-  const queue = '<section class="panel" style="flex:3 1 300px;gap:10px" aria-label="' + esc(qTitle) + '"><div class="row between"><h2>' + esc(qTitle) + '</h2><span class="pill p-blue" style="border:1px solid var(--blue-line)">' + esc(L.nMessages(list.length)) + '</span></div>' +
-    '<div class="row" style="gap:6px">' + [['mine', L.toMe(mine.length)], ['all', L.allOpen], ['resolved', L.resolvedL]].map((f) => '<button type="button" class="chipbtn" data-act="ticketF" data-id="' + f[0] + '" aria-pressed="' + (S.ticketF === f[0] || (f[0] === 'mine' && ['all', 'resolved'].indexOf(S.ticketF) < 0)) + '">' + esc(f[1]) + '</button>').join('') + '</div>' +
-    '<div class="stack" style="max-height:70vh;overflow-y:auto" data-keep-scroll="queue">' + (list.length ? list.map((x) => '<button type="button" class="qitem" data-act="ticket" data-id="' + x.id + '" aria-pressed="' + (t && x.id === t.id) + '"><span class="row between"><span class="row" style="gap:8px"><strong>' + x.id + '</strong><span class="small muted">' + esc(L.camp(x.camp) + ' · ' + L.tentL(t3(x.tent))) + '</span></span><span class="row xs muted" style="gap:4px">' + prioIc(x.prio) + esc(dur(now() - x.createdAt)) + '</span></span>' +
-      '<span dir="auto" style="font-size:14px">' + esc(x.msgs[0].text) + '</span><span class="row" style="gap:6px"><span class="pill p-grey tag">' + esc(L.tcat[x.cat]) + '</span>' + (S.ticketF === 'all' ? '<span class="pill p-blue tag">' + esc(L.tierName[x.tier || 'manager']) + '</span>' : '') + '</span></button>').join('') : '<span class="small muted">' + esc(L.noRequests) + '</span>') + '</div></section>';
-  if (!t) return '<main class="page">' + supHead() + '<div class="split">' + queue + '</div></main>';
+  const fPop = '<div class="popover" style="top:30px;inset-inline-end:0;min-width:200px" role="dialog" aria-label="' + esc(L.filter) + '">' + [['mine', L.toMe(mine.length)], ['all', L.allOpen], ['resolved', L.resolvedL]].map((f) => '<button type="button" class="optbtn" data-act="ticketF" data-id="' + f[0] + '" aria-pressed="' + (S.ticketF === f[0] || (f[0] === 'mine' && ['all', 'resolved'].indexOf(S.ticketF) < 0)) + '">' + esc(f[1]) + '</button>').join('') + '</div>';
+  const queue = '<section class="panel supq" aria-label="' + esc(qTitle) + '"><div class="phead"><h2>' + esc(qTitle) + '</h2><span style="position:relative"><button type="button" class="mcount" data-act="pop" data-id="tq" aria-expanded="' + (S.pop === 'tq') + '" title="' + esc(L.filter) + '">' + esc(L.nMessages(list.length)) + '</button>' + (S.pop === 'tq' ? fPop : '') + '</span></div>' +
+    '<div class="qlist" data-keep-scroll="queue">' + (list.length ? list.map((x) => '<button type="button" class="qitem" data-act="ticket" data-id="' + x.id + '" aria-pressed="' + (t && x.id === t.id) + '"><span class="row between" style="flex-wrap:nowrap"><span class="row" style="gap:8px"><strong>' + x.id + '</strong><span class="soft" style="font-size:11.5px">' + esc(L.camp(x.camp) + ' · ' + L.tentL(t3(x.tent))) + '</span></span><span class="row xs muted" style="gap:6px">' + prioIc(x.prio) + esc(L.durLong(M.durParts(now() - x.createdAt))) + '</span></span>' +
+      '<span dir="auto" class="qtext">' + esc(x.msgs[0].text) + '</span><span class="row" style="gap:6px"><span class="tagc">' + esc(L.tcat[x.cat]) + '</span>' + (S.ticketF === 'all' ? '<span class="tagc b">' + esc(L.tierName[x.tier || 'manager']) + '</span>' : '') + '</span></button>').join('') : '<span class="small muted">' + esc(L.noRequests) + '</span>') + '</div></section>';
+  if (!t) return '<main class="page sup">' + supHead() + '<div class="supgrid">' + queue + '</div></main>';
   const langName = L.langs[t.lang];
   const bubble = (msg) => {
     if (msg.from === 'system') return '<div class="bub sys">' + esc(tx(msg.text)) + ' · ' + hhmm(msg.at) + '</div>';
     const trText = msg.tr && msg.tr[LANG] && t.lang !== LANG ? msg.tr[LANG] : (msg.from === 'pilgrim' && t.lang === LANG ? msg.text : '');
     const inb = msg.from === 'pilgrim';
-    return '<div class="bub ' + (inb ? 'in big' : 'out') + '"><span dir="auto">' + esc(msg.text) + '</span>' +
+    return '<div class="msg ' + (inb ? 'in' : 'out') + '"><div class="bub ' + (inb ? 'in big' : 'out') + '"><span dir="auto">' + esc(msg.text) + '</span></div>' +
       '<span class="meta">' + (inb ? t.id : (msg.auto ? L.autoReply : pn(msg.by))) + ' · ' + hhmm(msg.at) + ' · ' + (inb ? L.received : L.delivered) + '</span>' +
-      (inb && trText ? '<span class="tr"><span class="xs row" style="gap:4px;color:var(--blue-t)">' + IC.spark + esc(L.aiTr(t.lang, LANG, L.langs[t.lang], L.langs[LANG])) + '</span><span dir="auto">' + esc(trText) + (/[.!?؟]$/.test(trText) ? '' : '.') + '</span><span class="row" style="gap:6px"><span class="pill p-grey tag">' + esc(L.tcat[t.cat]) + '</span><span class="pill p-blue tag">' + esc(L.camp(t.camp) + ' · ' + L.tentL(t3(t.tent))) + '</span></span></span>' : '') + '</div>';
+      (inb && trText ? '<div class="trcard"><span class="xs row" style="gap:6px;color:var(--blue-t);font-weight:600">' + IC.spark + esc(L.aiTr(t.lang, LANG, L.langs[t.lang], L.langs[LANG])) + '</span><span dir="auto" class="trtext">' + esc(trText) + (/[.!?؟]$/.test(trText) ? '' : '.') + '</span><span class="row" style="gap:6px"><span class="tagc">' + esc(L.tcat[t.cat]) + '</span><span class="tagc b">' + esc(L.camp(t.camp) + ' · ' + L.tentL(t3(t.tent))) + '</span></span></div>' : '') + '</div>';
   };
-  const conv = '<section class="panel" style="flex:5 1 440px;gap:10px" aria-label="' + esc(L.pilgrimId(t.id)) + '"><div class="row between"><div class="row" style="gap:10px"><span style="display:flex;color:var(--green)">' + IC.msg + '</span><div><h2>' + esc(L.pilgrimLbl(t.id)) + '</h2><span class="small muted">' + esc(L.camp(t.camp) + ' · ' + L.tentL(t3(t.tent)) + ' · ' + langName) + ' · <span dir="ltr">' + esc(t.phone) + '</span></span></div></div>' +
-    '<span class="row" style="gap:6px">' + prioIc(t.prio) + '<span class="pill p-grey tag">' + esc(L.tcat[t.cat]) + '</span></span></div>' +
+  const conv = '<section class="panel supc" aria-label="' + esc(L.pilgrimId(t.id)) + '"><div class="row between" style="align-items:flex-start;flex-wrap:nowrap"><div class="row" style="gap:12px;align-items:flex-start;flex-wrap:nowrap"><span style="display:flex;color:#22c55e;padding-top:2px">' + IC.wa + '</span><div><h2 class="pname">' + esc(L.pilgrimLbl(t.id)) + '</h2><span class="soft" style="font-size:12.5px">' + esc(L.camp(t.camp) + ' · ' + L.tentL(t3(t.tent)) + ' · ' + langName) + ' · <span dir="ltr">' + esc(t.phone) + '</span></span></div></div>' +
+    '<span class="row" style="gap:8px;flex-wrap:nowrap;padding-top:4px">' + prioIc(t.prio) + '<span class="tagc">' + esc(L.tcat[t.cat]) + '</span></span></div>' +
     '<div class="thread" data-keep-scroll="thread-' + t.id + '-' + t.msgs.length + '" data-scroll-end="1"><span class="daychip">' + esc(L.dayToday) + '</span>' + t.msgs.map(bubble).join('') + '</div>' +
-    '<div class="row" style="gap:8px">' + (t.issue ? '<button type="button" class="link" data-act="openIssue" data-id="' + t.issue + '">' + esc(L.linked(t.issue)) + '</button>' : '<button type="button" class="btn btn-sm" data-act="ticketIssue">' + IC.plus + esc(L.createIssue) + '</button>') + '</div>' +
+    '<div class="composer"><div class="row" style="gap:8px">' + (t.issue ? '<button type="button" class="link" data-act="openIssue" data-id="' + t.issue + '">' + esc(L.linked(t.issue)) + '</button>' : '<button type="button" class="link" data-act="ticketIssue">' + IC.plus + esc(L.createIssue) + '</button>') + '</div>' +
     '<div class="row" style="gap:8px;flex-wrap:nowrap"><input type="text" id="reply-' + t.id + '" data-draft="1" placeholder="' + esc(L.replyPh(langName)) + '" value="' + esc(draft('reply-' + t.id)) + '" aria-label="' + esc(L.replyPh(langName)) + '" dir="auto" data-enter="send">' +
-    '<button type="button" class="btn btn-solid" data-act="send">' + IC.send + esc(L.send) + '</button></div></section>';
+    '<button type="button" class="btn btn-plain" data-act="send" aria-label="' + esc(L.send) + '">' + IC.send + '</button></div></div></section>';
   // escalation ladder
   const cur = M.TIERS.indexOf(t.tier || 'manager');
   const ladder = M.TIERS.map((tier, k) => {
@@ -706,10 +785,10 @@ function support() {
     const isCur = k === cur && t.status !== 'resolved';
     const resolvedHere = t.status === 'resolved' && t.resolved && t.resolved.tier === tier;
     let state = step ? 'blocked' : isCur ? 'current' : resolvedHere ? 'resolved' : 'pending';
-    const head = '<div class="tierhead"><span class="tmark ' + state + '">' + (state === 'blocked' ? IC.x : state === 'resolved' ? IC.check : state === 'current' ? '●' : '') + '</span><div class="grow"><strong>' + esc(L.tierName[tier]) + '</strong><div class="small muted">' + esc(tierWho(t, tier)) + '</div></div>' +
+    const head = '<div class="tierhead"><span class="tmark ' + state + '">' + (state === 'blocked' ? IC.x : state === 'resolved' ? IC.check : state === 'current' ? '●' : '') + '</span><div class="grow" title="' + esc(tier === 'gm' ? zn(t.zone) : pn(M.tierOwner(t, tier))) + '"><strong>' + esc(L.tierName[tier]) + '</strong><div class="tsub">' + esc(tierWho(t, tier)) + '</div></div>' +
       '<span class="pill ' + ({ blocked: 'p-red', current: 'p-amber', resolved: 'p-green', pending: 'p-grey' })[state] + '">' + esc(L.tierSt[state]) + '</span></div>';
     let body = '';
-    if (step) body = '<div class="blockbox"><span class="xs" style="font-weight:700;letter-spacing:.08em;color:var(--red-t)">' + esc(L.blockReason) + '</span><span>' + esc(tx(step.reason)) + '</span><span class="xs muted">' + esc(tierWho(t, tier).split(' · ')[0] + ' · ' + fmtWhen(step.at)) + '</span></div>';
+    if (step) body = '<div class="blockbox"><span class="blbl">' + esc(L.blockReason) + '</span><span>' + esc(tx(step.reason)) + '</span><span class="xs muted">' + esc(tierWho(t, tier) + ' · ' + fmtWhen(step.at)) + '</span></div>';
     if (resolvedHere) body = '<div class="blockbox ok"><span>' + esc(tx(t.resolved.note) || L.resolvedL) + '</span><span class="xs muted">' + esc(pn(t.resolved.by) + ' · ' + fmtWhen(t.resolved.at)) + '</span></div>';
     if (isCur && canAct(t)) {
       body = '<div class="stack" style="gap:8px"><textarea id="esc-' + t.id + '" data-draft="1" rows="3" placeholder="' + esc(tier === 'gpm' ? L.resolvePh : L.escPh) + '">' + esc(draft('esc-' + t.id)) + '</textarea>' + (S.escErr ? '<span class="err">' + esc(S.escErr) + '</span>' : '') +
@@ -718,11 +797,11 @@ function support() {
     } else if (isCur) body = '<span class="small muted">' + esc(L.awaiting(tierWho(t, tier))) + '</span>';
     return '<div class="tier' + (k < M.TIERS.length - 1 ? ' line' : '') + '">' + head + body + '</div>';
   }).join('');
-  const side = '<section class="panel" style="flex:3 1 320px;gap:14px"><div class="row between"><h2>' + esc(L.escalation) + '</h2><span class="small muted">' + esc(L.perTier) + '</span></div>' + ladder + '</section>';
-  return '<main class="page">' + supHead() + '<div class="split" style="align-items:stretch">' + queue + conv + side + '</div></main>';
+  const side = '<section class="panel supe"><div class="phead"><h2>' + esc(L.escalationT) + '</h2><span class="xs soft">' + esc(L.perTier) + '</span></div>' + ladder + '</section>';
+  return '<main class="page sup">' + supHead() + '<div class="supgrid">' + queue + conv + side + '</div></main>';
 }
 function supHead() {
-  return '<div class="row between"><div class="row" style="gap:10px"><span style="display:flex;color:var(--blue-t)">' + IC.layers + '</span><div><h1>' + esc(L.supTitle) + '</h1><span class="small muted">' + esc(L.supSub) + '</span></div></div><span class="pill p-green" style="border:1px solid var(--green-line)"><span style="width:7px;height:7px;border-radius:50%;background:currentColor;display:inline-block"></span>' + esc(L.waConnected) + '</span></div>';
+  return '<div class="row between" style="flex-wrap:nowrap"><div class="row" style="gap:12px;flex-wrap:nowrap"><span style="display:flex;color:var(--blue-t)">' + IC.layers + '</span><div><h1 class="suph">' + esc(L.supTitle) + '</h1><span class="xs soft">' + esc(L.supSub) + '</span></div></div><span class="wapill"><span></span>' + esc(L.waConnected) + '</span></div>';
 }
 async function ticketDecide(kind) {
   const t = D().tickets[S.ticket];
@@ -771,13 +850,19 @@ function localInput(t) {
 function newTaskForm() {
   const z = S.tab !== 'feedback' && inScope(S.tab) ? S.tab : scope()[0];
   const sector = 'TR', c = M.sectorCamps(D(), z, sector)[0];
-  return { title: '', desc: '', zone: z, sector, camp: c ? c.no : 1, assignee: '', allTents: true, tents: [], prio: 'critical', sla: 2, due: localInput(now() + 2 * H), dueTouched: false };
+  return { title: '', desc: '', zone: z, sector, camp: c ? c.no : 1, assignee: '', allTents: true, tents: [], prio: 'critical', sla: 2, dueTxt: '' };
 }
 async function doCreateTask() {
   const m = S.modal, f = m.form;
   if (!isGM()) return;
-  if (!f.title.trim() || !f.desc.trim() || !f.camp || !f.assignee || !f.prio || !f.due || !f.sla) { m.err = L.req; return render(); }
-  const due = new Date(f.due).getTime();
+  if (!f.title.trim() || !f.desc.trim() || !f.camp || !f.assignee || !f.prio || !f.sla) { m.err = L.req; return render(); }
+  // due: DD/MM/YYYY HH:MM, or the end of the SLA window when left empty
+  let due = now() + (+f.sla) * H;
+  if (String(f.dueTxt || '').trim()) {
+    const g = String(f.dueTxt).trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:[ T,]+(\d{1,2}):(\d{2}))?$/);
+    if (!g) { m.err = L.dueFmt; return render(); }
+    due = new Date(+g[3], +g[2] - 1, +g[1], +(g[4] || 23), +(g[5] || 59)).getTime();
+  }
   if (!(due > now())) { m.err = L.dueFuture; return render(); }
   const camp = D().camps[M.campId(f.zone, f.sector, parseInt(f.camp, 10))];
   if (!camp) { m.err = L.req; return render(); }
@@ -957,10 +1042,11 @@ async function act(a, el) {
     case 'issueZone': S.issueZone = id; break;
     case 'mapMode': mapView(S.tab).mode = id; mapSig = ''; break;
     case 'mapZoom': if (mapEl && mapEl.zoomBy) mapEl.zoomBy(+id); return;
-    case 'mapReset': { const m = (D().zones[S.tab] && D().zones[S.tab].map) || {}; const v = mapView(S.tab); v.center = homeCenter(S.tab); v.zoom = m.zoom || 16; mapSig = ''; break; }
+    case 'mapReset': { const m = (D().zones[S.tab] && D().zones[S.tab].map) || {}; const v = mapView(S.tab); v.center = homeCenter(S.tab); v.zoom = (m.zoom || 16) + 1; mapSig = ''; break; }
     case 'openCamp': S.campId = id; S.tent = M.tentIds(D().camps[id])[0]; location.hash = '#camps'; return;
     case 'gotoCamp': S.campId = id; if (el.dataset.tent && D().camps[id] && M.tentIds(D().camps[id]).indexOf(+el.dataset.tent) >= 0) S.tent = +el.dataset.tent; S.modal = null; location.hash = '#camps'; render(); return;
-    case 'tent': S.tent = +id; break;
+    case 'tent': S.pop = S.pop === 'tent' && S.tent === +id ? null : 'tent'; S.tent = +id; break;
+    case 'ckSel': S.ck = S.ck === +id ? null : +id; break;
     case 'tentFReset': S.tentF = { status: [], rate: [] }; break;
     case 'chk': {
       const c = currentCamp(), v = el.dataset.v;
@@ -973,7 +1059,7 @@ async function act(a, el) {
       for (let i = 0; i < 10; i++) { const x = c.checklist[M.ckKey(i)] || { s: 'pending' }; rows.push([i + 1, L.crit[i], L.chk[x.s], pn(x.by), x.at ? fmtWhen(x.at) : '']); }
       csv(c.id + '-checklist.csv', rows); return;
     }
-    case 'part': S.part = +id; S.cdraft = undefined; break;
+    case 'part': S.edit = !(S.edit && S.part === +id); S.part = +id; S.cdraft = undefined; break;
     case 'cut': S.cut = !S.cut; break;
     case 'tzoom': if (tentApi) tentApi.zoomBy(+id); return;
     case 'trot': if (tentApi) tentApi.rotateBy(+id * 0.5); return;
@@ -996,12 +1082,22 @@ async function act(a, el) {
     case 'qmsFReset': S.qmsF = { zone: 'all', sev: 'all' }; break;
     case 'openIssue': openIssue(id); break;
     case 'issueStatus': m.form.status = id; m.err = ''; break;
+    case 'ownerEdit': m.ownerEdit = true; break;
+    case 'ntPick': { const el2 = document.getElementById('nt-due-pick'); if (el2) { el2.value = localInput(now() + m.form.sla * H); try { el2.showPicker(); } catch (e) { el2.focus(); } } return; }
     case 'saveIssue': await doSaveIssue(); return;
     case 'closeModal': S.modal = null; break;
     case 'taskFReset': S.taskF = { zone: 'all', prio: 'all', who: 'all' }; break;
     case 'openTask': openTask(id); break;
     case 'taskView': m.view = id; m.err = ''; break;
-    case 'taskTent': { m.tent = +id; const x = M.taskTents(D().tasks[m.id]).find((y) => y.n === +id); m.tf = tentForm(x); m.err = ''; break; }
+    case 'taskTent': { m.tpop = !(m.tpop && m.tent === +id); m.tent = +id; m.tedit = false; const x = M.taskTents(D().tasks[m.id]).find((y) => y.n === +id); m.tf = tentForm(x); m.err = ''; break; }
+    case 'tentPopClose': m.tpop = false; m.tedit = false; break;
+    case 'tentEdit': m.tedit = true; break;
+    case 'taskNote': {
+      const txt = String(S.drafts['task-note'] || '').trim();
+      if (!txt) return;
+      S.drafts['task-note'] = '';
+      await write(() => store.push('tasks', m.id, 'comments', { at: now(), by: S.role, text: txt }), L.saved); return;
+    }
     case 'tentState': m.tf.s = id; if (id === 'progress' && !m.tf.pct) m.tf.pct = 50; m.err = ''; break;
     case 'tentApply': await doTentApply(); return;
     case 'taskStatusPick': m.form.status = id; m.err = ''; break;
@@ -1012,7 +1108,7 @@ async function act(a, el) {
     case 'import': if (!isGM()) return; S.pop = null; S.modal = { type: 'import' }; break;
     case 'impRemove': m.rows.splice(+id, 1); break;
     case 'impApprove': await doImportApprove(); return;
-    case 'ticketF': S.ticketF = id; break;
+    case 'ticketF': S.pop = null; S.ticketF = id; break;
     case 'ticket': S.ticket = id; S.escErr = ''; break;
     case 'openTicket': S.ticket = id; S.ticketJump = true; location.hash = '#support'; return;
     case 'send': await doSend(draft('reply-' + S.ticket)); return;
@@ -1043,6 +1139,7 @@ async function change(el) {
       break;
     }
     case 'tentFAll': S.tentF[el.dataset.group] = []; break;
+    case 'tfil': { const f = m.tfil || (m.tfil = []); const k = el.value; const i = f.indexOf(k); if (el.checked && i < 0) f.push(k); else if (!el.checked && i >= 0) f.splice(i, 1); m.tpop = false; break; }
     case 'issueOwner': m.form.owner = v; if (v && m.form.status === 'open') m.form.status = 'assigned'; break;
     case 'taskF': S.taskF[el.dataset.k] = v; break;
     case 'taskAssignee': {
@@ -1053,7 +1150,8 @@ async function change(el) {
     case 'ntCamp': m.form.camp = v; m.form.tents = []; break;
     case 'ntAssignee': m.form.assignee = v; break;
     case 'ntAll': m.form.allTents = el.checked; break;
-    case 'ntSla': m.form.sla = +v; if (!m.form.dueTouched) m.form.due = localInput(now() + (+v) * H); break;
+    case 'ntSla': m.form.sla = +v; break;
+    case 'ntDuePick': { if (v) { const d = new Date(v), q = (x) => String(x).padStart(2, '0'); m.form.dueTxt = q(d.getDate()) + '/' + q(d.getMonth() + 1) + '/' + d.getFullYear() + ' ' + q(d.getHours()) + ':' + q(d.getMinutes()); } break; }
     case 'ntPrio': m.form.prio = v; break;
     case 'impFile': if (el.files && el.files[0]) await doImportFile(el.files[0]); return;
     case 'impCell': {
@@ -1076,6 +1174,7 @@ document.addEventListener('click', (e) => {
   if (S.pop && !inPop && !(el && el.getAttribute('data-act') === 'pop')) { S.pop = null; if (!el) render(); }
   if (S.menu && !e.target.closest('.menu') && !(el && el.getAttribute('data-act') === 'menu')) { S.menu = false; S.resetArm = false; if (!el) render(); }
   if (e.target.matches && e.target.matches('[data-scrim]')) { S.modal = null; render(); return; }
+  if (e.target.matches && e.target.matches('[data-tscrim]') && !S.modal) { location.hash = '#camps'; return; }
   if (el && !el.disabled) { e.preventDefault(); act(el.getAttribute('data-act'), el); }
 });
 document.addEventListener('change', (e) => { if (e.target.getAttribute && e.target.getAttribute('data-change')) change(e.target); });
@@ -1083,13 +1182,13 @@ document.addEventListener('input', (e) => {
   const el = e.target;
   if (el.dataset.cpct) { S.cdraft = +el.value; const lab = document.getElementById('comp-pct-v'); if (lab) lab.textContent = el.value + '%'; return; }
   if (el.dataset.draft) { S.drafts[el.id] = el.value; if (el.dataset.rerender) render(); return; }
-  if (S.modal && el.dataset.mf) { S.modal.form[el.dataset.mf] = el.value; if (el.dataset.mf === 'due') S.modal.form.dueTouched = true; return; }
+  if (S.modal && el.dataset.mf) { S.modal.form[el.dataset.mf] = el.value; return; }
   if (S.modal && el.dataset.tf) { S.modal.tf[el.dataset.tf] = el.value; return; }
   if (S.modal && el.dataset.imp !== undefined) { S.modal.rows[+el.dataset.imp][el.dataset.k] = el.value; }
 });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
-    if (S.pop) S.pop = null; else if (S.menu) S.menu = false; else if (S.modal) S.modal = null; else return;
+    if (S.pop) S.pop = null; else if (S.menu) S.menu = false; else if (S.modal) S.modal = null; else if (S.route === 'inspector') { location.hash = '#camps'; return; } else return;
     render(); return;
   }
   if (e.key === 'Enter' && e.target.dataset && e.target.dataset.enter === 'send' && !e.isComposing) { e.preventDefault(); doSend(e.target.value); }

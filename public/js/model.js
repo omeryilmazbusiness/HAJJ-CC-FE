@@ -57,7 +57,7 @@ export function tentIds(camp) {
 // Nine tent components (progress 0–100 each). Order matches the 3D markers 1–9:
 // shell & site prep, lighting, carpeting, power sockets, AC, sleeping units, luggage storage, fire safety, mosquito traps.
 export const COMPONENTS = ['shell', 'lighting', 'carpet', 'sockets', 'hvac', 'sleeping', 'luggage', 'fire', 'mosquito'];
-export const PART_W = [20, 10, 10, 10, 15, 15, 5, 10, 5];
+export const PART_W = [20, 10, 10, 9, 15, 15, 5, 11, 5];
 // Which open QMS issue category flags which component as "Issue".
 export const CAT_TO_COMPONENT = { structure: 0, egress: 0, lighting: 1, electrical: 3, power: 3, hvac: 4, bedding: 5, fire: 7, plumbing: 0 };
 export function tentParts(camp, n) {
@@ -102,7 +102,7 @@ export function campStats(camp) {
   const checkPct = approved * 10;
   return { tentsPct, checkPct, pct: (tentsPct + checkPct) / 2, approved, returned, bands, tents: ids.length };
 }
-export function campBand(pct) { return pct >= 85 ? 'ok' : pct >= 60 ? 'risk' : 'crit'; }
+export function campBand(pct) { pct = Math.round(pct); return pct >= 85 ? 'ok' : pct >= 60 ? 'risk' : 'crit'; }
 
 export function zoneCamps(data, zone) {
   return Object.values(data.camps).filter((c) => c.zone === zone)

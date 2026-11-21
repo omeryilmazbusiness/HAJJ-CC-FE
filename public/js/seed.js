@@ -11,6 +11,13 @@ function rng(seed) {
   };
 }
 const H = 3600e3, M = 60e3;
+// Arafat camp readiness targets in camp order (camp 1 of Turkey is drawn tent by tent below).
+const TARGETS = {
+  'arafat-TR': [null, 85, 78, 66, 41, 86, 85, 87, 85, 86, 85, 86, 85, 62],
+  'arafat-EG': [86, 64, 85, 68, 42, 86, 70, 85, 66, 72, 85],
+  'arafat-IQ': [86, 70, 41, 85, 66, 87, 62, 39, 85]
+};
+const TENTS_TR = [60, 58, 64, 60, 56];
 const SECTOR_PLAN = {
   arafat: { TR: [14, 9, 4, 1], EG: [11, 5, 5, 1], IQ: [9, 4, 3, 2] },
   mina: { TR: [12, 7, 4, 1], EG: [10, 5, 3, 2], IQ: [8, 4, 3, 1] }
@@ -57,7 +64,7 @@ function camp1Tents(r) {
   t[tKey(104)] = [100, 67, 70, 0, 35, 100, 100, 100, 50];
   const partial = { 107: 60, 113: 40, 118: 75, 122: 50, 129: 30, 137: 65, 142: 90, 146: 20, 157: 55 };
   Object.keys(partial).forEach((n) => { t[tKey(n)] = vecFor(partial[n], r); });
-  [124, 134, 135, 153, 154].forEach((n) => { t[tKey(n)] = PART_W.map(() => 0); });
+  [125, 134, 135, 153, 154].forEach((n) => { t[tKey(n)] = PART_W.map(() => 0); });
   return t;
 }
 function camp1Checklist(now) {
@@ -93,6 +100,16 @@ function genCamp(r, now, zone, sector, no, target, tentCount) {
     if (v[k] >= 100) v[k] = 90;
     points -= before - pctOf(v);
   }
+  // fine-tune so the camp lands exactly on its target once rounded
+  const avg = () => tents.reduce((s2, v) => s2 + pctOf(v), 0) / tentCount;
+  const exact = Number.isInteger(target);
+  for (let g = 0; exact && g < 4000; g++) {
+    const pct = (avg() + 10 * a) / 2;
+    if (Math.round(pct) === target && Math.abs(pct - target) < 0.4) break;
+    const v = tents[Math.floor(r() * tentCount)], k = Math.floor(r() * NC);
+    if (pct > target && v[k] > 0) v[k] = Math.max(0, v[k] - 10);
+    else if (pct < target && v[k] < 100) v[k] = Math.min(100, v[k] + 10);
+  }
   const tentMap = {};
   tents.forEach((v, i) => { tentMap[tKey(101 + i)] = v; });
   const order = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].sort(() => r() - 0.5);
@@ -127,21 +144,39 @@ function buildCamps(now) {
             details(r, zone, sector, 1), { contractor: 'Abu Sarhad', tentType: 'smart', package: 'D', pilgrimsPerTent: 26 });
           continue;
         }
-        let band = bands[no - 1];
-        if (zone === 'arafat' && sector === 'TR' && band === 'ok' && no === 5) band = 'crit';
-        const target = band === 'ok' ? 85 + r() * 6 : band === 'risk' ? 60 + r() * 15 : 36 + r() * 14;
-        const tc = TENT_COUNTS[(no - 1 + sector.length) % TENT_COUNTS.length];
+        const band = bands[no - 1];
+        const fixed = TARGETS[zone + '-' + sector];
+        const target = fixed ? fixed[no - 1] : band === 'ok' ? 85 + r() * 6 : band === 'risk' ? 60 + r() * 15 : 36 + r() * 14;
+        const tc = zone === 'arafat' && sector === 'TR' && no <= 5 ? TENTS_TR[no - 1] : TENT_COUNTS[(no - 1 + sector.length) % TENT_COUNTS.length];
         camps[campId(zone, sector, no)] = genCamp(r, now, zone, sector, no, target, tc);
       }
     });
   });
+  tuneCompliance(camps, 'arafat', 89, r, now);
   return camps;
+}
+// Standards Compliance = approved ÷ (approved + returned). Flip returned/pending items (not camp 1) to hit the design value.
+function tuneCompliance(camps, zone, goal, r, now) {
+  const list = Object.values(camps).filter((c) => c.zone === zone && c.id !== campId(zone, 'TR', 1));
+  const count = () => { let a = 0, x = 0; list.forEach((c) => Object.values(c.checklist).forEach((v) => { if (v.s === 'approved') a++; else if (v.s === 'returned') x++; })); return [a, x]; };
+  for (let g = 0; g < 400; g++) {
+    const [a, x] = count();
+    const v = a / (a + x) * 100;
+    if (Math.round(v) === goal) return;
+    const c = list[Math.floor(r() * list.length)];
+    const items = Object.values(c.checklist);
+    if (v < goal) { const it = items.find((q) => q.s === 'returned'); if (it) { it.s = 'pending'; delete it.at; delete it.by; } }
+    else { const it = items.find((q) => q.s === 'pending'); if (it) { it.s = 'returned'; it.at = now - (1 + r() * 20) * H; it.by = INSPECTORS[c.sector][0]; } }
+  }
 }
 
 const I = (id, en, ar, den, dar, cat, sev, status, zone, sector, camp, tent, owner, ageH, photo, ai) => ({
   id, title: { en, ar }, desc: { en: den, ar: dar }, cat, sev, status, zone, sector, camp, tent, owner,
   photo: photo ? 'img/issues/' + id + '.jpg' : '', ai, source: 'field', ageH
 });
+// position on the QMS board as drawn in the design (new reports go on top)
+const BOARD_POS = { 'QMS-0412': 1, 'QMS-0415': 2, 'QMS-0409': 3, 'QMS-0407': 4, 'QMS-0404': 5, 'QMS-0398': 1, 'QMS-0391': 2, 'QMS-0386': 3, 'QMS-0413': 4,
+  'QMS-0379': 1, 'QMS-0372': 2, 'QMS-0368': 3, 'QMS-0355': 1, 'QMS-0349': 2, 'QMS-0344': 3 };
 const ISSUES = [
   I('QMS-0413', 'HVAC malfunction — coil iced over', 'عطل في التكييف — تجمّد ملف المبخّر', 'Evaporator coil fully iced over, no cold air at the vents. Unit hums but airflow is near zero. Tent occupied overnight.', 'ملف المبخّر متجمد بالكامل ولا يخرج هواء بارد من الفتحات. الوحدة تعمل بصوت خافت لكن تدفق الهواء شبه معدوم. الخيمة مشغولة طوال الليل.', 'hvac', 'critical', 'assigned', 'arafat', 'TR', 1, 104, 'ahmet', 1.2, 1, 0.96),
   I('QMS-0412', 'Exposed wiring at tent entrance', 'أسلاك مكشوفة عند مدخل الخيمة', 'Cable insulation stripped where the power run enters the tent; live conductors exposed at hand height.', 'عزل الكابل مقشور عند دخول خط الكهرباء إلى الخيمة؛ موصلات حيّة مكشوفة على ارتفاع اليد.', 'electrical', 'critical', 'open', 'arafat', 'IQ', 7, 212, '', 2, 1, 0.94),
@@ -151,7 +186,7 @@ const ISSUES = [
   I('QMS-0404', 'Damaged mattress cover', 'غطاء مرتبة تالف', 'Mattress cover torn along the seam; foam exposed.', 'غطاء المرتبة ممزق على طول الخياطة؛ الإسفنج ظاهر.', 'bedding', 'medium', 'open', 'mina', 'TR', 2, 145, '', 7, 1, 0.83),
   I('QMS-0398', 'Emergency exit blocked by crates', 'مخرج الطوارئ مسدود بالصناديق', 'Supply crates stacked against the rear fire exit; the door cannot open fully.', 'صناديق الإمدادات مكدسة أمام مخرج الحريق الخلفي ولا يمكن فتح الباب بالكامل.', 'egress', 'critical', 'assigned', 'mina', 'IQ', 5, 118, 'ali', 5, 1, 0.95),
   I('QMS-0391', 'Water leak at Fonten joint', 'تسرّب مياه عند وصلة Fonten', 'Joint above the sleeping area drips continuously; floor is wet.', 'الوصلة فوق منطقة النوم تقطر باستمرار؛ الأرضية مبللة.', 'plumbing', 'high', 'assigned', 'arafat', 'EG', 2, 64, 'mahmoud', 9, 1, 0.9),
-  I('QMS-0386', 'Flickering lights in sleeping area', 'إضاءة متقطعة في منطقة النوم', 'Overhead light flickers every few seconds, likely a loose connection.', 'الإضاءة العلوية تومض كل بضع ثوانٍ، والأرجح أن هناك توصيلة مرتخية.', 'lighting', 'medium', 'assigned', 'arafat', 'TR', 1, 112, 'ahmet', 20, 1, 0.86),
+  I('QMS-0386', 'Flickering lights in sleeping area', 'إضاءة متقطعة في منطقة النوم', 'Overhead light flickers every few seconds, likely a loose connection.', 'الإضاءة العلوية تومض كل بضع ثوانٍ، والأرجح أن هناك توصيلة مرتخية.', 'lighting', 'medium', 'assigned', 'arafat', 'TR', 1, 112, 'ahmet', 25, 1, 0.86),
   I('QMS-0379', 'Loose power socket cover', 'غطاء مقبس كهرباء مرتخٍ', 'Socket faceplate pulled away from the wall box.', 'لوحة المقبس منفصلة عن العلبة الجدارية.', 'electrical', 'high', 'progress', 'mina', 'TR', 1, 133, 'ahmet', 26, 1, 0.88),
   I('QMS-0372', 'Torn tent flap', 'ستارة خيمة ممزقة', 'Side flap torn near the lower edge; wind gets in at night.', 'الستارة الجانبية ممزقة قرب الحافة السفلية؛ يدخل الهواء ليلاً.', 'structure', 'medium', 'progress', 'arafat', 'IQ', 6, 190, 'ali', 50, 1, 0.87),
   I('QMS-0368', 'Exposed wiring in sleeping area', 'أسلاك مكشوفة في منطقة النوم', 'Junction box left open above the beds with loose conductors.', 'علبة التوصيل مفتوحة فوق الأسرّة وموصلات مرتخية.', 'electrical', 'critical', 'progress', 'arafat', 'IQ', 6, 176, 'ali', 52, 1, 0.93),
@@ -182,12 +217,14 @@ const TASKS = [
   T('T-2027', 'Waste collection route check', 'فحص مسار جمع النفايات', 'Collection points confirmed for every camp row.', 'تأكّدت نقاط الجمع لكل صف في المخيم.', 'mina', 'EG', 3, null, 'mahmoud', 'low', 12, 50, 'done', { doneAgoH: 40 })
 ];
 
+const ACT_H = {"T-2041": 0.2, "T-2040": 0.5, "T-2038": 0.8, "T-2036": 1.0, "T-2033": 2, "T-2039": 2.5, "T-2037": 3, "T-2032": 4, "T-2030": 10, "T-2035": 5, "T-2034": 7, "T-2029": 20, "T-2027": 40};
 function buildTask(raw, now) {
   const createdAt = now - raw.ageH * H;
   const t = { id: raw.id, title: raw.title, desc: raw.desc, zone: raw.zone, sector: raw.sector, camp: raw.camp, tent: raw.tent,
     assignee: raw.assignee, prio: raw.prio, slaH: raw.slaH, createdAt, updatedAt: createdAt, status: raw.status, source: 'manual',
     issue: raw.issue || '', reason: raw.reason || '', doneAt: raw.doneAgoH ? now - raw.doneAgoH * H : null, tents: {},
     log: [{ at: createdAt, by: 'GPM', ev: 'created' }] };
+  if (ACT_H[raw.id] !== undefined) t.updatedAt = Math.max(createdAt, now - ACT_H[raw.id] * H);
   if (raw.tentSet === 'camp1') {
     // Tent responsibility for T-2041, as in the design: 5 done, 2 in progress, 1 delayed, 4 pending
     for (let i = 0; i < 5; i++) t.tents[tKey(101 + i)] = { s: 'done', at: now - (i + 1) * H };
@@ -239,6 +276,12 @@ const TICKETS = [
     text: 'There is a loose wire near the entrance of our tent', tr: { ar: 'يوجد سلك مرتخٍ قرب مدخل خيمتنا' } },
   { id: 'P0356', phone: '+966 56 XXXXXX', lang: 'en', prio: 'low', cat: 'bedding', zone: 'arafat', sector: 'EG', camp: 2, tent: 130, ageM: 34,
     text: 'Need one extra blanket for my father', tr: { ar: 'أحتاج بطانية إضافية لوالدي' } },
+  { id: 'P1518', phone: '+966 53 XXXXXX', lang: 'ar', prio: 'medium', cat: 'water', zone: 'arafat', sector: 'EG', camp: 5, tent: 214, ageM: 12,
+    text: 'برّاد مياه الشرب في الممر لا يعمل', tr: { en: 'The drinking-water cooler in the corridor is not working.' } },
+  { id: 'P0733', phone: '+966 59 XXXXXX', lang: 'tr', prio: 'low', cat: 'bedding', zone: 'arafat', sector: 'TR', camp: 2, tent: 118, ageM: 27,
+    text: 'Çadırımızda iki yatak eksik', tr: { en: 'Two mattresses are missing in our tent.', ar: 'تنقص خيمتنا مرتبتان.' } },
+  { id: 'P2047', phone: '+966 58 XXXXXX', lang: 'en', prio: 'medium', cat: 'food', zone: 'mina', sector: 'TR', camp: 3, tent: 305, ageM: 16,
+    text: 'Dinner boxes for our tent were short by six meals', tr: { ar: 'نقصت صناديق العشاء لخيمتنا ست وجبات' } },
   { id: 'P0644', phone: '+966 54 XXXXXX', lang: 'en', prio: 'low', cat: 'safety', zone: 'arafat', sector: 'IQ', camp: 5, tent: 118, ageM: 58, status: 'resolved',
     text: 'The corridor light near our tent is working again, thank you', tr: { ar: 'عادت إضاءة الممر قرب خيمتنا للعمل، شكرًا' } }
 ];
@@ -256,14 +299,14 @@ function buildTicket(raw, now) {
   return t;
 }
 
-export const SEED_VERSION = 3;
+export const SEED_VERSION = 4;
 
 export function buildSeed(now) {
   const camps = buildCamps(now);
   const issues = {};
   ISSUES.forEach((x) => {
     const createdAt = now - x.ageH * H;
-    const o = Object.assign({}, x, { createdAt, updatedAt: createdAt, log: [{ at: createdAt, by: 'AI', ev: 'created' }] });
+    const o = Object.assign({}, x, { createdAt, updatedAt: createdAt, pos: BOARD_POS[x.id] || 0, log: [{ at: createdAt, by: 'AI', ev: 'created' }] });
     delete o.ageH;
     if (o.owner) o.log.push({ at: createdAt + 25 * M, by: 'GPM', ev: 'owner:' + o.owner });
     issues[o.id] = o;
