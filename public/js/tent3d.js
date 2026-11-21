@@ -62,18 +62,41 @@ function buildScene(st, cut) {
   return F;
 }
 
+const EYE = 1.6;                                  // eye height when walking inside (m)
 export function mountTent(canvas, opts) {
   const ctx = canvas.getContext('2d');
   const view = { yaw: -0.38, pitch: 0.36, dist: 21, zoom: 1 };
+  const walk = { on: false, x: 0.9, z: W / 2, yaw: Math.PI / 2, pitch: 0.12 };   // inside: start at the door end, look down the aisle
   let st = opts.states, cut = !!opts.cut, sel = opts.selected, hits = [], raf = 0;
-  function proj(p, w, h) {
-    const x = p[0] - C[0], y = p[1] - C[1], z = C[2] - p[2];   // camera on the front (z = W) side
-    const ca = Math.cos(view.yaw), sa = Math.sin(view.yaw), cb = Math.cos(view.pitch), sb = Math.sin(view.pitch);
+  // world point → camera space [x, y, depth]
+  function toCam(p) {
+    let x, y, z, yaw, pitch;
+    if (walk.on) { x = p[0] - walk.x; y = p[1] - EYE; z = walk.z - p[2]; yaw = walk.yaw; pitch = walk.pitch; }
+    else { x = p[0] - C[0]; y = p[1] - C[1]; z = C[2] - p[2]; yaw = view.yaw; pitch = view.pitch; }   // camera on the front (z = W) side
+    const ca = Math.cos(yaw), sa = Math.sin(yaw), cb = Math.cos(pitch), sb = Math.sin(pitch);
     const x1 = x * ca - z * sa, z1 = x * sa + z * ca;
     const y2 = y * cb + z1 * sb, z2 = -y * sb + z1 * cb;   // camera above, looking down
-    const d = z2 + view.dist, f = Math.min(w, h * 1.6) * 1.3 * view.zoom;
-    return [w / 2 + f * x1 / d, h * 0.54 - f * y2 / d, d];
+    return [x1, y2, walk.on ? z2 : z2 + view.dist];
   }
+  const NEAR = 0.12;
+  // keep only the part of a polygon / polyline in front of the camera
+  function clip(pts, closed) {
+    const out = [];
+    const n = pts.length, m = closed ? n : n - 1;
+    if (!closed && n && pts[0][2] >= NEAR) out.push(pts[0]);
+    for (let i = 0; i < m; i++) {
+      const a = pts[i], b = pts[(i + 1) % n];
+      const ain = a[2] >= NEAR, bin = b[2] >= NEAR;
+      if (ain !== bin) { const t = (NEAR - a[2]) / (b[2] - a[2]); out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, NEAR]); }
+      if (bin) out.push(b);
+    }
+    return out;
+  }
+  function project(c, w, h) {
+    const f = walk.on ? w * 0.62 : Math.min(w, h * 1.6) * 1.3 * view.zoom;
+    return [w / 2 + f * c[0] / c[2], h * (walk.on ? 0.5 : 0.54) - f * c[1] / c[2], c[2]];
+  }
+  function proj(p, w, h) { return project(toCam(p), w, h); }
   function draw() {
     raf = 0;
     const dpr = window.devicePixelRatio || 1;
@@ -82,9 +105,12 @@ export function mountTent(canvas, opts) {
     if (canvas.width !== Math.round(w * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
-    const scene = buildScene(st, cut).map((f) => {
-      const pts = (f.pts || f.line).map((p) => proj(p, w, h));
-      return Object.assign({}, f, { sp: pts, depth: f.floor ? 1e9 : pts.reduce((s, q) => s + q[2], 0) / pts.length });
+    const scene = [];
+    buildScene(st, cut && !walk.on).forEach((f) => {
+      const cam = clip((f.pts || f.line).map(toCam), !!f.pts);
+      if (cam.length < 2) return;
+      const sp = cam.map((c) => project(c, w, h));
+      scene.push(Object.assign({}, f, { sp, depth: f.floor ? 1e9 : cam.reduce((s, q) => s + q[2], 0) / cam.length }));
     });
     scene.sort((a, b) => b.depth - a.depth);
     ctx.lineJoin = 'round'; ctx.lineCap = 'round';
@@ -93,13 +119,15 @@ export function mountTent(canvas, opts) {
       f.sp.forEach((q, i) => (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])));
       ctx.shadowBlur = f.glow ? 14 : 0; ctx.shadowColor = f.stroke;
       if (f.pts) { ctx.closePath(); ctx.fillStyle = f.fill; ctx.fill(); }
-      ctx.strokeStyle = f.stroke; ctx.lineWidth = f.lw || 1; ctx.stroke();
+      ctx.strokeStyle = f.stroke; ctx.lineWidth = (f.lw || 1) * (walk.on ? 1.2 : 1); ctx.stroke();
     });
     ctx.shadowBlur = 0;
-    // markers
+    // markers (skipped when behind the camera)
     hits = [];
     st.forEach((s, k) => {
-      const q = proj(ANCHOR[k], w, h), r = 13;
+      const c = toCam(ANCHOR[k]);
+      if (c[2] < NEAR * 2) return;
+      const q = project(c, w, h), r = walk.on ? Math.max(10, Math.min(18, 40 / c[2])) : 13;
       const col = TONE[s.state];
       ctx.beginPath(); ctx.arc(q[0], q[1], r + (s.state === 'issue' ? 6 : 3), 0, Math.PI * 2); ctx.fillStyle = col + (s.state === 'issue' ? '55' : '33'); ctx.fill();
       ctx.beginPath(); ctx.arc(q[0], q[1], r, 0, Math.PI * 2); ctx.fillStyle = col; ctx.fill();
@@ -112,7 +140,7 @@ export function mountTent(canvas, opts) {
   const redraw = () => { if (!raf) raf = requestAnimationFrame(draw); };
   // interaction
   let drag = null, moved = false;
-  canvas.onpointerdown = (e) => { drag = { x: e.clientX, y: e.clientY, yaw: view.yaw, pitch: view.pitch }; moved = false; canvas.setPointerCapture(e.pointerId); };
+  canvas.onpointerdown = (e) => { const v = walk.on ? walk : view; drag = { x: e.clientX, y: e.clientY, yaw: v.yaw, pitch: v.pitch }; moved = false; canvas.setPointerCapture(e.pointerId); canvas.focus({ preventScroll: true }); };
   canvas.onpointermove = (e) => {
     const r = canvas.getBoundingClientRect();
     const over = hits.some(([, x, y, rr]) => Math.hypot(e.clientX - r.left - x, e.clientY - r.top - y) <= rr);
@@ -120,8 +148,8 @@ export function mountTent(canvas, opts) {
     if (!drag) return;
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     if (Math.abs(dx) + Math.abs(dy) > 3) moved = true;
-    view.yaw = drag.yaw + dx * 0.008;
-    view.pitch = Math.max(0.05, Math.min(1.1, drag.pitch + dy * 0.006));
+    if (walk.on) { walk.yaw = drag.yaw + dx * 0.005; walk.pitch = Math.max(-0.7, Math.min(0.7, drag.pitch + dy * 0.004)); }
+    else { view.yaw = drag.yaw + dx * 0.008; view.pitch = Math.max(0.05, Math.min(1.1, drag.pitch + dy * 0.006)); }
     redraw();
   };
   canvas.onpointerup = (e) => {
@@ -132,15 +160,36 @@ export function mountTent(canvas, opts) {
     }
     drag = null;
   };
-  canvas.onwheel = (e) => { e.preventDefault(); api.zoomBy(e.deltaY < 0 ? 1 : -1); };
-  canvas.ondblclick = () => { Object.assign(view, { yaw: -0.38, pitch: 0.36, zoom: 1 }); redraw(); };
+  canvas.onwheel = (e) => { e.preventDefault(); if (walk.on) api.move(e.deltaY < 0 ? 0.5 : -0.5); else api.zoomBy(e.deltaY < 0 ? 1 : -1); };
+  canvas.ondblclick = () => { if (walk.on) Object.assign(walk, { x: 0.9, z: W / 2, yaw: Math.PI / 2, pitch: 0.12 }); else Object.assign(view, { yaw: -0.38, pitch: 0.36, zoom: 1 }); redraw(); };
+  canvas.tabIndex = 0;
+  canvas.onkeydown = (e) => {
+    if (!walk.on) return;
+    const k = e.key.toLowerCase();
+    if (k === 'arrowup' || k === 'w') api.move(0.4);
+    else if (k === 'arrowdown' || k === 's') api.move(-0.4);
+    else if (k === 'arrowleft' || k === 'a') api.turn(-0.12);
+    else if (k === 'arrowright' || k === 'd') api.turn(0.12);
+    else return;
+    e.preventDefault();
+  };
   const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(redraw) : null;
   if (ro) ro.observe(canvas);
   const api = {
     update(states, isCut, selected) { st = states; cut = !!isCut; sel = selected; redraw(); },
     zoomBy(d) { view.zoom = Math.max(0.6, Math.min(2.2, view.zoom * (d > 0 ? 1.15 : 1 / 1.15))); redraw(); },
-    rotateBy(d) { view.yaw += d; redraw(); },
-    view, redraw, screenOf: (k) => { const q = proj(ANCHOR[k], canvas.clientWidth, canvas.clientHeight); return [q[0], q[1]]; }
+    rotateBy(d) { if (walk.on) walk.yaw += d; else view.yaw += d; redraw(); },
+    // walk inside the tent
+    setWalk(on) { walk.on = !!on; if (on) Object.assign(walk, { x: 0.9, z: W / 2, yaw: Math.PI / 2, pitch: 0.12 }); redraw(); },
+    move(step) {
+      const sa = Math.sin(walk.yaw), ca = Math.cos(walk.yaw);
+      walk.x = Math.max(0.35, Math.min(L - 0.35, walk.x + sa * step));
+      walk.z = Math.max(0.35, Math.min(W - 0.35, walk.z - ca * step));
+      redraw();
+    },
+    turn(d) { walk.yaw += d; redraw(); },
+    get walking() { return walk.on; },
+    view, redraw, screenOf: (k) => { const q = proj(ANCHOR[k], canvas.clientWidth, canvas.clientHeight); return [q[0], q[1]]; }, walkState: walk
   };
   canvas.__tent = api;
   draw();

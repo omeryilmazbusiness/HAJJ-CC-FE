@@ -424,9 +424,10 @@ function inspector() {
     '<div class="row"><span class="pill ' + status[2] + '">' + IC.clock + esc(status[1] + ' · ' + pct + '%') + '</span><a class="x" href="#camps" aria-label="' + esc(L.close) + '">' + IC.x + '</a></div></div>' +
     '<div class="split"><section class="panel stage3d" style="flex:6 1 520px" aria-label="3D">' +
     '<div class="pilg">' + IC.users + '<strong>' + info.pilgrims + '</strong><span class="small muted">' + esc(L.pilgrims) + '</span></div>' +
-    '<div class="stage3" id="tent-slot" role="img" aria-label="' + esc(L.tentL(t3(n)) + ' · 3D') + '"></div><span class="hint3d">' + esc(L.dragRotate) + '</span>' +
+    '<div class="s3w"><div class="stage3" id="tent-slot" role="img" aria-label="' + esc(L.tentL(t3(n)) + ' · 3D') + '"></div><span class="hint3d">' + esc(S.walk ? L.walkHint : L.dragRotate) + '</span>' +
+    (S.walk ? '<div class="walkpad" dir="ltr"><button type="button" data-act="wmove" data-id="1" aria-label="' + esc(L.fwd) + '">▲</button><button type="button" data-act="wturn" data-id="-1" aria-label="' + esc(L.turnL) + '">◀</button><button type="button" data-act="wmove" data-id="-1" aria-label="' + esc(L.back) + '">▼</button><button type="button" data-act="wturn" data-id="1" aria-label="' + esc(L.turnR) + '">▶</button></div>' : '') + '</div>' +
     '<div class="row between"><button type="button" class="chipline' + (chip.state === 'issue' ? ' bad' : '') + '" data-act="' + (chip.issue ? 'openIssue' : 'part') + '" data-id="' + (chip.issue ? chip.issue.id : chip.k) + '">' + (chip.state === 'issue' ? IC.tri : '') + esc(L.parts[chip.k]) + IC.right + '</button>' +
-    '<div class="row" style="gap:6px"><button type="button" class="btn btn-sm btn-plain" data-act="tzoom" data-id="-1" aria-label="' + esc(L.zoomOut) + '">−</button><button type="button" class="btn btn-sm btn-plain" data-act="tzoom" data-id="1" aria-label="' + esc(L.zoomIn) + '">+</button><button type="button" class="chipbtn" data-act="cut" aria-pressed="' + !!S.cut + '">' + esc(L.cutaway) + '</button></div></div></section>' +
+    '<div class="row" style="gap:6px"><button type="button" class="btn btn-sm btn-plain" data-act="tzoom" data-id="-1" aria-label="' + esc(L.zoomOut) + '">−</button><button type="button" class="btn btn-sm btn-plain" data-act="tzoom" data-id="1" aria-label="' + esc(L.zoomIn) + '">+</button><button type="button" class="chipbtn" data-act="walk" aria-pressed="' + !!S.walk + '">' + esc(S.walk ? L.walkOut : L.walkIn) + '</button>' + (S.walk ? '' : '<button type="button" class="chipbtn" data-act="cut" aria-pressed="' + !!S.cut + '">' + esc(L.cutaway) + '</button>') + '</div></div></section>' +
     '<div style="flex:4 1 380px;min-width:0;display:flex;flex-direction:column;gap:14px">' +
     '<section class="panel facts"><div><span class="xs muted">' + esc(L.contractor) + '</span><strong>' + esc(info.contractor) + '</strong></div><div><span class="xs muted">' + esc(L.tentType) + '</span><strong>' + esc(L.ttypes[info.type] || info.type) + '</strong></div><div><span class="xs muted">' + esc(L.packageL) + '</span><strong>' + esc(L.pkgName(info.pkg)) + '</strong></div></section>' +
     '<section class="panel" style="gap:12px"><div class="row" style="gap:20px;align-items:center"><svg viewBox="0 0 120 120" width="120" height="120" style="transform:rotate(-90deg)" aria-hidden="true"><circle cx="60" cy="60" r="50" fill="none" stroke="#1c2740" stroke-width="10"/>' + ring(pct, 50, '#38bdf8', 10) + '<circle cx="60" cy="60" r="38" fill="none" stroke="#1c2740" stroke-width="4"/>' + ring(info.plan, 38, '#818cf8', 4) + '</svg>' +
@@ -976,6 +977,9 @@ async function act(a, el) {
     case 'cut': S.cut = !S.cut; break;
     case 'tzoom': if (tentApi) tentApi.zoomBy(+id); return;
     case 'trot': if (tentApi) tentApi.rotateBy(+id * 0.5); return;
+    case 'walk': S.walk = !S.walk; if (tentApi) tentApi.setWalk(S.walk); break;
+    case 'wmove': if (tentApi) tentApi.move(+id * 0.6); return;
+    case 'wturn': if (tentApi) tentApi.turn(+id * 0.25); return;
     case 'compSet': S.cdraft = +id; break;
     case 'compSave': {
       const c = currentCamp(), parts = M.tentParts(c, S.tent).slice();
@@ -1095,6 +1099,7 @@ function fromHash() {
   const r = (location.hash || '').replace('#', '');
   S.route = SCREENS[r] ? r : 'dashboard';
   S.pop = null; S.menu = false; S.modal = null;
+  if (S.walk && tentApi) { S.walk = false; tentApi.setWalk(false); }
   render();
   window.scrollTo(0, 0);
 }
