@@ -5,6 +5,7 @@ import { STR, TEMPLATES } from './i18n.js';
 import * as M from './model.js';
 import { readSheet } from './xlsx.js';
 import { drawMap } from './map.js';
+import { mountTent } from './tent3d.js';
 import { syncTaskOfIssue, syncIssueOfTask, ensureIssueTasks } from './sync.js';
 
 const LANG = document.documentElement.lang === 'ar' ? 'ar' : 'en';
@@ -150,6 +151,7 @@ function render() {
     else if (el.dataset.scrollEnd) el.scrollTop = el.scrollHeight;
   });
   placeMap();
+  placeTent();
   if (fid) {
     const el = document.getElementById(fid);
     if (el) { el.focus({ preventScroll: true }); if (sel && el.setSelectionRange) try { el.setSelectionRange(sel[0], sel[1]); } catch (e) { /* not a text field */ } }
@@ -220,6 +222,21 @@ function homeCenter(z) {
 function mapView(z) {
   if (!MAPV[z]) { MAPV[z] = { center: homeCenter(z), zoom: ((D().zones[z] || {}).map || {}).zoom || 16, mode: 'aerial' }; }
   return MAPV[z];
+}
+let tentCanvas = null, tentApi = null;
+function placeTent() {
+  const slot = document.getElementById('tent-slot');
+  if (!slot) return;
+  const camp = currentCamp();
+  if (!camp) return;
+  const st = M.componentStates(D(), camp, S.tent);
+  if (!tentCanvas) {
+    tentCanvas = document.createElement('canvas');
+    tentCanvas.className = 'tent3d';
+    tentApi = mountTent(tentCanvas, { states: st, cut: S.cut, selected: S.part, onPick: (k) => { S.part = k; S.cdraft = undefined; render(); } });
+  }
+  slot.appendChild(tentCanvas);
+  tentApi.update(st, S.cut, S.part);
 }
 let mapEl = null, mapSig = '';
 function placeMap() {
@@ -380,37 +397,6 @@ function camps() {
 }
 
 /* ================= INSPECTOR ================= */
-// Isometric tent model (SVG). Points are in tent space: x along the length (0–10), y across (0–4), z up.
-function iso(x, y, z) { return [136 + (x - y) * 26, 118 + (x + y) * 12 - z * 28]; }
-const ptsStr = (list) => list.map((q) => iso(q[0], q[1], q[2]).map((v) => v.toFixed(1)).join(',')).join(' ');
-// Marker anchors for components 1–9 (shell, lighting, carpet, sockets, AC, sleeping, luggage, fire safety, mosquito)
-const ANCHORS = [[0, 4, 2.6], [7, 2, 3.4], [4.5, 2.6, 0.2], [6.5, 4, 0.7], [5, 2, 3.6], [3, 1.6, 0.4], [6.2, 1.4, 0.4], [10, 1.2, 1.1], [1.3, 2, 3.1]];
-function tentModel(states, cut, zoom) {
-  const L = 10, W = 4, h = 2, r = 3.4;
-  const face = (list, cls) => '<polygon class="tm ' + cls + '" points="' + ptsStr(list) + '"/>';
-  let g = '';
-  // floor + carpet grid
-  g += face([[0, 0, 0], [L, 0, 0], [L, W, 0], [0, W, 0]], 'floor');
-  for (let x = 1; x < L; x++) g += '<polyline class="tm grid" points="' + ptsStr([[x, 0, 0], [x, W, 0]]) + '"/>';
-  // back walls and roof (always), interior when cut away
-  g += face([[0, 0, 0], [L, 0, 0], [L, 0, h], [0, 0, h]], 'wall');
-  g += face([[0, 0, 0], [0, W, 0], [0, W, h], [0, W / 2, r], [0, 0, h]], 'wall');
-  g += face([[0, 0, h], [L, 0, h], [L, W / 2, r], [0, W / 2, r]], 'roof');
-  if (cut) {
-    for (let x = 0.6; x < L - 0.4; x += 0.9) for (const y of [0.5, 3.0]) {
-      g += face([[x, y, 0.35], [x + 0.6, y, 0.35], [x + 0.6, y + 0.5, 0.35], [x, y + 0.5, 0.35]], 'bed');
-    }
-    [[1.2, 0.05], [5, 0.05], [8.6, 0.05]].forEach(([x, y]) => { g += face([[x, y, 1.1], [x + 1.4, y, 1.1], [x + 1.4, y, 1.7], [x, y, 1.7]], 'ac' + (states[4].state === 'issue' ? ' bad' : '')); });
-    g += '<polyline class="tm lamp" points="' + ptsStr([[0.5, W / 2, r - 0.15], [L - 0.5, W / 2, r - 0.15]]) + '"/>';
-  } else {
-    g += face([[0, W, 0], [L, W, 0], [L, W, h], [0, W, h]], 'wall front');
-    g += face([[0, W, h], [L, W, h], [L, W / 2, r], [0, W / 2, r]], 'roof front');
-  }
-  g += face([[L, 0, 0], [L, W, 0], [L, W, h], [L, W / 2, r], [L, 0, h]], 'wall end');
-  for (let x = 0; x <= L; x += 2.5) g += '<polyline class="tm rib" points="' + ptsStr([[x, 0, h], [x, W / 2, r], [x, W, h]]) + '"/>';
-  const vb = [0, 0, 420, 320].map((v, i) => (i < 2 ? v + (i === 0 ? 210 : 160) * (1 - 1 / zoom) : v / zoom));
-  return '<svg role="img" viewBox="' + vb.map((v) => v.toFixed(1)).join(' ') + '" class="tent3d">' + g + '</svg>';
-}
 const STATE_TONE = { done: 'g', progress: 'a', issue: 'r', pending: 'n' };
 function inspector() {
   const camp = currentCamp();
@@ -420,7 +406,6 @@ function inspector() {
   const st = M.componentStates(D(), camp, n);
   const pct = M.tentPct(camp, n);
   if (S.partFor !== camp.id + n) { S.partFor = camp.id + n; const iss = st.find((x) => x.state === 'issue'); S.part = iss ? iss.k : 0; S.cdraft = undefined; }
-  const tz = S.tzoom || 1;
   const sel = st[S.part] || st[0];
   const anyIssue = st.find((x) => x.state === 'issue');
   const chip = anyIssue || sel;
@@ -439,8 +424,7 @@ function inspector() {
     '<div class="row"><span class="pill ' + status[2] + '">' + IC.clock + esc(status[1] + ' · ' + pct + '%') + '</span><a class="x" href="#camps" aria-label="' + esc(L.close) + '">' + IC.x + '</a></div></div>' +
     '<div class="split"><section class="panel stage3d" style="flex:6 1 520px" aria-label="3D">' +
     '<div class="pilg">' + IC.users + '<strong>' + info.pilgrims + '</strong><span class="small muted">' + esc(L.pilgrims) + '</span></div>' +
-    '<div class="stage" dir="ltr">' + tentModel(st, !!S.cut, tz) +
-    st.map((x) => { const q = iso.apply(null, ANCHORS[x.k]); const zx = 210 + (q[0] - 210) * tz, zy = 160 + (q[1] - 160) * tz; return '<button type="button" class="mk ' + STATE_TONE[x.state] + (S.part === x.k ? ' on' : '') + '" data-act="part" data-id="' + x.k + '" style="left:' + (zx / 4.2).toFixed(1) + '%;top:' + (zy / 3.2).toFixed(1) + '%" aria-label="' + esc(L.compAria(x.k + 1, L.parts[x.k], L.compSt[x.state])) + '">' + (x.k + 1) + '</button>'; }).join('') + '</div>' +
+    '<div class="stage3" id="tent-slot" role="img" aria-label="' + esc(L.tentL(t3(n)) + ' · 3D') + '"></div><span class="hint3d">' + esc(L.dragRotate) + '</span>' +
     '<div class="row between"><button type="button" class="chipline' + (chip.state === 'issue' ? ' bad' : '') + '" data-act="' + (chip.issue ? 'openIssue' : 'part') + '" data-id="' + (chip.issue ? chip.issue.id : chip.k) + '">' + (chip.state === 'issue' ? IC.tri : '') + esc(L.parts[chip.k]) + IC.right + '</button>' +
     '<div class="row" style="gap:6px"><button type="button" class="btn btn-sm btn-plain" data-act="tzoom" data-id="-1" aria-label="' + esc(L.zoomOut) + '">−</button><button type="button" class="btn btn-sm btn-plain" data-act="tzoom" data-id="1" aria-label="' + esc(L.zoomIn) + '">+</button><button type="button" class="chipbtn" data-act="cut" aria-pressed="' + !!S.cut + '">' + esc(L.cutaway) + '</button></div></div></section>' +
     '<div style="flex:4 1 380px;min-width:0;display:flex;flex-direction:column;gap:14px">' +
@@ -990,7 +974,8 @@ async function act(a, el) {
     }
     case 'part': S.part = +id; S.cdraft = undefined; break;
     case 'cut': S.cut = !S.cut; break;
-    case 'tzoom': S.tzoom = Math.max(0.8, Math.min(1.8, (S.tzoom || 1) + (+id) * 0.2)); break;
+    case 'tzoom': if (tentApi) tentApi.zoomBy(+id); return;
+    case 'trot': if (tentApi) tentApi.rotateBy(+id * 0.5); return;
     case 'compSet': S.cdraft = +id; break;
     case 'compSave': {
       const c = currentCamp(), parts = M.tentParts(c, S.tent).slice();
