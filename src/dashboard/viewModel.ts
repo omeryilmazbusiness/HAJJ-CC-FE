@@ -27,7 +27,7 @@ export interface Ctl {
 
 const FLU = FLAG_URL;
 
-export function buildView(st: DashState, ctl: Ctl) {
+export function buildView(st: DashState, ctl: Ctl): any {
 const ar = st.lang === 'ar';
 const T = (e, a) => (ar ? a : e);
 const D = (s) => (ar ? String(s).replace(/\d/g, (x) => '٠١٢٣٤٥٦٧٨٩'[x]).replace(/%/g, '٪').replace(/\./g, '٫') : String(s));
