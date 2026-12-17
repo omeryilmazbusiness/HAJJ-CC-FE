@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Check, Eye, EyeOff, Lock } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { AuthApiError, type AuthErrorCode } from '../auth/types';
-import { RadarBackground } from '../components/RadarBackground';
+import { BrandHud } from '../components/BrandHud';
 import { useLocale } from '../i18n/LocaleContext';
 
 type FeedbackState =
@@ -103,49 +103,20 @@ export function LoginPage() {
 
   return (
     <main className="login-shell" dir={isRtl ? 'rtl' : 'ltr'}>
-      {/* Brand & Animated Radar Panel */}
+      {/* Brand panel: translucent emblem, scanning HUD, wordmark */}
       <section className="brand-panel" aria-label={t.brandPanelAria}>
-        <RadarBackground isRtl={isRtl} />
-        <div className="corner-bracket corner-bracket--top" aria-hidden="true" />
-        <div className="corner-bracket corner-bracket--bottom" aria-hidden="true" />
+        <BrandHud />
 
         <header className="brand-top">
           <span className="brand-mark">{t.brandMark}</span>
         </header>
 
         <div className="brand-hero">
-          <p className="brand-eyebrow">{t.eyebrow}</p>
           <h1 className="brand-title">{t.brandTitle}</h1>
-          <div className="brand-accent-bar" aria-hidden="true" />
-
-          <p className="brand-tagline">{t.tagline}</p>
-          <p className="brand-description">{t.description}</p>
-
-          <div className="brand-divider" aria-hidden="true" />
-
-          <div className="brand-metrics">
-            <div className="metric-item">
-              <span className="metric-value metric-value--sky">
-                {t.metrics.sectorsValue}
-              </span>
-              <span className="metric-label">{t.metrics.sectorsLabel}</span>
-            </div>
-            <div className="metric-item">
-              <span className="metric-value metric-value--emerald">
-                {t.metrics.telemetryValue}
-              </span>
-              <span className="metric-label">{t.metrics.telemetryLabel}</span>
-            </div>
-            <div className="metric-item">
-              <span className="metric-value metric-value--amber">
-                {t.metrics.coverageValue}
-              </span>
-              <span className="metric-label">{t.metrics.coverageLabel}</span>
-            </div>
-          </div>
+          <div className="brand-rule" aria-hidden="true" />
+          <p className="brand-command">{t.commandCenter}</p>
+          <p className="brand-city">{t.cityLabel}</p>
         </div>
-
-        <footer className="brand-footer">{t.footer}</footer>
       </section>
 
       {/* Sign-In Panel */}
@@ -176,7 +147,7 @@ export function LoginPage() {
         <div className="auth-container">
           <div className="auth-header">
             <h2 className="auth-title">{t.signInTitle}</h2>
-            <p className="auth-subtitle">{t.signInSubtitle}</p>
+            <div className="auth-title-rule" aria-hidden="true" />
           </div>
 
           <form className="auth-form" onSubmit={handleSubmit} noValidate>

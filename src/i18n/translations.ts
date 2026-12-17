@@ -7,21 +7,10 @@ export interface Translations {
   authPanelAria: string;
   languageGroupAria: string;
   brandMark: string;
-  eyebrow: string;
+  commandCenter: string;
+  cityLabel: string;
   brandTitle: string;
-  tagline: string;
-  description: string;
-  metrics: {
-    sectorsValue: string;
-    sectorsLabel: string;
-    telemetryValue: string;
-    telemetryLabel: string;
-    coverageValue: string;
-    coverageLabel: string;
-  };
-  footer: string;
   signInTitle: string;
-  signInSubtitle: string;
   identifierLabel: string;
   identifierPlaceholder: string;
   passwordLabel: string;
@@ -81,23 +70,10 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     authPanelAria: 'Sign in',
     languageGroupAria: 'Language',
     brandMark: 'HAJJ 360',
-    eyebrow: 'COMMAND & OPERATIONAL GOVERNANCE',
     brandTitle: 'EMAAR',
-    tagline: 'One standard of command across Arafat and Mina.',
-    description:
-      'Camps, tents, readiness, compliance and field coordination — held to a single measure and seen as it happens, so every decision is made with certainty.',
-    metrics: {
-      sectorsValue: '2',
-      sectorsLabel: 'Sectors',
-      telemetryValue: '24/7',
-      telemetryLabel: 'Live telemetry',
-      coverageValue: '100%',
-      coverageLabel: 'Camp coverage',
-    },
-    footer: 'Peken & Fonten · Hajj Management',
+    commandCenter: 'Hajj Command Center',
+    cityLabel: 'Makkah',
     signInTitle: 'Sign in',
-    signInSubtitle:
-      'Welcome back. Enter your credentials to open the command center.',
     identifierLabel: 'EMAIL OR STAFF ID',
     identifierPlaceholder: 'name@company.com',
     passwordLabel: 'PASSWORD',
@@ -110,7 +86,7 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     signingInButton: 'Signing in…',
     dividerOr: 'or',
     ssoButton: 'Continue with company SSO',
-    helpText: 'Need access? Contact your Sector GM or the GPM Office.',
+    helpText: 'Need access? Contact your company official.',
     errors: {
       missingCredentials:
         'Please enter both your Email or Staff ID and password.',
@@ -169,23 +145,10 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     authPanelAria: 'تسجيل الدخول',
     languageGroupAria: 'اللغة',
     brandMark: 'حج 360',
-    eyebrow: 'القيادة والحوكمة التشغيلية',
     brandTitle: 'إعمار',
-    tagline: 'معيار واحد للقيادة عبر عرفات ومنى.',
-    description:
-      'المخيمات، الخيام، الجاهزية، الامتثال والتنسيق الميداني — تُقاس بمعيار واحد وتُراقب لحظياً، ليُتخذ كل قرار بيقين تام.',
-    metrics: {
-      sectorsValue: '2',
-      sectorsLabel: 'القطاعات',
-      telemetryValue: '24/7',
-      telemetryLabel: 'قياس حي مباشر',
-      coverageValue: '100%',
-      coverageLabel: 'تغطية المخيمات',
-    },
-    footer: 'بيكن وفونتن · إدارة الحج',
+    commandCenter: 'مركز قيادة الحج',
+    cityLabel: 'مكة المكرمة',
     signInTitle: 'تسجيل الدخول',
-    signInSubtitle:
-      'مرحباً بعودتك. أدخل بيانات الاعتماد لفتح مركز القيادة.',
     identifierLabel: 'البريد الإلكتروني أو الرقم الوظيفي',
     identifierPlaceholder: 'name@company.com',
     passwordLabel: 'كلمة المرور',
@@ -198,8 +161,7 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     signingInButton: 'جارٍ تسجيل الدخول…',
     dividerOr: 'أو',
     ssoButton: 'المتابعة عبر الدخول الموحّد للشركة (SSO)',
-    helpText:
-      'تحتاج إلى صلاحية؟ تواصل مع مدير القطاع أو مكتب إدارة المشاريع (GPM).',
+    helpText: 'تحتاج إلى صلاحية؟ تواصل مع المسؤول الرسمي في شركتك.',
     errors: {
       missingCredentials:
         'يرجى إدخال البريد الإلكتروني أو الرقم الوظيفي وكلمة المرور.',
