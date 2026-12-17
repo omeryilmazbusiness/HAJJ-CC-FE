@@ -244,14 +244,10 @@ html[dir='rtl'] button {
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+  direction: ltr;
+  font-family: var(--font-sans);
   text-shadow: none;
   filter: drop-shadow(0 0 28px rgba(56, 189, 248, 0.22));
-}
-
-[dir='rtl'] .brand-title {
-  letter-spacing: 0;
-  margin-inline-end: 0;
-  font-weight: 300;
 }
 
 .brand-rule {

@@ -145,7 +145,7 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     authPanelAria: 'تسجيل الدخول',
     languageGroupAria: 'اللغة',
     brandMark: 'حج 360',
-    brandTitle: 'إعمار',
+    brandTitle: 'EMAAR',
     commandCenter: 'مركز قيادة الحج',
     cityLabel: 'مكة المكرمة',
     signInTitle: 'تسجيل الدخول',
