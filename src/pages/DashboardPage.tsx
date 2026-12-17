@@ -1,7 +1,23 @@
-import { useEffect, useState } from 'react';
-import { LogOut, Shield } from 'lucide-react';
+import { Suspense, lazy, useEffect, useState } from 'react';
+import { REQUIRED_PROFILE } from '../auth/apiClient';
 import { useAuth } from '../auth/AuthContext';
 import { useLocale } from '../i18n/LocaleContext';
+
+// The command center is a large, animation-heavy view: keep it out of the login bundle.
+const GpmDashboard = lazy(() => import('../dashboard/GpmDashboard'));
+
+const DENIED = {
+  en: {
+    title: 'Access restricted',
+    body: 'The Executive Command Center is available to the GPM profile only.',
+    signOut: 'Sign out',
+  },
+  ar: {
+    title: 'الوصول مقيّد',
+    body: 'مركز القيادة التنفيذي متاح لملف مدير المشروع العام (GPM) فقط.',
+    signOut: 'تسجيل الخروج',
+  },
+} as const;
 
 export function DashboardPage() {
   const { user, logout, logoutAll } = useAuth();
@@ -25,85 +41,51 @@ export function DashboardPage() {
     }
   };
 
-  return (
-    <div className="dashboard-shell" dir={isRtl ? 'rtl' : 'ltr'}>
-      <header className="dashboard-topbar">
-        <div className="dashboard-brand">
-          <span className="brand-mark">{t.brandMark}</span>
-          <span className="dashboard-sep" aria-hidden="true">/</span>
-          <span className="dashboard-account">{t.dashboard.accountLabel}</span>
-          <span className="profile-badge">
-            <Shield size={12} />
-            <span>{t.dashboard.profileBadge}</span>
-          </span>
-        </div>
+  // Defence in depth: the login flow already rejects non-GPM profiles; the API remains the
+  // authority on every request, this only keeps the view itself from rendering for anyone else.
+  const isGpm = !!user?.roles.some(
+    (grant) => grant.role_name.trim().toUpperCase() === REQUIRED_PROFILE,
+  );
 
-        <div className="dashboard-actions">
-          <div className="dashboard-user">
-            <span className="dashboard-user-name">
-              {user?.full_name || t.dashboard.accountLabel}
-            </span>
-            {user?.email && (
-              <span className="dashboard-user-email" dir="ltr">
-                {user.email}
-              </span>
-            )}
-          </div>
-
-          <div
-            className="lang-switcher lang-switcher--inline"
-            role="group"
-            aria-label={t.languageGroupAria}
-          >
-            <button
-              type="button"
-              className={`lang-pill${locale === 'en' ? ' lang-pill--active' : ''}`}
-              aria-pressed={locale === 'en'}
-              onClick={() => setLocale('en')}
-            >
-              EN
-            </button>
-            <button
-              type="button"
-              className={`lang-pill${locale === 'ar' ? ' lang-pill--active' : ''}`}
-              aria-pressed={locale === 'ar'}
-              onClick={() => setLocale('ar')}
-            >
-              عربي
-            </button>
-          </div>
-
+  if (!isGpm) {
+    const d = DENIED[locale];
+    return (
+      <main className="security-screen" dir={isRtl ? 'rtl' : 'ltr'}>
+        <div className="security-card" role="alert">
+          <h1 className="auth-title">{d.title}</h1>
+          <p className="auth-subtitle">{d.body}</p>
           <button
             type="button"
-            className="topbar-btn topbar-btn--ghost"
-            onClick={() => void handleLogout(true)}
-            disabled={signingOut}
-            title={t.dashboard.signOutAll}
-          >
-            {t.dashboard.signOutAll}
-          </button>
-
-          <button
-            type="button"
-            className="topbar-btn"
+            className="primary-btn"
             onClick={() => void handleLogout(false)}
             disabled={signingOut}
           >
-            <LogOut size={14} />
-            <span>{signingOut ? t.dashboard.signingOut : t.dashboard.signOut}</span>
+            {d.signOut}
           </button>
         </div>
-      </header>
-
-      <main className="dashboard-canvas" aria-label={t.dashboard.emptyTitle}>
-        <div className="dashboard-empty">
-          <div className="dashboard-empty-badge">
-            {t.dashboard.accountLabel} · {t.dashboard.profileBadge}
-          </div>
-          <h1 className="dashboard-empty-title">{t.dashboard.emptyTitle}</h1>
-          <p className="dashboard-empty-subtitle">{t.dashboard.emptySubtitle}</p>
-        </div>
       </main>
-    </div>
+    );
+  }
+
+  return (
+    <Suspense
+      fallback={
+        <main className="security-screen" dir={isRtl ? 'rtl' : 'ltr'}>
+          <div className="session-loader" role="status" aria-live="polite">
+            <span className="session-dot" aria-hidden="true" />
+            <span>{t.dashboard.sessionChecking}</span>
+          </div>
+        </main>
+      }
+    >
+      <GpmDashboard
+        lang={locale}
+        onToggleLang={() => setLocale(locale === 'en' ? 'ar' : 'en')}
+        userName={user?.full_name || t.dashboard.accountLabel}
+        userEmail={user?.email}
+        signingOut={signingOut}
+        onSignOut={(all) => void handleLogout(all)}
+      />
+    </Suspense>
   );
 }
