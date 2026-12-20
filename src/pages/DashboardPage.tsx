@@ -5,6 +5,7 @@ import { useLocale } from '../i18n/LocaleContext';
 
 // The command center is a large, animation-heavy view: keep it out of the login bundle.
 const GpmDashboard = lazy(() => import('../dashboard/GpmDashboard'));
+const Dashboard2 = lazy(() => import('../dashboard2/Dashboard2'));
 
 const DENIED = {
   en: {
@@ -23,6 +24,11 @@ export function DashboardPage() {
   const { user, logout, logoutAll } = useAuth();
   const { locale, isRtl, t, setLocale } = useLocale();
   const [signingOut, setSigningOut] = useState(false);
+  // Dashboard switcher: '01' Executive Command Overview, '02' 3D Camp Tents & Contractors.
+  const [view, setView] = useState<'01' | '02'>('01');
+  const onNavigate = (id: string) => {
+    if (id === '01' || id === '02') setView(id);
+  };
 
   useEffect(() => {
     document.title = t.dashboardTitle;
@@ -78,14 +84,27 @@ export function DashboardPage() {
         </main>
       }
     >
+      {view === '02' ? (
+        <Dashboard2
+          lang={locale}
+          onToggleLang={() => setLocale(locale === 'en' ? 'ar' : 'en')}
+          onNavigate={onNavigate}
+          userName={user?.full_name || t.dashboard.accountLabel}
+          userEmail={user?.email}
+          signingOut={signingOut}
+          onSignOut={(all) => void handleLogout(all)}
+        />
+      ) : (
       <GpmDashboard
         lang={locale}
         onToggleLang={() => setLocale(locale === 'en' ? 'ar' : 'en')}
+        onNavigate={onNavigate}
         userName={user?.full_name || t.dashboard.accountLabel}
         userEmail={user?.email}
         signingOut={signingOut}
         onSignOut={(all) => void handleLogout(all)}
       />
+      )}
     </Suspense>
   );
 }
