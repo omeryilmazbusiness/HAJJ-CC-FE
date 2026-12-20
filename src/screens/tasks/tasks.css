@@ -297,3 +297,43 @@
 .sc-tasks .spkc .spst{background:none;border:0;border-radius:0;padding:0;box-shadow:none;height:auto}
 .sc-tasks .spkc .spst i{display:inline-block;width:7px;height:7px;min-width:7px;border-radius:50%;background:currentColor;border:0;padding:0;box-shadow:none}
 .sc-tasks .spkc .spst.cy{color:#38BDF8}.sc-tasks .spkc .spst.grn{color:#34D399}.sc-tasks .spkc .spst.red{color:#FB7185}.sc-tasks .spkc .spst.gry{color:#94A3B8}
+/* --- quick filters + task popup --- */
+.sc-tasks .sptkh{align-items:center;gap:14px}
+.sc-tasks .tkf{margin-inline-start:auto;display:inline-flex;gap:6px}
+.sc-tasks .tkfb{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 9px;border:0;border-radius:999px;background:transparent;color:#64748B;font:inherit;font-size:12px;cursor:pointer;transition:color .2s,background .2s}
+.sc-tasks .tkfb b{font-weight:600;font-variant-numeric:tabular-nums}
+.sc-tasks .tkfb:hover{color:var(--c);background:rgba(255,255,255,.04)}
+.sc-tasks .tkfb.on{color:var(--c);background:color-mix(in srgb,var(--c) 14%,transparent)}
+.sc-tasks .tkfb:focus-visible{outline:1px solid var(--c);outline-offset:2px}
+.sc-tasks .spkc[role=button]{cursor:pointer;transition:background .2s}
+.sc-tasks .spkc[role=button]:hover{background:rgba(255,255,255,.025)}
+.sc-tasks .spkc[role=button]:focus-visible{outline:1px solid rgba(56,189,248,.6);outline-offset:-1px}
+.sc-tasks .tkp{position:absolute;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;outline:0}
+.sc-tasks .tkpbd{position:absolute;inset:0;border:0;padding:0;cursor:default;background:rgba(4,8,16,.62);backdrop-filter:blur(6px);animation:tasks-tkfade .25s ease-out both}
+.sc-tasks .tkpc{position:relative;width:600px;max-width:92%;padding:30px 34px 32px;border-radius:22px;background:linear-gradient(180deg,#0E1526,#0A1020);border:1px solid rgba(255,255,255,.08);box-shadow:0 30px 80px rgba(0,0,0,.55),0 0 0 1px rgba(0,0,0,.4);overflow:hidden;animation:tasks-tkin .42s cubic-bezier(.2,.9,.25,1) both}
+.sc-tasks .tkpg{position:absolute;top:-90px;inset-inline-end:-60px;width:260px;height:260px;border-radius:50%;background:radial-gradient(closest-side,color-mix(in srgb,var(--c) 22%,transparent),transparent);pointer-events:none;animation:tasks-tkfade .8s .1s ease-out both}
+.sc-tasks .tkpc>*:not(.tkpg){position:relative;animation:tasks-tkrise .5s cubic-bezier(.2,.9,.25,1) both}
+.sc-tasks .tkph{display:flex;align-items:center;gap:12px;animation-delay:.08s}
+.sc-tasks .tkpt{display:inline-flex;align-items:center;gap:8px;font-size:12px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--t)}
+.sc-tasks .tkpt i{width:6px;height:6px;border-radius:50%;background:var(--t)}
+.sc-tasks .tkpid{font-size:12px;color:#64748B;letter-spacing:.08em;font-variant-numeric:tabular-nums}
+.sc-tasks .tkpx{margin-inline-start:auto;display:flex;align-items:center;justify-content:center;width:32px;height:32px;border:0;border-radius:50%;background:transparent;color:#94A3B8;cursor:pointer;transition:background .2s,color .2s}
+.sc-tasks .tkpx:hover{background:rgba(255,255,255,.07);color:#F1F5F9}
+.sc-tasks .tkpn{margin:18px 0 0;font-size:28px;line-height:34px;font-weight:700;color:#F8FAFC;animation-delay:.14s}
+.sc-tasks .tkps{display:flex;gap:16px;margin-top:12px;animation-delay:.18s}
+.sc-tasks .tkpd{margin:14px 0 0;font-size:15px;line-height:23px;color:#94A3B8;animation-delay:.22s}
+.sc-tasks .tkpp{display:flex;align-items:center;gap:18px;margin-top:26px;animation-delay:.26s}
+.sc-tasks .tkpp b{font-size:44px;line-height:48px;font-weight:300;font-variant-numeric:tabular-nums;min-width:96px}
+.sc-tasks .tkpp b small{font-size:20px;margin-inline-start:2px;opacity:.7}
+.sc-tasks .tkpb{flex:1;height:3px;border-radius:2px;background:rgba(255,255,255,.08);overflow:hidden}
+.sc-tasks .tkpb i{display:block;height:100%;width:var(--w);border-radius:2px;transform-origin:left;animation:tasks-tkfill .9s .4s cubic-bezier(.2,.8,.2,1) both}
+.sc-tasks .tkpr{display:grid;grid-template-columns:repeat(3,1fr);gap:18px 20px;margin:28px 0 0;padding-top:22px;border-top:1px solid rgba(255,255,255,.06);animation-delay:.32s}
+.sc-tasks .tkpr dt{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#64748B}
+.sc-tasks .tkpr dd{margin:5px 0 0;font-size:15px;font-weight:600;color:#E2E8F0}
+.sc-tasks .tkpf{display:flex;align-items:flex-start;gap:10px;margin:22px 0 0;padding:12px 14px;border-radius:12px;background:rgba(251,113,133,.07);color:#FDA4AF;font-size:13px;line-height:19px;animation-delay:.38s}
+.sc-tasks .tkpf svg{flex:none;margin-top:1px}
+@keyframes tasks-tkfade{from{opacity:0}to{opacity:1}}
+@keyframes tasks-tkin{from{opacity:0;transform:translateY(24px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes tasks-tkrise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes tasks-tkfill{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@media (prefers-reduced-motion:reduce){.sc-tasks .tkpbd,.sc-tasks .tkpc,.sc-tasks .tkpc>*,.sc-tasks .tkpb i{animation:none!important}}
