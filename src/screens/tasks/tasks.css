@@ -272,3 +272,28 @@
 .sc-tasks .spkstack{display:flex;flex-direction:column;will-change:transform}
 @media (prefers-reduced-motion:reduce){.sc-tasks .spkview{overflow-y:auto}
 .sc-tasks .spkview .spkstack{transform:none!important}}
+
+/* --- Personnel Spotlight: minimal task cards, calm avatar ring, dark QR (post-design refinements) --- */
+.sc-tasks .spkc{gap:8px;padding:14px 4px}
+.sc-tasks .spkc .spti{display:flex;align-items:baseline;gap:10px}
+.sc-tasks .spkc .sptt{font-size:18px;line-height:24px;font-weight:600}
+.sc-tasks .spkc .spkm{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.sc-tasks .spst{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:600;line-height:18px;color:#94A3B8}
+.sc-tasks .spst i{width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}
+.sc-tasks .spst.cy{color:#38BDF8}
+.sc-tasks .spst.grn{color:#34D399}
+.sc-tasks .spst.red{color:#FB7185}
+.sc-tasks .spst.gry{color:#94A3B8}
+.sc-tasks .spkc .spkl{padding:0;background:none;border-radius:0;font-size:13px;font-weight:500;color:#94A3B8;gap:6px}
+.sc-tasks .spkc .spkl svg{stroke:#64748B}
+.sc-tasks .spkc .sppc{gap:12px}
+.sc-tasks .spkc .sppc .bar{height:3px;border-radius:2px}
+.sc-tasks .spkc .sppc b{font-size:15px;line-height:18px;font-weight:600;min-width:44px}
+.sc-tasks .spkc.blk{background:none}
+.sc-tasks .spqk .spc{display:none}
+.sc-tasks .spqk{padding:0}
+.sc-tasks .spqk svg{border-radius:14px;border:1px solid rgba(125,211,252,.22);box-shadow:0 0 0 1px rgba(8,12,20,.6),0 8px 24px rgba(0,0,0,.35)}
+.sc-tasks .spr1{animation-duration:24s}
+.sc-tasks .spkc .spst{background:none;border:0;border-radius:0;padding:0;box-shadow:none;height:auto}
+.sc-tasks .spkc .spst i{display:inline-block;width:7px;height:7px;min-width:7px;border-radius:50%;background:currentColor;border:0;padding:0;box-shadow:none}
+.sc-tasks .spkc .spst.cy{color:#38BDF8}.sc-tasks .spkc .spst.grn{color:#34D399}.sc-tasks .spkc .spst.red{color:#FB7185}.sc-tasks .spkc .spst.gry{color:#94A3B8}

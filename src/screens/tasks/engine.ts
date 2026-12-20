@@ -11,7 +11,7 @@ this.setSp = (el) => { if (el) { this.spStart(); } else { this.spStop(); } };
 this.kan = null; this._kraf = 0; this._hov = false; this._ke = 0;
 this.setKan = (el) => { this.kan = el || null; if (this._kraf) { cancelAnimationFrame(this._kraf); this._kraf = 0; } if (!el) return; el.onmouseenter = () => { this._hov = true; }; el.onmouseleave = () => { this._hov = false; }; let last = 0; const tick = (ts) => { if (!this.kan) { this._kraf = 0; return; } const dt = last ? Math.min(64, ts - last) : 0; last = ts; try { this.spKanTick(dt); } catch (e) {} this._kraf = requestAnimationFrame(tick); }; this._kraf = requestAnimationFrame(tick); };
 this.state = {
-view: 'main', spI: 0, spPlay: true, spPar: 0, spOpen: { 'Abdulaziz Al-Rashidi': true, 'Khalid Al-Mutairi': true }, spQ: '', spFo: false, spFs: 'all', spFr: 'all', spFt: 'all', spFi: 'all', menu: false, cmp: 'none', fPlan: { 'Ahead': 0, 'On track': 0, 'Slightly behind': 0, 'Behind': 0, 'Not started': 0, 'Completed': 0 }, tMenu: false, tF: { late: 0, prog: 0, done: 0, blk: 0, pend: 0 }, q: '', exp: {}, det: '', sec: 'overview', tentPop: '', imp: '', fileName: '', rows: [], flash: 0,
+view: 'spot', spI: 0, spPlay: true, spPar: 0, spOpen: { 'Abdulaziz Al-Rashidi': true, 'Khalid Al-Mutairi': true }, spQ: '', spFo: false, spFs: 'all', spFr: 'all', spFt: 'all', spFi: 'all', menu: false, cmp: 'none', fPlan: { 'Ahead': 0, 'On track': 0, 'Slightly behind': 0, 'Behind': 0, 'Not started': 0, 'Completed': 0 }, tMenu: false, tF: { late: 0, prog: 0, done: 0, blk: 0, pend: 0 }, q: '', exp: {}, det: '', sec: 'overview', tentPop: '', imp: '', fileName: '', rows: [], flash: 0,
 fSector: 'All',
 fStatus: { 'Opened': 0, 'In Progress': 0, 'Blocked': 0, 'Done': 0 },
 fRole: { Supervisor: 0, Manager: 0 },
