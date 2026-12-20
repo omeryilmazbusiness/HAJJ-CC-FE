@@ -339,3 +339,10 @@
 @media (prefers-reduced-motion:reduce){.sc-tasks .tkpbd,.sc-tasks .tkpc,.sc-tasks .tkpc>*,.sc-tasks .tkpb i{animation:none!important}}
 .sc-tasks .tkhd>:last-child{justify-self:end}
 .sc-tasks .spkview{cursor:default}
+.sc-tasks .tkov{margin-inline-start:auto;display:flex;align-items:center;gap:14px;flex:none}
+.sc-tasks .tkov b{font-size:34px;line-height:38px;font-weight:300;color:#F1F5F9;font-variant-numeric:tabular-nums}
+.sc-tasks .tkov b small{font-size:16px;margin-inline-start:2px;opacity:.6}
+.sc-tasks .tkov span{display:flex;flex-direction:column;gap:7px;width:150px}
+.sc-tasks .tkov em{font-style:normal;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#64748B}
+.sc-tasks .tkov i{display:block;height:3px;border-radius:2px;background:rgba(255,255,255,.08);overflow:hidden}
+.sc-tasks .tkov u{display:block;height:100%;border-radius:2px;background:#38BDF8;text-decoration:none;transition:width .6s cubic-bezier(.2,.8,.2,1)}
