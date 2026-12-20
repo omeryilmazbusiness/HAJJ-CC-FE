@@ -9,7 +9,7 @@ super(props);
 this.spTm = 0;
 this.setSp = (el) => { if (el) { this.spStart(); } else { this.spStop(); } };
 this.kan = null; this._kraf = 0; this._hov = false; this._ke = 0;
-this.setKan = (el) => { this.kan = el || null; if (this._kraf) { cancelAnimationFrame(this._kraf); this._kraf = 0; } if (!el) return; el.onmouseenter = () => { this._hov = true; }; el.onmouseleave = () => { this._hov = false; }; let last = 0; const tick = (ts) => { if (!this.kan) { this._kraf = 0; return; } const dt = last ? Math.min(64, ts - last) : 0; last = ts; try { this.spKanTick(dt); } catch (e) {} this._kraf = requestAnimationFrame(tick); }; this._kraf = requestAnimationFrame(tick); };
+this.setKan = (el) => { this.kan = el || null; if (this._kraf) { cancelAnimationFrame(this._kraf); this._kraf = 0; } if (!el) return; el.onmouseenter = () => { this._hov = true; }; el.onmouseleave = () => { this._hov = false; }; el.addEventListener('wheel', (ev) => { const v = ev.target && ev.target.closest ? ev.target.closest('.spkview') : null; if (!v) return; const s = v.firstElementChild; if (!s) return; const max = Math.max(0, s.scrollHeight - v.clientHeight); if (max <= 0) return; ev.preventDefault(); const pp = Math.max(0, Math.min(1, (this._ke - 3000) / 17000)); const au = max * pp; const dy = ev.deltaMode === 1 ? ev.deltaY * 32 : ev.deltaY; v._mo = Math.max(-au, Math.min(max - au, (v._mo || 0) + dy)); }, { passive: false }); let last = 0; const tick = (ts) => { if (!this.kan) { this._kraf = 0; return; } const dt = last ? Math.min(64, ts - last) : 0; last = ts; try { this.spKanTick(dt); } catch (e) {} this._kraf = requestAnimationFrame(tick); }; this._kraf = requestAnimationFrame(tick); };
 this.state = {
 view: 'spot', spTf: 'all', spPop: '', spI: 0, spPlay: true, spPar: 0, spOpen: { 'Abdulaziz Al-Rashidi': true, 'Khalid Al-Mutairi': true }, spQ: '', spFo: false, spFs: 'all', spFr: 'all', spFt: 'all', spFi: 'all', menu: false, cmp: 'none', fPlan: { 'Ahead': 0, 'On track': 0, 'Slightly behind': 0, 'Behind': 0, 'Not started': 0, 'Completed': 0 }, tMenu: false, tF: { late: 0, prog: 0, done: 0, blk: 0, pend: 0 }, q: '', exp: {}, det: '', sec: 'overview', tentPop: '', imp: '', fileName: '', rows: [], flash: 0,
 fSector: 'All',
@@ -176,11 +176,11 @@ else o = '<path d="M8 6L22 13L36 6M8 14L22 21L36 14" fill="none" stroke="' + c +
 return 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 26">' + o + '</svg>');
 }
 spKanTick(dt) {
-const st = this.state; const key = st.spI + ':' + st.spPar; if (this._ki !== key) { this._ki = key; this._ke = 0; }
+const st = this.state; const key = st.spI + ':' + st.spPar; if (this._ki !== key) { this._ki = key; this._ke = 0; if (this.kan) this.kan.querySelectorAll('.spkview').forEach((v) => { v._mo = 0; }); }
 let red = false; try { red = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {} if (red || !this.kan) return;
 if (st.spPlay && !this._hov) this._ke += dt;
 const p = Math.max(0, Math.min(1, (this._ke - 3000) / 17000));
-this.kan.querySelectorAll('.spkview').forEach((v) => { const s = v.firstElementChild; if (!s) return; const max = Math.max(0, s.scrollHeight - v.clientHeight); s.style.transform = 'translateY(' + (-(max * p)).toFixed(1) + 'px)'; });
+this.kan.querySelectorAll('.spkview').forEach((v) => { const s = v.firstElementChild; if (!s) return; const max = Math.max(0, s.scrollHeight - v.clientHeight); const au = max * p; const mo = Math.max(-au, Math.min(max - au, v._mo || 0)); v._mo = mo; s.style.transform = 'translateY(' + (-(au + mo)).toFixed(1) + 'px)'; });
 }
 spVals() {
 const st = this.state, P = this.spData(), A = this.spAs();

@@ -337,3 +337,5 @@
 @keyframes tasks-tkrise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 @keyframes tasks-tkfill{from{transform:scaleX(0)}to{transform:scaleX(1)}}
 @media (prefers-reduced-motion:reduce){.sc-tasks .tkpbd,.sc-tasks .tkpc,.sc-tasks .tkpc>*,.sc-tasks .tkpb i{animation:none!important}}
+.sc-tasks .tkhd>:last-child{justify-self:end}
+.sc-tasks .spkview{cursor:default}
