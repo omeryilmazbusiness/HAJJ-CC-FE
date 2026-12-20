@@ -6,6 +6,23 @@ import { useLocale } from '../i18n/LocaleContext';
 // The command center is a large, animation-heavy view: keep it out of the login bundle.
 const GpmDashboard = lazy(() => import('../dashboard/GpmDashboard'));
 const Dashboard2 = lazy(() => import('../dashboard2/Dashboard2'));
+const CampChecklist = lazy(() => import('../screens/camp/CampChecklist'));
+const QmsKanban = lazy(() => import('../screens/qms/QmsKanban'));
+const TasksBoard = lazy(() => import('../screens/tasks/TasksBoard'));
+const TaskDetail = lazy(() => import('../screens/taskDetail/TaskDetail'));
+const ContractorCommand = lazy(() => import('../screens/contractor/ContractorCommand'));
+
+type View = 'main' | 'dash2' | 'camp' | 'qms' | 'tasks' | 'taskDetail' | 'contractor';
+// Design file name -> screen. Files without a screen on the canvas (05, 08) are ignored.
+const ROUTES: Record<string, View> = {
+  'Main.dc.html': 'main',
+  '09_Dashboard2_Tents_Contractors.dc.html': 'dash2',
+  '02_Camp_Checklist_and_Tent_Grid.dc.html': 'camp',
+  '04_QMS_Kanban_Issue_Board.dc.html': 'qms',
+  '06_Tasks_Board.dc.html': 'tasks',
+  '07_Task_Detail.dc.html': 'taskDetail',
+  '11_Contractor_Field_Command.dc.html': 'contractor',
+};
 
 const DENIED = {
   en: {
@@ -24,10 +41,10 @@ export function DashboardPage() {
   const { user, logout, logoutAll } = useAuth();
   const { locale, isRtl, t, setLocale } = useLocale();
   const [signingOut, setSigningOut] = useState(false);
-  // Dashboard switcher: '01' Executive Command Overview, '02' 3D Camp Tents & Contractors.
-  const [view, setView] = useState<'01' | '02'>('01');
-  const onNavigate = (id: string) => {
-    if (id === '01' || id === '02') setView(id);
+  const [view, setView] = useState<View>('main');
+  const onNavigate = (target: string) => {
+    const next = ROUTES[target];
+    if (next) setView(next);
   };
 
   useEffect(() => {
@@ -84,26 +101,76 @@ export function DashboardPage() {
         </main>
       }
     >
-      {view === '02' ? (
+      {view === 'dash2' ? (
         <Dashboard2
-          lang={locale}
-          onToggleLang={() => setLocale(locale === 'en' ? 'ar' : 'en')}
-          onNavigate={onNavigate}
-          userName={user?.full_name || t.dashboard.accountLabel}
-          userEmail={user?.email}
-          signingOut={signingOut}
-          onSignOut={(all) => void handleLogout(all)}
-        />
-      ) : (
-      <GpmDashboard
         lang={locale}
         onToggleLang={() => setLocale(locale === 'en' ? 'ar' : 'en')}
         onNavigate={onNavigate}
         userName={user?.full_name || t.dashboard.accountLabel}
         userEmail={user?.email}
         signingOut={signingOut}
-        onSignOut={(all) => void handleLogout(all)}
-      />
+        onSignOut={(all: boolean) => void handleLogout(all)}
+        />
+      ) : view === 'camp' ? (
+        <CampChecklist
+        lang={locale}
+        onToggleLang={() => setLocale(locale === 'en' ? 'ar' : 'en')}
+        onNavigate={onNavigate}
+        userName={user?.full_name || t.dashboard.accountLabel}
+        userEmail={user?.email}
+        signingOut={signingOut}
+        onSignOut={(all: boolean) => void handleLogout(all)}
+        />
+      ) : view === 'qms' ? (
+        <QmsKanban
+        lang={locale}
+        onToggleLang={() => setLocale(locale === 'en' ? 'ar' : 'en')}
+        onNavigate={onNavigate}
+        userName={user?.full_name || t.dashboard.accountLabel}
+        userEmail={user?.email}
+        signingOut={signingOut}
+        onSignOut={(all: boolean) => void handleLogout(all)}
+        />
+      ) : view === 'tasks' ? (
+        <TasksBoard
+        lang={locale}
+        onToggleLang={() => setLocale(locale === 'en' ? 'ar' : 'en')}
+        onNavigate={onNavigate}
+        userName={user?.full_name || t.dashboard.accountLabel}
+        userEmail={user?.email}
+        signingOut={signingOut}
+        onSignOut={(all: boolean) => void handleLogout(all)}
+        />
+      ) : view === 'taskDetail' ? (
+        <TaskDetail
+        lang={locale}
+        onToggleLang={() => setLocale(locale === 'en' ? 'ar' : 'en')}
+        onNavigate={onNavigate}
+        userName={user?.full_name || t.dashboard.accountLabel}
+        userEmail={user?.email}
+        signingOut={signingOut}
+        onSignOut={(all: boolean) => void handleLogout(all)}
+        />
+      ) : view === 'contractor' ? (
+        <ContractorCommand
+        lang={locale}
+        onToggleLang={() => setLocale(locale === 'en' ? 'ar' : 'en')}
+        onNavigate={onNavigate}
+        userName={user?.full_name || t.dashboard.accountLabel}
+        userEmail={user?.email}
+        signingOut={signingOut}
+        onSignOut={(all: boolean) => void handleLogout(all)}
+        />
+      ) : (
+        <GpmDashboard
+        lang={locale}
+        onToggleLang={() => setLocale(locale === 'en' ? 'ar' : 'en')}
+        onNavigate={onNavigate}
+        userName={user?.full_name || t.dashboard.accountLabel}
+        userEmail={user?.email}
+        signingOut={signingOut}
+        onSignOut={(all: boolean) => void handleLogout(all)}
+        />
       )}
     </Suspense>
   );

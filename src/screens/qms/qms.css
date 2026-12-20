@@ -1,0 +1,36 @@
+/* QmsKanban: scoped to .sc-qms; keyframes prefixed "qms-". */
+.sc-qms, .sc-qms *{box-sizing:border-box;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.08) transparent}
+.sc-qms *::-webkit-scrollbar{width:4px;height:4px}
+.sc-qms *::-webkit-scrollbar-track{background:transparent}
+.sc-qms *::-webkit-scrollbar-thumb{background:rgba(255,255,255,.08);border-radius:999px}
+.sc-qms *::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.18)}
+.sc-qms *::-webkit-scrollbar-corner{background:transparent}
+.sc-qms{margin:0;background:#080C14;font-family:'Inter','SF Pro Text',system-ui,sans-serif;color:#E2E8F0;-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
+.sc-qms h1,.sc-qms h2,.sc-qms h3,.sc-qms p,.sc-qms ul{margin:0;padding:0}
+.sc-qms ul{list-style:none}
+.sc-qms .card{background:#0D1322;border:1px solid rgba(255,255,255,.08);border-radius:12px;box-shadow:0 1px 2px rgba(0,0,0,.4)}
+.sc-qms .h1{font-size:24px;font-weight:700;line-height:32px;letter-spacing:-.01em}
+.sc-qms .h2{font-size:18px;font-weight:600;line-height:24px}
+.sc-qms .t{font-size:14px;line-height:20px}
+.sc-qms .tb{font-size:14px;line-height:20px;font-weight:600}
+.sc-qms .cap{font-size:12px;line-height:16px;color:#94A3B8}
+.sc-qms .lab{font-size:12px;line-height:16px;color:#94A3B8;font-weight:500;text-transform:uppercase;letter-spacing:.06em}
+.sc-qms .badge{display:inline-flex;align-items:center;gap:6px;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:600;line-height:20px;white-space:nowrap}
+.sc-qms .red{background:rgba(251,113,133,.14);color:#FB7185;border:1px solid rgba(251,113,133,.55)}
+.sc-qms .grn{background:rgba(52,211,153,.12);color:#34D399;border:1px solid rgba(52,211,153,.5)}
+.sc-qms .cy{background:rgba(56,189,248,.12);color:#38BDF8;border:1px solid rgba(56,189,248,.5)}
+.sc-qms .amb{background:rgba(245,158,11,.12);color:#F59E0B;border:1px solid rgba(245,158,11,.5)}
+.sc-qms .vio{background:rgba(129,140,248,.14);color:#A5B4FC;border:1px solid rgba(129,140,248,.5)}
+.sc-qms .gry{background:#334155;color:#E2E8F0;border:1px solid rgba(255,255,255,.12)}
+.sc-qms .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 20px;border-radius:12px;font:600 14px/20px 'Inter',system-ui,sans-serif;cursor:pointer;border:1px solid transparent;white-space:nowrap}
+.sc-qms .btn-p{background:#38BDF8;color:#080C14;}
+.sc-qms .btn-s{background:transparent;color:#E2E8F0;border-color:rgba(255,255,255,.22)}
+.sc-qms .selw{position:relative;display:block}
+.sc-qms .sel{appearance:none;-webkit-appearance:none;background:#0A0F1C;color:#E2E8F0;border:1px solid rgba(255,255,255,.16);border-radius:10px;min-height:44px;padding:0 40px 0 14px;font:500 14px/20px 'Inter',system-ui,sans-serif;width:100%}
+.sc-qms .selw svg{position:absolute;right:14px;top:14px;pointer-events:none;color:#94A3B8}
+.sc-qms .dot{width:8px;height:8px;border-radius:50%;flex:none}
+.sc-qms .ibtn{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;background:transparent;border:0;color:#CBD5E1;cursor:pointer;padding:0}
+.sc-qms .chip{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 12px;border-radius:999px;border:1px solid rgba(255,255,255,.16);background:transparent;color:#CBD5E1;font:500 12px/16px 'Inter',system-ui,sans-serif;cursor:pointer}
+.sc-qms .chip[aria-pressed="true"]{background:rgba(56,189,248,.12);border-color:rgba(56,189,248,.6);color:#38BDF8}
+.sc-qms .bar{height:8px;border-radius:99px;background:#334155;overflow:hidden}
+.sc-qms .bar i{display:block;height:100%;border-radius:99px}
