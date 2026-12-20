@@ -11,7 +11,7 @@ this.setSp = (el) => { if (el) { this.spStart(); } else { this.spStop(); } };
 this.kan = null; this._kraf = 0; this._hov = false; this._ke = 0;
 this.setKan = (el) => { this.kan = el || null; if (this._kraf) { cancelAnimationFrame(this._kraf); this._kraf = 0; } if (!el) return; el.onmouseenter = () => { this._hov = true; }; el.onmouseleave = () => { this._hov = false; }; el.addEventListener('wheel', (ev) => { const v = ev.target && ev.target.closest ? ev.target.closest('.spkview') : null; if (!v) return; const s = v.firstElementChild; if (!s) return; const max = Math.max(0, s.scrollHeight - v.clientHeight); if (max <= 0) return; ev.preventDefault(); const pp = Math.max(0, Math.min(1, (this._ke - 3000) / 17000)); const au = max * pp; const dy = ev.deltaMode === 1 ? ev.deltaY * 32 : ev.deltaY; v._mo = Math.max(-au, Math.min(max - au, (v._mo || 0) + dy)); }, { passive: false }); let last = 0; const tick = (ts) => { if (!this.kan) { this._kraf = 0; return; } const dt = last ? Math.min(64, ts - last) : 0; last = ts; try { this.spKanTick(dt); } catch (e) {} this._kraf = requestAnimationFrame(tick); }; this._kraf = requestAnimationFrame(tick); };
 this.state = {
-view: 'spot', spTf: 'all', spPop: '', spI: 0, spPlay: true, spPar: 0, spOpen: { 'Abdulaziz Al-Rashidi': true, 'Khalid Al-Mutairi': true }, spQ: '', spFo: false, spFs: 'all', spFr: 'all', spFt: 'all', spFi: 'all', menu: false, cmp: 'none', fPlan: { 'Ahead': 0, 'On track': 0, 'Slightly behind': 0, 'Behind': 0, 'Not started': 0, 'Completed': 0 }, tMenu: false, tF: { late: 0, prog: 0, done: 0, blk: 0, pend: 0 }, q: '', exp: {}, det: '', sec: 'overview', tentPop: '', imp: '', fileName: '', rows: [], flash: 0,
+view: 'spot', pf: false, pfTab: 'ov', pfDraft: null, pfNew: { name: '', phone: '' }, pfDel: false, pfErr: '', pfNote: '', pfToast: '', spTf: 'all', spPop: '', spI: 0, spPlay: true, spPar: 0, spOpen: { 'Abdulaziz Al-Rashidi': true, 'Khalid Al-Mutairi': true }, spQ: '', spFo: false, spFs: 'all', spFr: 'all', spFt: 'all', spFi: 'all', menu: false, cmp: 'none', fPlan: { 'Ahead': 0, 'On track': 0, 'Slightly behind': 0, 'Behind': 0, 'Not started': 0, 'Completed': 0 }, tMenu: false, tF: { late: 0, prog: 0, done: 0, blk: 0, pend: 0 }, q: '', exp: {}, det: '', sec: 'overview', tentPop: '', imp: '', fileName: '', rows: [], flash: 0,
 fSector: 'All',
 fStatus: { 'Opened': 0, 'In Progress': 0, 'Blocked': 0, 'Done': 0 },
 fRole: { Supervisor: 0, Manager: 0 },
@@ -157,7 +157,7 @@ return true;
 }
 spActive() { const s = this.state; return !!((s.spQ || '').trim() || s.spFs !== 'all' || s.spFr !== 'all' || s.spFt !== 'all' || s.spFi !== 'all'); }
 spOrder() { const P = this.spData(); const o = P.filter((p) => p.g !== 'am' && (!this.spActive() || this.spMatch(p))).map((p) => p.ix); return o; }
-spStart() { this.spStop(); this.spTm = setInterval(() => { if (this.state.view === 'spot' && this.state.spPlay && !this.state.spPop) this.spStep(1, true); }, 25000); }
+spStart() { this.spStop(); this.spTm = setInterval(() => { if (this.state.view === 'spot' && this.state.spPlay && !this.state.spPop && !this.state.pf) this.spStep(1, true); }, 25000); }
 spStop() { if (this.spTm) { clearInterval(this.spTm); this.spTm = 0; } }
 spStep(d, auto) { const o = this.spOrder(); if (!o.length) return; const pos = o.indexOf(this.state.spI); let np; if (pos >= 0) np = (pos + d + o.length) % o.length; else { const cur = this.state.spI; const nx = o.findIndex((x) => x > cur); np = d > 0 ? (nx < 0 ? 0 : nx) : (nx < 0 ? o.length - 1 : (nx - 1 + o.length) % o.length); } this.spGo(o[np], auto); }
 spGo(i, auto) { const P = this.spData(); const open = Object.assign({}, this.state.spOpen); let a = P[i].par; while (a >= 0) { open[P[a].name] = true; a = P[a].par; } this.setState({ spI: i, spPar: 1 - this.state.spPar, spOpen: open }); if (!auto) this.spStart(); try { setTimeout(() => { const el = document.querySelector('.sprow.on'); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, 60); } catch (e) {} }
@@ -189,7 +189,7 @@ const RTT = { gpm: 'General Project Manager', gm: '3-star', sup: '2-star', cm: '
 const cur0 = P[Math.min(st.spI, P.length - 1)];
 const act = this.spActive(); const ord = this.spOrder();
 const shown = act ? P.filter((p) => this.spMatch(p)) : P.filter((p) => { let a = p.par; while (a >= 0) { if (!st.spOpen[P[a].name]) return false; a = P[a].par; } return true; });
-const rows = shown.map((p) => { const exp = !!st.spOpen[p.name]; const kd = !act && p.nk > 0; return { cls: 'sprow g-' + p.g + (p.ix === st.spI ? ' on' : ''), pl: act ? 4 : 4 + p.depth * 12, kids: kd, nokids: !kd, exp: exp ? 'true' : 'false', rot: exp ? 90 : 0, tog: () => this.setState({ spOpen: Object.assign({}, this.state.spOpen, { [p.name]: !this.state.spOpen[p.name] }) }), sel: p.ix === st.spI ? 'true' : 'false', photo: A.p[p.ph], flip: p.flip ? 'transform:scaleX(-1)' : '', rank: this.spRank(p.g), name: p.name, role: p.role, rc: RC[p.g], tag: p.tag, iss: String(p.issues.length), ic: p.issues.length ? '#FB7185' : '#34D399', act: String(p.tasks.length), on: () => this.spGo(p.ix, false) }; });
+const rows = shown.map((p) => { const exp = !!st.spOpen[p.name]; const kd = !act && p.nk > 0; return { cls: 'sprow g-' + p.g + (p.ix === st.spI ? ' on' : '') + (p.susp ? ' susp' : ''), pl: act ? 4 : 4 + p.depth * 12, kids: kd, nokids: !kd, exp: exp ? 'true' : 'false', rot: exp ? 90 : 0, tog: () => this.setState({ spOpen: Object.assign({}, this.state.spOpen, { [p.name]: !this.state.spOpen[p.name] }) }), sel: p.ix === st.spI ? 'true' : 'false', photo: A.p[p.ph], flip: p.flip ? 'transform:scaleX(-1)' : '', rank: this.spRank(p.g), name: p.name, role: p.role, rc: RC[p.g], tag: p.tag, iss: String(p.issues.length), ic: p.issues.length ? '#FB7185' : '#34D399', act: String(p.tasks.length), on: () => this.spGo(p.ix, false) }; });
 const SB = { 'In Progress': 'cy', Blocked: 'red', Opened: 'gry', Done: 'grn' };
 const TD = { 'T-2032': ['Install the spare AC unit once it arrives from the supplier.', 'Camp 1 · Tent 087', 'high'], 'T-2034': ['Verify anchor points and guy-line tension across the sector.', 'Camp 3 · All tents', 'med'], 'T-2035': ['Restock hygiene kits and log quantities per tent block.', 'Camp 2 · All tents', 'med'], 'T-2036': ['Complete and submit the Ministry Nusuk readiness checklist.', 'Camp 1 · All tents', 'med'], 'T-2037': ['Mount and test battery lighting along the main aisle.', 'Camp 5 · All tents', 'high'], 'T-2038': ['Move the stacked supply crates away from the rear fire exit.', 'Camp 5 · Tent 118', 'crit'], 'T-2039': ['Reseal the leaking joint and dry the floor near the sleeping area.', 'Camp 2 · Tent 064', 'high'], 'T-2040': ['Check pressure and tags on every extinguisher in the camp row.', 'Camp 3 · Tent 031', 'high'], 'T-2041': ['Swap the failed compressor and confirm cooling holds at 24 °C.', 'Camp 1 · Tent 104', 'crit'], 'T-2043': ['Replace unlit exit signs and test the battery backup.', 'Camp 4 · Tent 140', 'high'], 'T-2044': ['Isolate the circuit, then replace the damaged cable run at the tent entrance.', 'Camp 7 · Tent 212', 'crit'], 'T-2045': ['Audit fire exits and signage across the camp.', 'Camp 4 · All tents', 'high'], 'T-2046': ['Inspect water tank levels, seals and chlorination logs.', 'Camp 5 · Tent 190', 'med'], 'T-2047': ['Re-test cooling output after the compressor replacement.', 'Camp 2 · Tent 064', 'med'], 'T-2050': ['Review and sign off the Mina contingency and evacuation plan.', 'Mina · All camps', 'high'], 'T-2051': ['Walk through readiness status for every sector lead.', 'Arafat · All camps', 'med'] };
 const PRI = { crit: ['M12 4l9 16H3zM12 10v4M12 17h.01', '#FB7185'], high: ['M6 12l6-6 6 6M6 19l6-6 6 6', '#F59E0B'], med: ['M6 9h12M6 15h12', '#94A3B8'] };
@@ -210,6 +210,7 @@ const pos = Math.max(0, ord.indexOf(st.spI));
 const FO = [['Sector', 'spFs', [['all', 'All'], ['Arafat', 'Arafat'], ['Mina', 'Mina']]], ['Role / Rank', 'spFr', [['all', 'All'], ['gpm', 'GPM'], ['gm', 'GM'], ['sup', 'Supervisor'], ['cm', 'Camp Manager'], ['am', 'Amir']]], ['Status', 'spFt', [['all', 'Any'], ['prog', 'In progress'], ['blk', 'Blocked'], ['ovd', 'Overdue']]], ['Unresolved issues', 'spFi', [['all', 'Any'], ['with', 'With issues'], ['clean', 'Clean']]]];
 const fopts = []; FO.forEach((g) => { fopts.push({ isG: true, isO: false, label: g[0] }); g[2].forEach((o) => { const on = st[g[1]] === o[0]; fopts.push({ isG: false, isO: true, text: o[1], sel: on ? 'true' : 'false', cls: 'spdo' + (on ? ' on' : ''), on: () => this.spSetF(g[1], o[0]) }); }); });
 return {
+pfv: this.pfVals(P), pfToast: st.pfToast, pfOpen: () => this.pfOpen(),
 spTfs: [{ key: 'prog', label: 'In Progress', n: tasks0.filter((t) => t.status === 'In Progress').length, on: st.spTf === 'prog', d: 'M12 7v5l3 2M21 12a9 9 0 11-18 0 9 9 0 0118 0z', col: '#38BDF8', tg: () => this.setState({ spTf: st.spTf === 'prog' ? 'all' : 'prog' }) }, { key: 'blk', label: 'Blocked', n: tasks0.filter((t) => t.status === 'Blocked').length, on: st.spTf === 'blk', d: 'M12 21a9 9 0 100-18 9 9 0 000 18zM5.6 5.6l12.8 12.8', col: '#FB7185', tg: () => this.setState({ spTf: st.spTf === 'blk' ? 'all' : 'blk' }) }],
 tkp: (() => { const t = st.spPop && tasks0.find((x) => x.id === st.spPop); if (!t) return null; return Object.assign({}, t, { who: cur0.name, whoRole: cur0.role, trackLabel: t.trk || GT[(t.k0 || TRK[t.id] || 'c')][0], trackCol: t.trc || GT[(t.k0 || TRK[t.id] || 'c')][3], close: () => this.setState({ spPop: '' }), onKey: (ev) => { if (ev && ev.key === 'Escape') this.setState({ spPop: '' }); }, stCol: t.status === 'Blocked' ? '#FB7185' : (t.status === 'In Progress' ? '#38BDF8' : (t.status === 'Done' ? '#34D399' : '#94A3B8')) }); })(),
 isMain: st.view === 'main', isSpot: st.view === 'spot', tabMainSel: st.view === 'main' ? 'true' : 'false', tabSpotSel: st.view === 'spot' ? 'true' : 'false',
@@ -223,6 +224,82 @@ playLabel: play ? 'Auto sequence · GM · Supervisor · Camp Manager' : 'Paused'
 spPrev: () => this.spStep(-1, false), spNext: () => this.spStep(1, false), spToggle: () => { const p = !this.state.spPlay; this.setState({ spPlay: p, spPar: p ? 1 - this.state.spPar : this.state.spPar }); if (p) this.spStart(); },
 setSp: this.setSp, setKan: this.setKan
 };
+}
+
+stop() { clearTimeout(this._tt); }
+pfR() { return { gpm: ['GPM', 'General Project Manager'], gm: ['GM', 'Sector General Manager'], sup: ['Supervisor', 'Country / Region Supervisor'], cm: ['Camp Manager', 'Camp Manager'], am: ['Amir', 'Group Amir'] }; }
+pfLadder() { return ['gpm', 'gm', 'sup', 'cm', 'am']; }
+pfToast(m) { clearTimeout(this._tt); this.setState({ pfToast: m }); this._tt = setTimeout(() => this.setState({ pfToast: '' }), 2600); }
+pfStamp() { const d = new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
+pfLog(p, x) { p.log = [{ t: this.pfStamp(), x: x }].concat(p.log || []).slice(0, 8); }
+pfRebuild() { const list = this._sd.slice(); const kids = {}; list.forEach((p) => { (kids[p.reports] = kids[p.reports] || []).push(p); }); const root = list.find((p) => p.g === 'gpm'); const out = []; const walk = (p, d, par) => { p.depth = d; p.par = par; p.ix = out.length; const k = kids[p.name] || []; p.nk = k.length; out.push(p); k.forEach((c) => walk(c, d + 1, p.ix)); }; walk(root, 0, -1); this._sd = out; return out; }
+pfDesc(p) { const P = this.spData(); const s = {}; const go = (n) => { P.filter((x) => x.reports === n).forEach((c) => { s[c.name] = 1; go(c.name); }); }; go(p.name); return s; }
+pfSelect(p) { const P = this.pfRebuild(); const q = P.find((x) => x === p); const open = Object.assign({}, this.state.spOpen); let a = q ? q.par : -1; while (a >= 0) { open[P[a].name] = true; a = P[a].par; } return { spI: q ? q.ix : 0, spOpen: open, spPar: 1 - this.state.spPar }; }
+pfCur() { const P = this.spData(); return P[Math.min(this.state.spI, P.length - 1)]; }
+pfDraftOf(p) { return { name: p.name, phone: p.num, sector: p.sector, region: p.region, scope: p.scope, tag: p.tag, reports: p.g === 'gpm' ? p.reports : p.reports }; }
+pfOpen() { const p = this.pfCur(); this.setState({ pf: true, pfTab: 'ov', pfDraft: this.pfDraftOf(p), pfNew: { name: '', phone: '' }, pfDel: false, pfErr: '', pfNote: '' }); }
+pfSave() {
+const st = this.state, p = this.pfCur(), d = Object.assign({}, st.pfDraft); const P = this.spData();
+const name = (d.name || '').trim().replace(/\s+/g, ' '); const phone = (d.phone || '').replace(/[\s-]/g, '');
+if (name.length < 3) return this.setState({ pfErr: 'Full name must be at least 3 characters.' });
+if (P.some((x) => x !== p && x.name.toLowerCase() === name.toLowerCase())) return this.setState({ pfErr: 'Another profile already uses this name.' });
+if (!/^\+?\d{9,15}$/.test(phone)) return this.setState({ pfErr: 'Enter a valid phone number, e.g. +966501234567.' });
+if (!(d.sector || '').trim() || !(d.region || '').trim() || !(d.scope || '').trim()) return this.setState({ pfErr: 'Sector, region and scope are required.' });
+if (p.g !== 'gpm' && (this.pfDesc(p)[d.reports] || d.reports === name || !P.some((x) => x.name === d.reports))) return this.setState({ pfErr: 'Choose a valid manager to report to.' });
+const old = p.name; const ch = []; if (old !== name) ch.push('name'); if (p.num !== phone) ch.push('phone'); if (p.sector !== d.sector || p.region !== d.region || p.scope !== d.scope || p.tag !== d.tag) ch.push('assignment'); if (p.g !== 'gpm' && p.reports !== d.reports) ch.push('reporting line');
+if (!ch.length) return this.setState({ pfErr: 'No changes to save.' });
+if (old !== name) { P.forEach((x) => { if (x.reports === old) x.reports = name; }); }
+p.name = name; p.num = phone; p.sector = d.sector.trim(); p.region = d.region.trim(); p.scope = d.scope.trim(); p.tag = (d.tag || '').trim() || p.sector; if (p.g !== 'gpm') p.reports = d.reports;
+const open = Object.assign({}, st.spOpen); if (old !== name && old in open) { open[name] = open[old]; delete open[old]; }
+this.pfLog(p, 'Updated ' + ch.join(', '));
+this.setState(Object.assign({ spOpen: open, pfErr: '', pfDraft: this.pfDraftOf(p) }, this.pfSelect(p))); this.pfToast('Profile updated');
+}
+pfMove(dir) {
+const p = this.pfCur(), L = this.pfLadder(), i = L.indexOf(p.g), ni = i + dir; const P = this.spData();
+if (p.g === 'gpm' || ni < 1 || ni > 4) return;
+const R = this.pfR(); const g = L[ni]; const boss = P.find((x) => x.name === p.reports);
+const old = R[p.g][0]; p.g = g; p.role = R[g][0]; p.roleFull = R[g][1];
+if (dir < 0 && boss && boss.g !== 'gpm' && L.indexOf(boss.g) >= ni) { const up = P.find((x) => x.name === boss.reports); if (up) p.reports = up.name; }
+const note = (this.state.pfNote || '').trim(); this.pfLog(p, (dir < 0 ? 'Promoted ' : 'Demoted ') + old + ' → ' + R[g][0] + (note ? ' · ' + note : ''));
+this.setState(Object.assign({ pfNote: '', pfDraft: this.pfDraftOf(p) }, this.pfSelect(p))); this.pfToast(dir < 0 ? 'Promoted to ' + R[g][0] : 'Moved to ' + R[g][0]);
+}
+pfSusp() { const p = this.pfCur(); if (p.g === 'gpm') return; p.susp = !p.susp; this.pfLog(p, p.susp ? 'Suspended' : 'Reactivated'); this.setState({ pfDraft: this.state.pfDraft }); this.pfToast(p.susp ? 'Profile suspended' : 'Profile reactivated'); }
+pfCreate() {
+const st = this.state, p = this.pfCur(), P = this.spData(), L = this.pfLadder(), R = this.pfR(); const n = st.pfNew || {}; const name = (n.name || '').trim().replace(/\s+/g, ' '); const phone = (n.phone || '').replace(/[\s-]/g, '');
+const gi = L.indexOf(p.g); if (gi >= 4) return this.setState({ pfErr: 'This rank cannot have direct reports.' });
+if (name.length < 3) return this.setState({ pfErr: 'Full name must be at least 3 characters.' });
+if (P.some((x) => x.name.toLowerCase() === name.toLowerCase())) return this.setState({ pfErr: 'Another profile already uses this name.' });
+if (!/^\+?\d{9,15}$/.test(phone)) return this.setState({ pfErr: 'Enter a valid phone number, e.g. +966501234567.' });
+const g = L[gi + 1]; const nid = 'EMP-' + (9000 + P.length + 1); const q = { g: g, name: name, role: R[g][0], roleFull: R[g][1], sector: p.sector, region: p.region, scope: p.scope, reports: p.name, id: nid, tag: p.tag, issues: [], tasks: [], ph: (P.length * 3 + 1) % 4, flip: false, num: phone, log: [] };
+this.pfLog(q, 'Profile created under ' + p.name); this.pfLog(p, 'Added direct report ' + name);
+this._sd.push(q); const open = Object.assign({}, st.spOpen, { [p.name]: true });
+this.setState(Object.assign({ pfNew: { name: '', phone: '' }, pfErr: '', pfTab: 'ov', spOpen: open }, this.pfSelect(q))); this.pfToast('Profile created · ' + R[g][0]);
+}
+pfDelete() {
+const p = this.pfCur(), P = this.spData(); if (p.g === 'gpm') return; const boss = P.find((x) => x.name === p.reports) || P[0]; const kids = P.filter((x) => x.reports === p.name);
+kids.forEach((k) => { k.reports = boss.name; this.pfLog(k, 'Now reports to ' + boss.name); });
+this._sd = P.filter((x) => x !== p); const sel = this.pfSelect(boss);
+this.setState(Object.assign({ pf: false, pfDel: false, pfErr: '', pfDraft: null }, sel)); this.pfToast('Profile deleted');
+}
+pfVals(P) {
+const st = this.state; if (!st.pf) return null; const p = this.pfCur(), A = this.spAs(), R = this.pfR(), L = this.pfLadder(); const d = st.pfDraft || this.pfDraftOf(p);
+const kids = P.filter((x) => x.reports === p.name); const gi = L.indexOf(p.g); const desc = this.pfDesc(p);
+const avg = p.tasks.length ? Math.round(p.tasks.reduce((a, t) => a + t.pct, 0) / p.tasks.length) : 0; const boss = P.find((x) => x.name === p.reports);
+const upG = (gi >= 2) ? L[gi - 1] : null; const dnG = (gi >= 1 && gi < 4) ? L[gi + 1] : null;
+const nxt = L[gi + 1]; const fi = (k) => (ev) => { const v = ev && ev.target ? ev.target.value : ''; this.setState({ pfDraft: Object.assign({}, this.state.pfDraft || this.pfDraftOf(p), { [k]: v }), pfErr: '' }); };
+const tabs = [['ov', 'Overview'], ['ed', 'Edit'], ['rk', 'Rank'], ['mg', 'Manage']].map((t) => ({ key: t[0], label: t[1], on: st.pfTab === t[0], go: () => this.setState({ pfTab: t[0], pfErr: '', pfDel: false }) }));
+const ph = (p.num || '').replace(/^\+966(\d{2})(\d{3})(\d{4})$/, '+966 $1 $2 $3');
+return { tab: st.pfTab, tabs: tabs, err: st.pfErr, close: () => this.setState({ pf: false, pfDel: false, pfErr: '' }), onKey: (ev) => { if (ev && ev.key === 'Escape') this.setState({ pf: false, pfDel: false, pfErr: '' }); },
+photo: A.p[p.ph], flip: p.flip ? 'transform:scaleX(-1)' : '', name: p.name, role: p.role, roleFull: p.roleFull, id: p.id, rank: this.spRank(p.g), rc: ({ gpm: '#BAD9E8', gm: '#F59E0B', sup: '#A5B4FC', cm: '#38BDF8', am: '#34D399' })[p.g], susp: !!p.susp, status: p.susp ? 'Suspended' : 'Active', isRoot: p.g === 'gpm',
+info: [['Employee ID', p.id], ['Title', p.roleFull], ['Reports to', boss ? boss.name : p.reports], ['Sector', p.sector], ['Region / country', p.region], ['Camp / tent scope', p.scope], ['Phone', ph], ['Location tag', p.tag]].map((r) => ({ k: r[0], v: r[1] })),
+stats: [['Direct reports', String(kids.length)], ['Open tasks', String(p.tasks.length)], ['Open issues', String(p.issues.length)], ['Completion', avg + '%']].map((r) => ({ k: r[0], v: r[1] })),
+kids: kids.map((k) => k.name), log: (p.log || []).map((l) => ({ t: l.t, x: l.x })), noLog: !(p.log && p.log.length),
+d: d, fn: fi('name'), fp: fi('phone'), fs: fi('sector'), fr: fi('region'), fc: fi('scope'), ft: fi('tag'), fb: fi('reports'), mgrs: P.filter((x) => x !== p && !desc[x.name] && x.g !== 'am').map((x) => x.name), save: () => this.pfSave(), reset: () => this.setState({ pfDraft: this.pfDraftOf(p), pfErr: '' }),
+ladder: L.map((g) => ({ label: R[g][0], on: g === p.g, past: L.indexOf(g) < gi })),
+canUp: !!upG, upLabel: upG ? R[upG][0] : '', upRep: upG && boss && L.indexOf(boss.g) >= gi - 1 ? '' : '', canDown: !!dnG, dnLabel: dnG ? R[dnG][0] : '', up: () => this.pfMove(-1), down: () => this.pfMove(1), note: st.pfNote, onNote: (ev) => this.setState({ pfNote: ev.target.value }),
+canAdd: gi < 4, addRank: nxt ? R[nxt][0] : '', nn: st.pfNew.name, np: st.pfNew.phone, onNn: (ev) => this.setState({ pfNew: Object.assign({}, this.state.pfNew, { name: ev.target.value }), pfErr: '' }), onNp: (ev) => this.setState({ pfNew: Object.assign({}, this.state.pfNew, { phone: ev.target.value }), pfErr: '' }), add: () => this.pfCreate(),
+susTxt: p.susp ? 'Reactivate profile' : 'Suspend profile', susSub: p.susp ? 'Restore access and task assignment.' : 'Temporarily pause access. Tasks stay assigned.', sus: () => this.pfSusp(),
+del: st.pfDel, delAsk: () => this.setState({ pfDel: true }), delNo: () => this.setState({ pfDel: false }), delGo: () => this.pfDelete(), delInfo: kids.length ? kids.length + ' direct report' + (kids.length > 1 ? 's' : '') + ' will move to ' + (boss ? boss.name : 'the manager') + '. ' : 'No direct reports are affected. ', delTasks: p.tasks.length + ' task' + (p.tasks.length === 1 ? '' : 's') + ' will be unassigned.' };
 }
 
 renderVals() {
