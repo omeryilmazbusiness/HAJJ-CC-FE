@@ -38,7 +38,7 @@ let stream = null, facing = 'environment', recorder = null, recTimer = null, rec
 
 function setLang(l) { lang = l; L = STR[l]; try { localStorage.setItem('qms.lang', l); } catch (e) {} document.documentElement.lang = l; document.documentElement.dir = l === 'ar' ? 'rtl' : 'ltr'; S.menu = false; render(); }
 const nm = (o) => (o && (o[lang] || o.en)) || '';
-const problemName = () => S.choice ? nm(S.choice.name) : (L.others + ' · ' + S.name);
+const problemName = () => S.choice ? nm(S.choice.name) : (S.name.trim() ? L.others + ' · ' + S.name.trim() : L.others);
 const problemIcon = () => (S.choice ? S.choice.icon : 'dots');
 
 /* ---------- load ---------- */
@@ -78,14 +78,6 @@ function home() {
     '<div class="grid">' + d.choices.map((c) => '<button class="choice" data-a="pick" data-v="' + esc(c.id) + '"' + (S.staff && !S.staff.canReport ? ' disabled' : '') + '><span class="ico" style="background:' + (TINT[c.icon] || '#cbd5e1') + '22;color:' + (TINT[c.icon] || '#cbd5e1') + '">' + icon(c.icon, 30) + '</span>' + esc(nm(c.name)) + '</button>').join('') + '</div>' +
     '<button class="others" data-a="others"' + (S.staff && !S.staff.canReport ? ' disabled' : '') + '><span class="ico">' + icon('dots', 26) + '</span><span class="grow">' + esc(L.others) + '</span><span class="flipx" style="display:flex">' + icon('chev', 24) + '</span></button></main>';
 }
-function othersView() {
-  const sug = (S.data.others && (S.data.others[lang] || S.data.others.en)) || [];
-  return '<main class="scr"><button class="backb" data-a="home" aria-label="' + esc(L.back) + '"><span class="flipx" style="display:flex">' + icon('back', 22) + '</span></button>' +
-    '<div class="otile">' + icon('dots', 28) + '</div><h1 style="margin-top:22px">' + esc(L.othersTitle) + '</h1><p class="sub">' + esc(L.othersSub) + '</p>' +
-    '<div class="lbl" style="margin-bottom:10px">' + esc(L.pname) + '</div><input type="text" id="pname" maxlength="80" placeholder="' + esc(L.pnamePh) + '" value="' + esc(S.name) + '" autocomplete="off">' +
-    '<div class="lbl sec-l">' + esc(L.quick) + '</div><div class="chips">' + sug.map((x) => '<button data-a="sug" data-v="' + esc(x) + '" aria-pressed="' + (S.name === x) + '">' + esc(x) + '</button>').join('') + '</div>' +
-    '<div class="foot"><button class="btn pri" data-a="toCam"' + (S.name.trim().length < 2 ? ' disabled' : '') + '>' + icon('camera', 22) + esc(L.cont) + '</button></div></main>';
-}
 function cameraView() {
   const recording = recorder && recorder.state === 'recording';
   const el = recording ? Math.min(10, (Date.now() - recStart) / 1000) : 0;
@@ -108,9 +100,11 @@ function reviewView() {
     '<div class="preview">' + (isV ? '<video id="pv" src="' + m.url + '" playsinline preload="metadata"></video>' : '<img src="' + m.url + '" alt="">') +
     '<span class="okchip">' + icon('check', 16, 2.4) + esc(isV ? L.video.replace(/ ?10.*$/, '') : L.photo) + '</span>' +
     (isV ? '<span class="dur">0:' + String(Math.round(m.duration || 0)).padStart(2, '0') + '</span><button class="playb" data-a="play" aria-label="Play">' + icon('play', 30) + '</button><span class="vbar"><i id="vbar"></i></span>' : '') + '</div>' +
-    '<div class="prob"><span class="ico">' + icon('tent', 22) + '</span><div><span class="lbl">' + esc(L.problem) + '</span><strong>' + esc(problemName()) + '</strong></div></div>' +
+    (S.choice ? '<div class="prob"><span class="ico">' + icon('tent', 22) + '</span><div><span class="lbl">' + esc(L.problem) + '</span><strong>' + esc(problemName()) + '</strong></div></div>'
+      : '<div class="lbl" style="margin:20px 4px 10px">' + esc(L.others + ' · ' + L.pname) + '</div><input type="text" id="pname" maxlength="80" placeholder="' + esc(L.pnamePh) + '" value="' + esc(S.name) + '" autocomplete="off">' +
+        '<div class="chips" style="margin:12px 0 14px">' + ((S.data.others && (S.data.others[lang] || S.data.others.en)) || []).map((x) => '<button data-a="sug" data-v="' + esc(x) + '" aria-pressed="' + (S.name === x) + '">' + esc(x) + '</button>').join('') + '</div>') +
     '<textarea id="note" maxlength="500" placeholder="' + esc(L.note) + '">' + esc(S.note) + '</textarea>' + (S.err ? '<div class="err" role="alert">' + esc(S.err) + '</div>' : '') +
-    '<div class="foot"><button class="btn sec" data-a="retake">' + icon('retake', 20) + esc(L.retake) + '</button><button class="btn pri" data-a="send"' + (S.sending ? ' disabled' : '') + '>' + icon('send', 21) + esc(S.sending ? L.sending : L.send) + '</button></div></main>';
+    '<div class="foot"><button class="btn sec" data-a="retake">' + icon('retake', 20) + esc(L.retake) + '</button><button class="btn pri" data-a="send"' + (S.sending || (!S.choice && S.name.trim().length < 2) ? ' disabled' : '') + '>' + icon('send', 21) + esc(S.sending ? L.sending : L.send) + '</button></div></main>';
 }
 function thanksView() {
   const st = S.steps || { received: true, check: 'pending', sent: false };
@@ -135,7 +129,6 @@ function render() {
   if (S.view === 'loading') h = '<main class="scr"><div class="center"><span class="spin"></span>' + esc(L.loading) + '</div></main>';
   else if (S.view === 'fatal') h = '<main class="scr"><div class="brand"><i></i>HAJJ 360</div><div class="center">' + icon('warn', 40) + '<p>' + esc(S.err) + '</p></div></main>';
   else if (S.view === 'home') h = home();
-  else if (S.view === 'others') h = othersView();
   else if (S.view === 'camera') h = cameraView();
   else if (S.view === 'review') h = reviewView();
   else if (S.view === 'thanks') h = thanksView();
@@ -143,7 +136,7 @@ function render() {
   app.innerHTML = h;
   if (S.view === 'camera') attachStream();
   const pn = document.getElementById('pname');
-  if (pn) pn.oninput = () => { S.name = pn.value; const b = app.querySelector('[data-a=toCam]'); if (b) b.disabled = S.name.trim().length < 2; app.querySelectorAll('[data-a=sug]').forEach((x) => x.setAttribute('aria-pressed', x.dataset.v === S.name)); };
+  if (pn) pn.oninput = () => { S.name = pn.value; const b = app.querySelector('[data-a=send]'); if (b) b.disabled = S.sending || S.name.trim().length < 2; app.querySelectorAll('[data-a=sug]').forEach((x) => x.setAttribute('aria-pressed', x.dataset.v === S.name)); };
   const nt = document.getElementById('note');
   if (nt) nt.oninput = () => { S.note = nt.value; };
   const g = document.getElementById('gal');
@@ -351,11 +344,10 @@ app.addEventListener('click', async (e) => {
     case 'menu': S.menu = !S.menu; render(); break;
     case 'lang': setLang(v); break;
     case 'pick': S.choice = S.data.choices.find((c) => c.id === v); S.name = ''; S.idem = null; S.upKey = null; openCamera(); break;   // tapping a choice opens the camera right away
-    case 'others': S.choice = null; S.view = 'others'; render(); break;
+    case 'others': S.choice = null; S.name = ''; S.idem = null; S.upKey = null; openCamera(); break;      // camera first; the name is asked after the capture
     case 'sug': S.name = v; render(); break;
-    case 'toCam': if (S.name.trim().length >= 2) { S.idem = null; S.upKey = null; openCamera(); } break;
     case 'home': S.view = 'home'; render(); break;
-    case 'closeCam': if (recorder && recorder.state === 'recording') { recorder.onstop = null; recorder.stop(); recorder = null; clearInterval(recTimer); } stopStream(); S.view = S.choice ? 'home' : 'others'; render(); break;
+    case 'closeCam': if (recorder && recorder.state === 'recording') { recorder.onstop = null; recorder.stop(); recorder = null; clearInterval(recTimer); } stopStream(); S.view = 'home'; render(); break;
     case 'mode': S.mode = v; render(); break;
     case 'shoot':
       if (S.mode === 'photo') snap();
