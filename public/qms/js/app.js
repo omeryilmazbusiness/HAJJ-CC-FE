@@ -2,6 +2,8 @@
 import { icon, TINT, esc } from './icons.js';
 import { STR } from './i18n.js';
 import { qrSvg } from './vendor/qrcode.js';
+// served under /qms on the shared Worker
+const B = location.pathname.startsWith('/qms') ? '/qms' : '';
 
 let LANG = (() => { try { return localStorage.getItem('qms.slang') || 'ar'; } catch (e) { return 'ar'; } })();
 let L = STR[LANG];
@@ -15,14 +17,14 @@ const blobs = new Map();
 async function api(path, opt = {}) {
   const h = Object.assign({ authorization: 'Bearer ' + tok() }, opt.body ? { 'content-type': 'application/json' } : {});
   const r = await fetch(path, { method: opt.method || (opt.body ? 'POST' : 'GET'), headers: h, body: opt.body ? JSON.stringify(opt.body) : undefined });
-  if (r.status === 401 && path !== '/api/staff/login') { signOut(true); throw new Error('auth'); }
+  if (r.status === 401 && path !== B + '/api/staff/login') { signOut(true); throw new Error('auth'); }
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw Object.assign(new Error(d.error || 'error'), { code: d.error, status: r.status });
   return d;
 }
 async function mediaUrl(key) {
   if (blobs.has(key)) return blobs.get(key);
-  const r = await fetch('/api/media/' + encodeURIComponent(key), { headers: { authorization: 'Bearer ' + tok() } });
+  const r = await fetch(B + '/api/media/' + encodeURIComponent(key), { headers: { authorization: 'Bearer ' + tok() } });
   if (!r.ok) return '';
   const u = URL.createObjectURL(await r.blob());
   blobs.set(key, u);
@@ -187,9 +189,9 @@ function qrView() {
   ['arafat', 'mina'].forEach((s) => ['IQ', 'EG', 'TR'].forEach((r) => { for (let c = 1; c <= 4; c++) camps.push(s + '-' + r + '-' + c); }));
   const list = S.qr || [];
   return '<header class="ph noprint"><div><h1>' + esc(L.qrTitle) + '</h1><p class="muted">' + esc(L.qrSub) + '</p></div><div class="row gap8"><select id="qrcamp">' + camps.map((c) => { const [s, r, n] = c.split('-'); return '<option value="' + c + '"' + (c === S.qrCamp ? ' selected' : '') + '>' + esc(L.sector[s] + ' › ' + L.region[r] + ' › ' + L.camp(n)) + '</option>'; }).join('') + '</select><button class="btn ghost" data-a="print">' + icon('print', 16) + esc(L.print) + '</button></div></header>' +
-    '<div class="qrgrid">' + list.map((p) => '<div class="qrc ' + p.state + '"><div class="qimg">' + (p.link ? qrSvg(location.origin + p.link, 132) : icon('ban', 40)) + '</div><strong>' + esc(nm(p.label).split(' · ')[0]) + '</strong><span class="muted small">' + esc(nm(p.label).split(' · ').slice(1).join(' · ')) + '</span>' +
+    '<div class="qrgrid">' + list.map((p) => '<div class="qrc ' + p.state + '"><div class="qimg">' + (p.link ? qrSvg(location.origin + B + p.link, 132) : icon('ban', 40)) + '</div><strong>' + esc(nm(p.label).split(' · ')[0]) + '</strong><span class="muted small">' + esc(nm(p.label).split(' · ').slice(1).join(' · ')) + '</span>' +
       '<span class="row gap6"><span class="st ' + (p.state === 'active' ? 'closed' : 'blocked') + '">' + esc(p.state === 'active' ? L.active : L.revoked) + ' · v' + p.version + '</span>' + (p.throttled ? '<span class="st blocked">' + esc(L.throttled) + '</span>' : '') + '</span>' +
-      '<span class="row gap6 noprint">' + (p.link ? '<a class="lnk" href="' + esc(p.link) + '" target="_blank" rel="noopener">' + esc(L.open) + '</a><button class="lnk" data-a="copy" data-v="' + esc(location.origin + p.link) + '">' + esc(L.copy) + '</button><button class="lnk danger" data-a="qrAct" data-v="revoke" data-id="' + esc(p.id) + '">' + esc(L.revoke) + '</button>' : '') +
+      '<span class="row gap6 noprint">' + (p.link ? '<a class="lnk" href="' + esc(B + p.link) + '" target="_blank" rel="noopener">' + esc(L.open) + '</a><button class="lnk" data-a="copy" data-v="' + esc(location.origin + B + p.link) + '">' + esc(L.copy) + '</button><button class="lnk danger" data-a="qrAct" data-v="revoke" data-id="' + esc(p.id) + '">' + esc(L.revoke) + '</button>' : '') +
       '<button class="lnk" data-a="qrAct" data-v="reissue" data-id="' + esc(p.id) + '">' + esc(L.reissue) + '</button>' + (p.throttled ? '<button class="lnk" data-a="qrAct" data-v="unthrottle" data-id="' + esc(p.id) + '">' + esc(L.unthrottle) + '</button>' : '') + '</span></div>').join('') + '</div>';
 }
 function auditView() {
@@ -275,24 +277,24 @@ async function load() {
   if (!S.me) return render();
   render();
   try {
-    const me = await api('/api/me'); S.me = me.me; S.unread = me.unread; S.rules = me.rules;
-    if (S.route === 'dashboard' || S.route === 'issues') { const [d, l] = await Promise.all([api('/api/dashboard'), api('/api/issues?scope=' + S.scope)]); S.dash = d; S.list = l.issues; }
-    else if (S.route === 'issue') { S.detail = null; render(); S.detail = await api('/api/issues/' + encodeURIComponent(S.arg)); }
-    else if (S.route === 'alerts') S.alerts = (await api('/api/notifications')).items;
-    else if (S.route === 'catalog') { const [c, o] = await Promise.all([api('/api/catalog'), api('/api/catalog/others')]); S.catalog = c; S.others = o.others; }
+    const me = await api(B + '/api/me'); S.me = me.me; S.unread = me.unread; S.rules = me.rules;
+    if (S.route === 'dashboard' || S.route === 'issues') { const [d, l] = await Promise.all([api(B + '/api/dashboard'), api(B + '/api/issues?scope=' + S.scope)]); S.dash = d; S.list = l.issues; }
+    else if (S.route === 'issue') { S.detail = null; render(); S.detail = await api(B + '/api/issues/' + encodeURIComponent(S.arg)); }
+    else if (S.route === 'alerts') S.alerts = (await api(B + '/api/notifications')).items;
+    else if (S.route === 'catalog') { const [c, o] = await Promise.all([api(B + '/api/catalog'), api(B + '/api/catalog/others')]); S.catalog = c; S.others = o.others; }
     else if (S.route === 'qr') return loadQr();
-    else if (S.route === 'audit') S.audit = (await api('/api/audit')).items;
+    else if (S.route === 'audit') S.audit = (await api(B + '/api/audit')).items;
   } catch (e) { if (e.message !== 'auth') toast(L.failed); }
   render();
 }
-async function loadQr() { try { S.qr = (await api('/api/qr?camp=' + S.qrCamp)).places; } catch (e) {} render(); }
+async function loadQr() { try { S.qr = (await api(B + '/api/qr?camp=' + S.qrCamp)).places; } catch (e) {} render(); }
 function toast(t) { S.toast = t; render(); clearTimeout(toast.t); toast.t = setTimeout(() => { S.toast = ''; render(); }, 2600); }
 function signOut(silent) {
-  if (!silent) api('/api/staff/logout', { body: {} }).catch(() => {});
+  if (!silent) api(B + '/api/staff/logout', { body: {} }).catch(() => {});
   try { localStorage.removeItem('qms.staff'); } catch (e) {}
   S.me = null; loadPeople();
 }
-async function loadPeople() { try { S.people = (await (await fetch('/api/staff/people')).json()).people; } catch (e) {} render(); }
+async function loadPeople() { try { S.people = (await (await fetch(B + '/api/staff/people')).json()).people; } catch (e) {} render(); }
 
 /* ---------- after-photo capture (camera on site) ---------- */
 async function startCap() {
@@ -334,7 +336,7 @@ async function startScan() {
     const det = new window.BarcodeDetector({ formats: ['qr_code'] });
     const step = async () => {
       if (!scanStream) return;
-      try { const r = await det.detect(v); const hit = r.find((x) => /\/q\/[A-Za-z0-9_-]{16,}/.test(x.rawValue)); if (hit) { const m = hit.rawValue.match(/\/q\/([A-Za-z0-9_-]{16,64})/); stopScan(); location.href = '/q/' + m[1]; return; } } catch (e) {}
+      try { const r = await det.detect(v); const hit = r.find((x) => /\/q\/[A-Za-z0-9_-]{16,}/.test(x.rawValue)); if (hit) { const m = hit.rawValue.match(/\/q\/([A-Za-z0-9_-]{16,64})/); stopScan(); location.href = B + '/q/' + m[1]; return; } } catch (e) {}
       scanLoop = setTimeout(step, 300);
     };
     step();
@@ -345,7 +347,7 @@ function stopScan() { clearTimeout(scanLoop); if (scanStream) { scanStream.getTr
 /* ---------- actions ---------- */
 async function doAction(type, body) {
   S.busy = true; render();
-  try { S.detail = await api('/api/issues/' + encodeURIComponent(S.arg) + '/action', { body: Object.assign({ type }, body || {}) }); S.sheet = null; toast(L.saved); api('/api/dashboard').then((d) => { S.dash = d; }).catch(() => {}); }
+  try { S.detail = await api(B + '/api/issues/' + encodeURIComponent(S.arg) + '/action', { body: Object.assign({ type }, body || {}) }); S.sheet = null; toast(L.saved); api(B + '/api/dashboard').then((d) => { S.dash = d; }).catch(() => {}); }
   catch (e) { if (S.sheet) S.sheet.err = L.err[e.code] || L.failed; else toast(L.err[e.code] || L.failed); }
   S.busy = false; render();
 }
@@ -362,8 +364,8 @@ async function sheetOk() {
     sh.note = val('sh-note');
     S.busy = true; render();
     try {
-      const up = (await api('/api/upload-intent', { body: { files: [{ type: 'image/jpeg', size: sh.blob.size }] } })).uploads[0];
-      const r = await fetch(up.url, { method: 'PUT', headers: up.headers, body: sh.blob });
+      const up = (await api(B + '/api/upload-intent', { body: { files: [{ type: 'image/jpeg', size: sh.blob.size }] } })).uploads[0];
+      const r = await fetch(B + up.url, { method: 'PUT', headers: up.headers, body: sh.blob });
       if (!r.ok) throw new Error('upload');
       S.busy = false;
       return doAction('submit', { keys: [up.key], note: sh.note, lat: sh.geo && sh.geo.lat, lng: sh.geo && sh.geo.lng });
@@ -372,10 +374,10 @@ async function sheetOk() {
   if (sh.kind === 'cat') {
     const b = { id: sh.e.id || null, place_type: val('c-type'), icon: val('c-icon'), name_en: val('c-en'), name_ar: val('c-ar'), name_tr: val('c-tr'), category: val('c-cat'), severity: val('c-sev'), sla_h: +val('c-sla') || null, contractor_id: val('c-con') || null, active: sh.e.active === 0 ? 0 : 1 };
     S.busy = true; render();
-    try { await api('/api/catalog', { body: b }); S.sheet = null; S.catType = b.place_type; await load(); toast(L.saved); } catch (e) { sh.err = L.failed; }
+    try { await api(B + '/api/catalog', { body: b }); S.sheet = null; S.catType = b.place_type; await load(); toast(L.saved); } catch (e) { sh.err = L.failed; }
     S.busy = false; return render();
   }
-  if (sh.kind === 'confirmReset') { S.busy = true; render(); try { await api('/api/reset', { body: {} }); blobs.clear(); S.sheet = null; await load(); toast(L.saved); } catch (e) { sh.err = L.failed; } S.busy = false; return render(); }
+  if (sh.kind === 'confirmReset') { S.busy = true; render(); try { await api(B + '/api/reset', { body: {} }); blobs.clear(); S.sheet = null; await load(); toast(L.saved); } catch (e) { sh.err = L.failed; } S.busy = false; return render(); }
 }
 app.addEventListener('click', async (e) => {
   if (e.target.classList && e.target.classList.contains('scrim')) { S.sheet = null; stopCap(); return render(); }   // backdrop
@@ -386,14 +388,14 @@ app.addEventListener('click', async (e) => {
   switch (a) {
     case 'lang': LANG = STR[L.otherCode] ? L.otherCode : 'en'; L = STR[LANG]; try { localStorage.setItem('qms.slang', LANG); } catch (er) {} render(); break;
     case 'login': {
-      const r = await fetch('/api/staff/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ person: v }) });
+      const r = await fetch(B + '/api/staff/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ person: v }) });
       if (!r.ok) return toast(L.failed);
       const d = await r.json(); try { localStorage.setItem('qms.staff', d.token); } catch (er) {}
       S.me = d.me; S.dash = null; S.list = null; location.hash = '#dashboard'; load(); break;
     }
     case 'signout': signOut(); break;
     case 'filter': S.status = S.status === v ? '' : v; if (S.route !== 'dashboard' && S.route !== 'issues') location.hash = '#issues'; render(); break;
-    case 'scope': S.scope = v; S.list = null; render(); try { S.list = (await api('/api/issues?scope=' + v)).issues; } catch (er) {} render(); break;
+    case 'scope': S.scope = v; S.list = null; render(); try { S.list = (await api(B + '/api/issues?scope=' + v)).issues; } catch (er) {} render(); break;
     case 'do': doAction(v); break;
     case 'dial': setTimeout(() => { S.sheet = { kind: 'call' }; render(); }, 400); break;      // after dialling, log the outcome
     case 'sheet': {
@@ -405,15 +407,15 @@ app.addEventListener('click', async (e) => {
     case 'sheetOk': sheetOk(); break;
     case 'capShoot': capShoot(); break;
     case 'capRetake': S.sheet.url = null; S.sheet.blob = null; render(); break;
-    case 'seen': await api('/api/notifications', { body: {} }); S.unread = 0; S.alerts = S.alerts.map((x) => Object.assign(x, { seen: 1 })); render(); break;
+    case 'seen': await api(B + '/api/notifications', { body: {} }); S.unread = 0; S.alerts = S.alerts.map((x) => Object.assign(x, { seen: 1 })); render(); break;
     case 'catType': S.catType = v; render(); break;
     case 'editCat': { const e2 = v ? S.catalog.entries.find((x) => x.id === v) : { place_type: S.catType, icon: 'dots', severity: 'minor', category: 'cleaning', active: 1 }; S.sheet = { kind: 'cat', e: Object.assign({}, e2) }; render(); break; }
-    case 'toggleCat': { const e2 = S.catalog.entries.find((x) => x.id === v); try { await api('/api/catalog', { body: Object.assign({}, e2, { active: e2.active ? 0 : 1 }) }); await load(); toast(L.saved); } catch (er) { toast(L.failed); } break; }
+    case 'toggleCat': { const e2 = S.catalog.entries.find((x) => x.id === v); try { await api(B + '/api/catalog', { body: Object.assign({}, e2, { active: e2.active ? 0 : 1 }) }); await load(); toast(L.saved); } catch (er) { toast(L.failed); } break; }
     case 'promote': S.sheet = { kind: 'cat', e: { place_type: S.catType, name_en: v, name_ar: v, name_tr: v, icon: 'dots', severity: 'minor', category: 'cleaning', active: 1 } }; render(); break;
-    case 'qrAct': try { await api('/api/qr/' + encodeURIComponent(b.dataset.id) + '/' + v, { body: {} }); toast(L.saved); loadQr(); } catch (er) { toast(L.failed); } break;
+    case 'qrAct': try { await api(B + '/api/qr/' + encodeURIComponent(b.dataset.id) + '/' + v, { body: {} }); toast(L.saved); loadQr(); } catch (er) { toast(L.failed); } break;
     case 'copy': try { await navigator.clipboard.writeText(v); toast(L.copied); } catch (er) {} break;
     case 'print': window.print(); break;
-    case 'openPaste': { const m = String((document.getElementById('paste') || {}).value || '').match(/\/q\/([A-Za-z0-9_-]{16,64})/); if (m) location.href = '/q/' + m[1]; break; }
+    case 'openPaste': { const m = String((document.getElementById('paste') || {}).value || '').match(/\/q\/([A-Za-z0-9_-]{16,64})/); if (m) location.href = B + '/q/' + m[1]; break; }
     case 'reset': S.sheet = { kind: 'confirmReset' }; render(); break;
   }
 });
@@ -430,14 +432,14 @@ setInterval(() => {
 setInterval(async () => {
   if (!S.me || document.hidden || S.sheet) return;
   try {
-    const me = await api('/api/me'); const changed = me.unread !== S.unread; S.unread = me.unread;
-    if (S.route === 'dashboard' || S.route === 'issues') { const [d, l] = await Promise.all([api('/api/dashboard'), api('/api/issues?scope=' + S.scope)]); S.dash = d; S.list = l.issues; render(); }
+    const me = await api(B + '/api/me'); const changed = me.unread !== S.unread; S.unread = me.unread;
+    if (S.route === 'dashboard' || S.route === 'issues') { const [d, l] = await Promise.all([api(B + '/api/dashboard'), api(B + '/api/issues?scope=' + S.scope)]); S.dash = d; S.list = l.issues; render(); }
     else if (changed) render();
   } catch (e) {}
 }, 15000);
 
 (async function boot() {
-  if (tok()) { try { const me = await api('/api/me'); S.me = me.me; S.rules = me.rules; S.unread = me.unread; } catch (e) { S.me = null; } }
+  if (tok()) { try { const me = await api(B + '/api/me'); S.me = me.me; S.rules = me.rules; S.unread = me.unread; } catch (e) { S.me = null; } }
   if (!S.me) return loadPeople();
   fromHash();
 })();

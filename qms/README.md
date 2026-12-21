@@ -1,11 +1,11 @@
 # HAJJ 360 · QMS (v2)
 
-Separate from the command-center demo in the repository root: its own Cloudflare Worker (`hajj360-qms`), its own D1 database and its own media store. Phase 1 runs on mock data (Arafat and Mina, 3 regions, 4 camps each, 18 places per camp).
+Served at **`/qms`** on the `hajj360-demo` Worker (routing in `worker/index.js`), with its own D1 database (`hajj360-qms`, binding `QMS_DB`) and its own KV media store (`hajj360-qms-media`, binding `QMS_MEDIA`). Code: `qms/src`; pages: `public/qms`. Phase 1 runs on mock data (Arafat and Mina, 3 regions, 4 camps each, 18 places per camp).
 
 | Link | Who |
 |---|---|
-| `/` | Staff app (Camp Manager, Region Supervisor, GM, GPM). Phase 1 sign-in picks a mock person. Arabic by default, English toggle. |
-| `/q/{token}` | Public problem report from a QR tag (EN / AR / TR). Staff who are signed in on the same phone get a staff report instead (status Open at once, their name recorded). |
+| `/qms/` | Staff app (Camp Manager, Region Supervisor, GM, GPM). Phase 1 sign-in picks a mock person. Arabic by default, English toggle. |
+| `/qms/q/{token}` | Public problem report from a QR tag (EN / AR / TR). Staff who are signed in on the same phone get a staff report instead (status Open at once, their name recorded). |
 
 ## Business rules (Final flow)
 - The QR tells the place and its type (tent, toilet block, kitchen, generator, water tank). The type decides the quick choices. Every type ends with **Others**.
@@ -31,8 +31,8 @@ Separate from the command-center demo in the repository root: its own Cloudflare
 **Phase 2 items:** antivirus scanning and perceptual hashing need an external scanning service (Workers cannot run ClamAV/ffprobe); real Turnstile keys; the QR secret as a Worker secret; real places, people and contractors.
 
 ## Go-live settings
-- `TURNSTILE_SITE_KEY` (var) and `TURNSTILE_SECRET` (secret) — the config ships Cloudflare's always-pass test key.
-- `QR_SECRET` (secret, optional) — otherwise a random secret is generated and kept in the database. Changing it changes every printed QR code.
+- `QMS_TURNSTILE_SITE_KEY` (var) and `QMS_TURNSTILE_SECRET` (secret) — the config ships Cloudflare's always-pass test key.
+- `QMS_QR_SECRET` (secret, optional) — otherwise a random secret is generated and kept in the database. Changing it changes every printed QR code.
 
 ## Deploy
-Cloudflare → Workers & Pages → Create → Import a repository → this repository, **Root directory `qms`**, Worker name `hajj360-qms`. The D1 database and KV store are created on the first deploy. The 5-minute cron (SLA escalation, cleanup) comes from `wrangler.jsonc`.
+Every push to `main` deploys through Workers Builds with the root `wrangler.jsonc` (bindings, cron every 5 minutes).

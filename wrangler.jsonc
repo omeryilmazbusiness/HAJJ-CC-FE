@@ -10,7 +10,7 @@
     "directory": "./public",
     "binding": "ASSETS",
     "html_handling": "auto-trailing-slash",
-    "run_worker_first": ["/api/*"]
+    "run_worker_first": ["/api/*", "/qms", "/qms/*"]
   },
   "ai": { "binding": "AI" },
   "d1_databases": [
@@ -18,6 +18,19 @@
       "binding": "DB",
       "database_name": "hajj360-demo",
       "database_id": "f92e1ae5-6560-4ba7-a467-163d712668ab"
+    },
+    // HAJJ 360 · QMS (served under /qms), separate database
+    {
+      "binding": "QMS_DB",
+      "database_name": "hajj360-qms",
+      "database_id": "6199b397-97c3-4476-a93e-a98110874a2c"
     }
-  ]
+  ],
+  "kv_namespaces": [{ "binding": "QMS_MEDIA", "id": "2bd93b57549f4d46a41e3e6a0015fc36" }],
+  // QMS: SLA escalation, overdue alerts and cleanup every 5 minutes
+  "triggers": { "crons": ["*/5 * * * *"] },
+  "vars": {
+    // Cloudflare Turnstile test key (always passes) — replace before going live; set QMS_TURNSTILE_SECRET as a secret
+    "QMS_TURNSTILE_SITE_KEY": "1x00000000000000000000AA"
+  }
 }

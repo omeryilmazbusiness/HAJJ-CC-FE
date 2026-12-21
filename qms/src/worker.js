@@ -801,7 +801,7 @@ export default {
       }
       // public QR landing: always the reporter page; no shared caching
       if (path.startsWith('/q/')) {
-        const r = await env.ASSETS.fetch(new Request(new URL('/report.html', url).toString()));
+        const r = await env.ASSETS.fetch(new Request(new URL('/report', url).toString()));
         return withHeaders(r, { 'Cache-Control': 'private, no-store' });
       }
       const r = await env.ASSETS.fetch(req);

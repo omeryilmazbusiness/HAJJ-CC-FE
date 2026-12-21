@@ -1,5 +1,7 @@
 // HAJJ 360 · public problem report (scan → pick → capture → review → send)
 import { icon, TINT, esc } from './icons.js';
+// served under /qms on the shared Worker
+const B = location.pathname.startsWith('/qms') ? '/qms' : '';
 
 const STR = {
   en: { title: 'Report a problem', others: 'Others', othersTitle: 'Others', othersSub: 'Tell us what the problem is, then add a photo or a short video.', pname: 'Problem name', pnamePh: 'e.g. Broken tent zipper', quick: 'Quick suggestions', cont: 'Continue to camera',
@@ -25,7 +27,7 @@ const STR = {
     staffAs: 'Personel bildirimi:', staffApp: 'Personel uygulamasını aç', viewOnly: 'Yalnızca görüntüleme: rolünüz bildirim oluşturamaz.', openHere: 'Buradaki açık sorunlar', lang: 'Dil' }
 };
 const LANG_NAME = { en: 'English', ar: 'العربية', tr: 'Türkçe' };
-const token = location.pathname.split('/').filter(Boolean)[1] || '';
+const token = location.pathname.split('/').filter(Boolean).pop() || '';
 let lang = (() => { try { const s = localStorage.getItem('qms.lang'); if (STR[s]) return s; } catch (e) {} const n = (navigator.language || 'en').slice(0, 2); return STR[n] ? n : 'en'; })();
 let L = STR[lang];
 const staffTok = (() => { try { return localStorage.getItem('qms.staff') || ''; } catch (e) { return ''; } })();
@@ -43,16 +45,16 @@ async function load() {
   document.documentElement.lang = lang; document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
   try {
     if (staffTok) {
-      const r = await fetch('/api/place/' + encodeURIComponent(token), { headers: { authorization: 'Bearer ' + staffTok } });
+      const r = await fetch(B + '/api/place/' + encodeURIComponent(token), { headers: { authorization: 'Bearer ' + staffTok } });
       if (r.ok) {
         const d = await r.json();
-        const me = await (await fetch('/api/me', { headers: { authorization: 'Bearer ' + staffTok } })).json();
+        const me = await (await fetch(B + '/api/me', { headers: { authorization: 'Bearer ' + staffTok } })).json();
         S.staff = { me: me.me, canReport: d.canReport, open: d.open };
         S.data = { place: d.place, choices: d.choices, others: d.others };
         S.view = 'home'; return render();
       }
     }
-    const r = await fetch('/api/q/' + encodeURIComponent(token));
+    const r = await fetch(B + '/api/q/' + encodeURIComponent(token));
     if (!r.ok) { S.view = 'fatal'; S.err = r.status === 410 ? L.errGone : r.status === 429 ? L.errRate : r.status === 404 ? L.errNotFound : L.errGeneric; return render(); }
     S.data = await r.json();
     S.view = 'home';
@@ -68,9 +70,9 @@ function langBtn() {
 }
 function home() {
   const d = S.data;
-  const staffBar = S.staff ? '<div class="staff">' + icon('shield', 16) + '<span>' + esc(L.staffAs + ' ' + S.staff.me.name) + '</span><a href="/#issues">' + esc(L.staffApp) + '</a></div>' +
+  const staffBar = S.staff ? '<div class="staff">' + icon('shield', 16) + '<span>' + esc(L.staffAs + ' ' + S.staff.me.name) + '</span><a href="' + B + '/#issues">' + esc(L.staffApp) + '</a></div>' +
     (S.staff.canReport ? '' : '<div class="err">' + esc(L.viewOnly) + '</div>') +
-    (S.staff.open && S.staff.open.length ? '<div class="openlist">' + esc(L.openHere) + ': ' + S.staff.open.map((i) => '<a style="color:var(--cyan2)" href="/#issue/' + esc(i.id) + '">' + esc(i.ref + ' · ' + nm(i.title)) + '</a>').join(', ') + '</div>' : '') : '';
+    (S.staff.open && S.staff.open.length ? '<div class="openlist">' + esc(L.openHere) + ': ' + S.staff.open.map((i) => '<a style="color:var(--cyan2)" href="' + B + '/#issue/' + esc(i.id) + '">' + esc(i.ref + ' · ' + nm(i.title)) + '</a>').join(', ') + '</div>' : '') : '';
   return '<main class="scr"><div class="brand"><i></i>HAJJ 360</div><div class="top"><div><h1>' + esc(L.title) + '</h1><div class="place">' + icon('tent', 20) + '<span>' + esc(nm(d.place.label)) + '</span></div></div>' + langBtn() + '</div>' + staffBar +
     '<div class="grid">' + d.choices.map((c) => '<button class="choice" data-a="pick" data-v="' + esc(c.id) + '"' + (S.staff && !S.staff.canReport ? ' disabled' : '') + '><span class="ico" style="background:' + (TINT[c.icon] || '#cbd5e1') + '22;color:' + (TINT[c.icon] || '#cbd5e1') + '">' + icon(c.icon, 30) + '</span>' + esc(nm(c.name)) + '</button>').join('') + '</div>' +
     '<button class="others" data-a="others"' + (S.staff && !S.staff.canReport ? ' disabled' : '') + '><span class="ico">' + icon('dots', 26) + '</span><span class="grow">' + esc(L.others) + '</span><span class="flipx" style="display:flex">' + icon('chev', 24) + '</span></button></main>';
@@ -272,12 +274,12 @@ async function send(auto) {
     if (!S.idem) S.idem = crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now();
     if (S.staff) {
       const H = { 'content-type': 'application/json', authorization: 'Bearer ' + staffTok };
-      let r = await call('/api/upload-intent', { method: 'POST', headers: H, body: JSON.stringify({ files }) });
+      let r = await call(B + '/api/upload-intent', { method: 'POST', headers: H, body: JSON.stringify({ files }) });
       if (!r.ok) throw Object.assign(new Error('x'), { status: r.status, code: (await r.json().catch(() => ({}))).error });
       const up = (await r.json()).uploads[0];
-      r = await call(up.url, { method: 'PUT', headers: up.headers, body: m.blob });
+      r = await call(B + up.url, { method: 'PUT', headers: up.headers, body: m.blob });
       if (!r.ok) throw Object.assign(new Error('x'), { status: r.status });
-      r = await call('/api/report', { method: 'POST', headers: H, body: JSON.stringify({ token, catalogId: S.choice ? S.choice.id : null, name: S.choice ? '' : S.name, note: S.note, keys: [up.key] }) });
+      r = await call(B + '/api/report', { method: 'POST', headers: H, body: JSON.stringify({ token, catalogId: S.choice ? S.choice.id : null, name: S.choice ? '' : S.name, note: S.note, keys: [up.key] }) });
       if (!r.ok) throw Object.assign(new Error('x'), { status: r.status, code: (await r.json().catch(() => ({}))).error });
       const d = await r.json();
       S.ref = d.ref; S.steps = { received: true, check: 'done', sent: true };
@@ -285,21 +287,21 @@ async function send(auto) {
       // one-tap bot check → 8-minute single-use session → signed upload → report
       if (!S.session || S.session.expires - Date.now() < 30e3) {
         const t = await turnstileToken();
-        const r = await call('/api/q/' + encodeURIComponent(token) + '/session', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ turnstile: t }) });
+        const r = await call(B + '/api/q/' + encodeURIComponent(token) + '/session', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ turnstile: t }) });
         if (!r.ok) throw Object.assign(new Error('x'), { status: r.status, code: (await r.json().catch(() => ({}))).error });
         S.session = await r.json();
       }
       const SH = { 'content-type': 'application/json', 'x-session': S.session.session };
       if (!S.upKey) {
-        let r = await call('/api/q/' + encodeURIComponent(token) + '/upload-intent', { method: 'POST', headers: SH, body: JSON.stringify({ files }) });
+        let r = await call(B + '/api/q/' + encodeURIComponent(token) + '/upload-intent', { method: 'POST', headers: SH, body: JSON.stringify({ files }) });
         if (!r.ok) throw Object.assign(new Error('x'), { status: r.status, code: (await r.json().catch(() => ({}))).error });
         const up = (await r.json()).uploads[0];
         let put = null;
-        for (let k = 0; k < 10; k++) { try { put = await fetch(up.url, { method: 'PUT', headers: up.headers, body: m.blob }); if (put.ok) break; } catch (e) {} await new Promise((res) => setTimeout(res, 400 * (k + 1))); }
+        for (let k = 0; k < 10; k++) { try { put = await fetch(B + up.url, { method: 'PUT', headers: up.headers, body: m.blob }); if (put.ok) break; } catch (e) {} await new Promise((res) => setTimeout(res, 400 * (k + 1))); }
         if (!put || !put.ok) throw Object.assign(new Error('x'), { status: put ? put.status : 0 });
         S.upKey = up.key;
       }
-      const r = await call('/api/q/' + encodeURIComponent(token) + '/issues', { method: 'POST', headers: Object.assign({ 'idempotency-key': S.idem }, SH),
+      const r = await call(B + '/api/q/' + encodeURIComponent(token) + '/issues', { method: 'POST', headers: Object.assign({ 'idempotency-key': S.idem }, SH),
         body: JSON.stringify({ catalogId: S.choice ? S.choice.id : null, name: S.choice ? '' : S.name, note: S.note, keys: [S.upKey], lang }) });
       if (!r.ok) {
         const code = (await r.json().catch(() => ({}))).error;
@@ -324,7 +326,7 @@ async function pollTrack() {
   for (let k = 0; k < 40 && S.track; k++) {
     await new Promise((res) => setTimeout(res, k < 5 ? 1200 : 3000));
     try {
-      const r = await fetch('/api/track/' + S.track);
+      const r = await fetch(B + '/api/track/' + S.track);
       if (!r.ok) return;
       S.steps = await r.json();
       if (S.view === 'thanks') render();

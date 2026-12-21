@@ -1,3 +1,4 @@
+import qms from '../qms/src/worker.js';
 // HAJJ 360 API — stores the demo's records in Cloudflare D1 and serves the static site.
 //   GET  /api/data[?since=ms]  all records, or only those changed after `since`
 //   POST /api/write  {ops:[...]}  set / update (dotted paths) / push to array
@@ -226,8 +227,27 @@ async function aiStatus(env) {
   return json(res);
 }
 
+// HAJJ 360 · QMS lives under /qms with its own D1 database and KV media store.
+function qmsEnv(env) {
+  return {
+    DB: env.QMS_DB, MEDIA: env.QMS_MEDIA,
+    TURNSTILE_SITE_KEY: env.QMS_TURNSTILE_SITE_KEY, TURNSTILE_SECRET: env.QMS_TURNSTILE_SECRET, QR_SECRET: env.QMS_QR_SECRET,
+    // the QMS asks for /x; its files live at /qms/x
+    ASSETS: { fetch: (r) => { const u = new URL(typeof r === 'string' ? r : r.url); u.pathname = '/qms' + u.pathname; return env.ASSETS.fetch(new Request(u.toString(), { method: 'GET', headers: r.headers })); } }
+  };
+}
+function toQms(req, url) {
+  const u = new URL(req.url);
+  u.pathname = url.pathname.slice(4) || '/';
+  return new Request(u.toString(), req);
+}
+
 export default {
-  async fetch(req, env) {
+  async scheduled(evt, env, ctx) { if (env.QMS_DB) await qms.scheduled(evt, qmsEnv(env), ctx); },
+  async fetch(req, env, ctx) {
+    const qu = new URL(req.url);
+    if (qu.pathname === '/qms') return Response.redirect(qu.origin + '/qms/', 301);
+    if (qu.pathname.startsWith('/qms/')) return qms.fetch(toQms(req, qu), qmsEnv(env), ctx);
     const url = new URL(req.url);
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
     try {
