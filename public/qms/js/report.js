@@ -30,7 +30,8 @@ const LANG_NAME = { en: 'English', ar: 'العربية', tr: 'Türkçe' };
 const token = location.pathname.split('/').filter(Boolean).pop() || '';
 let lang = (() => { try { const s = localStorage.getItem('qms.lang'); if (STR[s]) return s; } catch (e) {} const n = (navigator.language || 'en').slice(0, 2); return STR[n] ? n : 'en'; })();
 let L = STR[lang];
-const staffTok = (() => { try { return localStorage.getItem('qms.staff') || ''; } catch (e) { return ''; } })();
+// ?public forces the pilgrim view even on a phone where staff are signed in
+const staffTok = new URLSearchParams(location.search).has('public') ? '' : (() => { try { return localStorage.getItem('qms.staff') || ''; } catch (e) { return ''; } })();
 const S = { view: 'loading', data: null, choice: null, name: '', note: '', mode: 'photo', media: null, err: '', menu: false, sending: false, ref: null, track: null, steps: null, staff: null, idem: null, session: null };
 const app = document.getElementById('app');
 let stream = null, facing = 'environment', recorder = null, recTimer = null, recStart = 0, torch = false;

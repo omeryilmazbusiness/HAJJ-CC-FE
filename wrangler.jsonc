@@ -10,7 +10,7 @@
     "directory": "./public",
     "binding": "ASSETS",
     "html_handling": "auto-trailing-slash",
-    "run_worker_first": ["/api/*", "/qms", "/qms/*"]
+    "run_worker_first": ["/api/*", "/qms", "/qms/*", "/report", "/report/"]
   },
   "ai": { "binding": "AI" },
   "d1_databases": [

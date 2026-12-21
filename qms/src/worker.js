@@ -799,6 +799,13 @@ export default {
         if (parts[1] === 'config') return json({ turnstile: env.TURNSTILE_SITE_KEY || '1x00000000000000000000AA' });
         return await staffApi(env, req, ctx, parts, url);
       }
+      // public demo link: opens the reporter page for Tent 10 · Camp 1 · Iraq · Arafat (its current active tag)
+      if (path === '/demo-report') {
+        await ensure(env);
+        const cur = await env.DB.prepare("SELECT version FROM qr WHERE place_id = ? AND state = 'active' ORDER BY version DESC LIMIT 1").bind('arafat-IQ-1-T10').first();
+        if (!cur) return fail('gone', 410);
+        return withHeaders(new Response(null, { status: 302, headers: { Location: (url.searchParams.get('base') === 'qms' ? '/qms' : '') + '/q/' + await qrToken(env, 'arafat-IQ-1-T10', cur.version) + '?public', 'Cache-Control': 'private, no-store' } }));
+      }
       // public QR landing: always the reporter page; no shared caching
       if (path.startsWith('/q/')) {
         const r = await env.ASSETS.fetch(new Request(new URL('/report', url).toString()));

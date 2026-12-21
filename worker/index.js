@@ -247,6 +247,8 @@ export default {
   async fetch(req, env, ctx) {
     const qu = new URL(req.url);
     if (qu.pathname === '/qms') return Response.redirect(qu.origin + '/qms/', 301);
+    // public "report a problem" link for anyone (no staff sign-in)
+    if (qu.pathname === '/report' || qu.pathname === '/report/') { const u = new URL(req.url); u.pathname = '/demo-report'; u.search = '?base=qms'; return qms.fetch(new Request(u.toString(), req), qmsEnv(env), ctx); }
     if (qu.pathname.startsWith('/qms/')) return qms.fetch(toQms(req, qu), qmsEnv(env), ctx);
     const url = new URL(req.url);
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
