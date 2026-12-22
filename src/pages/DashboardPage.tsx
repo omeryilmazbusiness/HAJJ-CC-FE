@@ -1,6 +1,7 @@
-import { Suspense, lazy, useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState, type ComponentType } from 'react';
 import { REQUIRED_PROFILE } from '../auth/apiClient';
 import { useAuth } from '../auth/AuthContext';
+import type { Sector, ShellProps } from '../dc/types';
 import { useLocale } from '../i18n/LocaleContext';
 
 // The command center is a large, animation-heavy view: keep it out of the login bundle.
@@ -24,6 +25,16 @@ const ROUTES: Record<string, View> = {
   '11_Contractor_Field_Command.dc.html': 'contractor',
 };
 
+const SCREENS: Record<View, ComponentType<ShellProps>> = {
+  main: GpmDashboard,
+  dash2: Dashboard2,
+  camp: CampChecklist,
+  qms: QmsKanban,
+  tasks: TasksBoard,
+  taskDetail: TaskDetail,
+  contractor: ContractorCommand,
+};
+
 const DENIED = {
   en: {
     title: 'Access restricted',
@@ -42,6 +53,7 @@ export function DashboardPage() {
   const { locale, isRtl, t, setLocale } = useLocale();
   const [signingOut, setSigningOut] = useState(false);
   const [view, setView] = useState<View>('main');
+  const [sector, setSector] = useState<Sector>('Arafat');
   const onNavigate = (target: string) => {
     const next = ROUTES[target];
     if (next) setView(next);
@@ -90,6 +102,19 @@ export function DashboardPage() {
     );
   }
 
+  const shell: ShellProps = {
+    lang: locale,
+    onToggleLang: () => setLocale(locale === 'en' ? 'ar' : 'en'),
+    onNavigate,
+    sector,
+    onSector: setSector,
+    userName: user?.full_name || t.dashboard.accountLabel,
+    userEmail: user?.email,
+    signingOut,
+    onSignOut: (all) => void handleLogout(all),
+  };
+  const Screen = SCREENS[view];
+
   return (
     <Suspense
       fallback={
@@ -101,77 +126,7 @@ export function DashboardPage() {
         </main>
       }
     >
-      {view === 'dash2' ? (
-        <Dashboard2
-        lang={locale}
-        onToggleLang={() => setLocale(locale === 'en' ? 'ar' : 'en')}
-        onNavigate={onNavigate}
-        userName={user?.full_name || t.dashboard.accountLabel}
-        userEmail={user?.email}
-        signingOut={signingOut}
-        onSignOut={(all: boolean) => void handleLogout(all)}
-        />
-      ) : view === 'camp' ? (
-        <CampChecklist
-        lang={locale}
-        onToggleLang={() => setLocale(locale === 'en' ? 'ar' : 'en')}
-        onNavigate={onNavigate}
-        userName={user?.full_name || t.dashboard.accountLabel}
-        userEmail={user?.email}
-        signingOut={signingOut}
-        onSignOut={(all: boolean) => void handleLogout(all)}
-        />
-      ) : view === 'qms' ? (
-        <QmsKanban
-        lang={locale}
-        onToggleLang={() => setLocale(locale === 'en' ? 'ar' : 'en')}
-        onNavigate={onNavigate}
-        userName={user?.full_name || t.dashboard.accountLabel}
-        userEmail={user?.email}
-        signingOut={signingOut}
-        onSignOut={(all: boolean) => void handleLogout(all)}
-        />
-      ) : view === 'tasks' ? (
-        <TasksBoard
-        lang={locale}
-        onToggleLang={() => setLocale(locale === 'en' ? 'ar' : 'en')}
-        onNavigate={onNavigate}
-        userName={user?.full_name || t.dashboard.accountLabel}
-        userEmail={user?.email}
-        signingOut={signingOut}
-        onSignOut={(all: boolean) => void handleLogout(all)}
-        />
-      ) : view === 'taskDetail' ? (
-        <TaskDetail
-        lang={locale}
-        onToggleLang={() => setLocale(locale === 'en' ? 'ar' : 'en')}
-        onNavigate={onNavigate}
-        userName={user?.full_name || t.dashboard.accountLabel}
-        userEmail={user?.email}
-        signingOut={signingOut}
-        onSignOut={(all: boolean) => void handleLogout(all)}
-        />
-      ) : view === 'contractor' ? (
-        <ContractorCommand
-        lang={locale}
-        onToggleLang={() => setLocale(locale === 'en' ? 'ar' : 'en')}
-        onNavigate={onNavigate}
-        userName={user?.full_name || t.dashboard.accountLabel}
-        userEmail={user?.email}
-        signingOut={signingOut}
-        onSignOut={(all: boolean) => void handleLogout(all)}
-        />
-      ) : (
-        <GpmDashboard
-        lang={locale}
-        onToggleLang={() => setLocale(locale === 'en' ? 'ar' : 'en')}
-        onNavigate={onNavigate}
-        userName={user?.full_name || t.dashboard.accountLabel}
-        userEmail={user?.email}
-        signingOut={signingOut}
-        onSignOut={(all: boolean) => void handleLogout(all)}
-        />
-      )}
+      <Screen {...shell} />
     </Suspense>
   );
 }

@@ -2,30 +2,17 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import './dashboard.css';
 import { MAP_URL } from './assets';
 import { css } from './css';
+import type { Sector, ShellProps } from '../dc/types';
+import { GpmHeader } from '../shell/GpmHeader';
 import { buildView, type Ctl, type DashState } from './viewModel';
-
-export interface GpmDashboardProps {
-  lang: 'en' | 'ar';
-  onToggleLang: () => void;
-  onNavigate?: (dashboardId: string) => void;
-  userName: string;
-  userEmail?: string | null;
-  signingOut: boolean;
-  onSignOut: (allDevices: boolean) => void;
-}
 
 const STAGE_W = 1920;
 const STAGE_H = 1080;
 
 const INITIAL: DashState = {
   lang: 'en', sector: 'Arafat', slide: 1, paused: false, rfocus: 0, rhover: false, rhold: 0, chartI: -1,
-  sp: 0, spTick: 0, isx: 0, isTick: 0, cpx: 0, cpTick: 0, rgx: 0, rgTick: 0, clk: 0, dsOpen: false, opOpen: false,
+  sp: 0, spTick: 0, isx: 0, isTick: 0, cpx: 0, cpTick: 0, rgx: 0, rgTick: 0,
 };
-
-const LABELS = {
-  en: { signOut: 'Sign out', signOutAll: 'Sign out of all devices', role: 'GPM' },
-  ar: { signOut: 'تسجيل الخروج', signOutAll: 'تسجيل الخروج من جميع الأجهزة', role: 'مدير المشروع العام' },
-} as const;
 
 const noNav = (e: MouseEvent) => e.preventDefault();
 
@@ -33,9 +20,10 @@ function fitScale() {
   return Math.min(window.innerWidth / STAGE_W, window.innerHeight / STAGE_H);
 }
 
-export function GpmDashboard({ lang, onToggleLang, onNavigate, userName, userEmail, signingOut, onSignOut }: GpmDashboardProps) {
-  const [state, setState] = useState<DashState>(INITIAL);
-  const stateRef = useRef<DashState>(INITIAL);
+export function GpmDashboard(shell: ShellProps) {
+  const { lang, onSector } = shell;
+  const [state, setState] = useState<DashState>(() => ({ ...INITIAL, sector: shell.sector, slide: shell.sector === 'Mina' ? 0 : 1 }));
+  const stateRef = useRef<DashState>(state);
   const ctlRef = useRef<Ctl | null>(null);
   const [scale, setScale] = useState(fitScale);
 
@@ -47,10 +35,9 @@ export function GpmDashboard({ lang, onToggleLang, onNavigate, userName, userEma
   if (!ctlRef.current) {
     const now = Date.now();
     ctlRef.current = {
-      t0: now + ((15 * 24 + 22) * 60 + 42) * 60000,
       rm: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
       dc: {},
-      nCar: now + 4200, nReg: now + 2400, nSp: now + 4600, nIs: now + 5400, nCp: now + 6500, nRg: now + 3200, nClk: now + 20000,
+      nCar: now + 4200, nReg: now + 2400, nSp: now + 4600, nIs: now + 5400, nCp: now + 6500, nRg: now + 3200,
       cpHover: false, rgHover: false, isHover: false, spHover: false,
       state: () => stateRef.current,
       patch,
@@ -75,7 +62,6 @@ export function GpmDashboard({ lang, onToggleLang, onNavigate, userName, userEma
       const s = stateRef.current;
       const p: Partial<DashState> = {};
       let ch = false;
-      if (n >= ctl.nClk) { ctl.nClk = n + 20000; p.clk = s.clk + 1; ch = true; }
       if (!ctl.rm) {
         if (n >= ctl.nCar) { ctl.nCar = n + 4200; if (!s.paused) { p.slide = (s.slide + 1) % 5; ch = true; } }
         if (n >= ctl.nReg && !s.rhover && n >= s.rhold) { ctl.nReg = n + 2400; }
@@ -96,30 +82,16 @@ export function GpmDashboard({ lang, onToggleLang, onNavigate, userName, userEma
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
-  // Escape closes the operator menu.
-  useEffect(() => {
-    if (!state.opOpen) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') patch({ opOpen: false }); };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [state.opOpen, patch]);
-
   const v = useMemo(() => buildView({ ...state, lang }, ctl), [state, lang, ctl]);
   const {
-    t, tel, kpis, k5, k6, tabCls, dashItems, navRest, dsT, dsCls, dsExp, dsToggle, dsLeave, ctxTabs, enSty, arSty, opIni,
+    t, kpis, k5, k6, tabCls,
     regions, rgCls, rgEnter, rgLeave, rgSty, rgc, rgFx, rgCount, rgPager,
     polys, bgSty, pause, resume, retCls, retSty, pillCls, pillSty, pillDot, pillPct, cur, callout, geoLat, geoLon, prev, next, dots,
     tj, issueTabs, critN, tiles, issueItems, cats, isOn, isEnter, isLeave, isSty, isc, isCls, isCount, isPager,
     cpSty, cpEnter, cpLeave, cpc, cpCls, cpCount, cpPager, spSty, spEnter, spLeave, spc, spCls, spCount, spPager,
     remItems, annItems, dir, rootCls, rootSty
   } = v;
-  const L = LABELS[lang];
-  const tt = { ...t, signOut: L.signOut, signOutAll: L.signOutAll };
-  const opOpen = state.opOpen;
-  const toggleOp = () => patch({ opOpen: !stateRef.current.opOpen });
-  const closeOp = () => { if (stateRef.current.opOpen) patch({ opOpen: false }); };
-  const opLabel = `${t.profile} · ${L.role}`;
-  const toggleLang = onToggleLang;
+  const pickSector = (n: Sector) => { ctl.setSector(n); onSector(n); };
 
   const ox = (window.innerWidth - STAGE_W * scale) / 2;
   const oy = (window.innerHeight - STAGE_H * scale) / 2;
@@ -127,7 +99,7 @@ export function GpmDashboard({ lang, onToggleLang, onNavigate, userName, userEma
   return (
     <div className="hx">
       <div className="hx-stage" style={{ transform: `translate(${ox}px, ${oy}px) scale(${scale})` }}>
-        <div dir={dir} className={rootCls} style={css(rootSty)}><div style={css("height:100%;display:flex;flex-direction:column")}><header style={css("position:relative;height:56px;flex:none;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;padding:0 24px;border-bottom:1px solid rgba(255,255,255,.06);background:#080C14;z-index:40")}><div style={css("display:flex;align-items:center;gap:20px;min-width:0")}><span style={css("font-size:17px;font-weight:800;letter-spacing:.2em")}>HAJJ 360</span><div role="group" aria-label="Sector" style={css("display:flex;gap:2px")}>{ctxTabs.map((c: any, _i: number) => (<Fragment key={_i}><button type="button" aria-pressed={c.sel} aria-label={c.label} title={c.label} onClick={c.on} style={css(c.sty)}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={css(c.icoSty)}><path d={c.d}></path></svg>{c.showLbl && (<><span style={css(c.lblSty)}>{c.label}</span></>)}</button></Fragment>))}</div></div><div style={css("display:flex;align-items:center;justify-content:center;gap:22px;min-width:0")}><nav aria-label="Global quick navigation" style={css("display:flex;align-items:center;gap:6px")}><div className={dsCls} onMouseLeave={dsLeave}><button type="button" className="dsb" aria-haspopup="true" aria-expanded={dsExp} aria-label={dsT.switcher} title={dsT.switcher} onClick={dsToggle}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"></path></svg></button><div className="dsp" role="menu" aria-label={dsT.switcher}><span className="dst">{dsT.title}</span>{dashItems.map((dsh: any, _i: number) => (<Fragment key={_i}><a role="menuitem" href="#" onClick={(e: MouseEvent) => { e.preventDefault(); onNavigate && onNavigate(dsh.id); }} className={dsh.cls} aria-current={dsh.cur}><span className="dsn">{dsh.n}</span><span className="dsx"><span className="dsl">{dsh.label}</span><span className="dss">{dsh.sub}</span></span></a></Fragment>))}</div></div>{navRest.map((n: any, _i: number) => (<Fragment key={_i}><a href="#" onClick={(e: MouseEvent) => { e.preventDefault(); onNavigate && onNavigate(n.href); }} aria-label={n.label} title={n.label} style={css(n.sty)}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={n.d}></path></svg></a></Fragment>))}</nav></div><i className="hscan" aria-hidden="true"></i><div style={css("display:flex;align-items:center;gap:18px;justify-self:end")}><div className="tel">{tel.map((tl: any, _i: number) => (<Fragment key={_i}><span className="tls" style={css(tl.sep)}></span><span className="tli" title={tl.lab}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke={tl.col} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={css("flex:none")}><path d={tl.d}></path></svg><span className="tlv" style={css("font-size:16px")}>{tl.val}</span></span></Fragment>))}</div><span className="tls" style={css("margin:0 4px")}></span><button type="button" onClick={toggleLang} aria-label={t.langLabel} title={t.langLabel} style={css("display:flex;align-items:center;gap:8px;min-height:36px;padding:0 12px;border:0;border-radius:999px;background:rgba(255,255,255,.04);cursor:pointer;font-weight:600;font-size:13px;line-height:16px;font-family:inherit;transition:background .2s")}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={css("flex:none")}><path d="M12 3a9 9 0 100 18 9 9 0 000-18zM3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"></path></svg><span style={css(enSty)}>EN</span><span style={css("width:1px;height:14px;background:rgba(255,255,255,.18)")}></span><span style={css(arSty)}>عربي</span></button><span className={`op hx-op${opOpen ? ' open' : ''}`} onMouseLeave={closeOp} aria-live="off" style={css("position:relative;display:flex;align-items:center;gap:0;min-height:48px;color:#A3B1C6")}><span className="opw" style={css("position:relative;width:44px;height:44px;display:flex;align-items:center;justify-content:center")}><svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true" style={css("position:absolute;inset:0;overflow:visible")}><circle cx="22" cy="22" r="20.5" fill="none" stroke="rgba(176,210,236,.18)" strokeWidth=".7"></circle><g className="opo"><circle cx="22" cy="22" r="18" fill="none" stroke="rgba(176,210,236,.22)" strokeWidth="1"></circle></g><g className="opa"><circle cx="22" cy="22" r="20.5" fill="none" stroke="#38BDF8" strokeWidth="1.2" strokeLinecap="round" strokeDasharray="26 103"></circle></g></svg><span className="opi" style={css("position:relative;font-size:12px;font-weight:600;letter-spacing:.08em;color:#E2E8F0")}>{opIni}</span><i className="dot" aria-hidden="true" style={css("position:absolute;bottom:5px;inset-inline-end:5px;width:5px;height:5px;background:#34D399;animation:pulse 3.6s infinite 1.2s")}></i></span><svg className="opc mir" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={css("margin-inline-start:2px")}><path d="M6 9l6 6 6-6"></path></svg><button type="button" className="hx-opbtn" aria-haspopup="menu" aria-expanded={opOpen} aria-label={opLabel} title={opLabel} onClick={toggleOp} /><div className="hx-menu" role="menu" aria-label={opLabel}><div className="hx-who"><b>{userName}</b>{userEmail && <span>{userEmail}</span>}</div><button type="button" role="menuitem" className="hx-item" disabled={signingOut} onClick={() => onSignOut(false)}>{tt.signOut}</button><button type="button" role="menuitem" className="hx-item" disabled={signingOut} onClick={() => onSignOut(true)}>{tt.signOutAll}</button></div></span></div></header><div style={css("flex:1;min-height:0;padding:14px 20px 12px;display:flex;flex-direction:column;gap:12px")}>
+        <div dir={dir} className={rootCls} style={css(rootSty)}><div style={css("height:100%;display:flex;flex-direction:column")}><GpmHeader {...shell} active="main" onSector={pickSector} /><div style={css("flex:1;min-height:0;padding:14px 20px 12px;display:flex;flex-direction:column;gap:12px")}>
 <div role="group" aria-label={t.kpiAria} style={css("display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;flex:none;height:108px")}>
 <section className="card kp"><div className="kph"><span className="kpt"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#38BDF8" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={css("flex:none")}><path d="M3 20L12 4l9 16H3zM12 4v16M9 20l3-6 3 6"></path></svg><span className="kpn">{k6.title}</span></span></div>
 <div className={`${tabCls} kpv`} style={css("padding-bottom:16px")}><span className="kpb">{k6.v}</span><span className="kpu">{k6.u}</span></div>

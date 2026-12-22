@@ -4,7 +4,7 @@ import { Fragment } from 'react';
 import './contractor.css';
 import { css } from '../../dashboard/css';
 import { Stage } from '../../dc/Stage';
-import { ProfileMenu } from '../../dc/ProfileMenu';
+import { GpmHeader } from '../../shell/GpmHeader';
 import { useEngine } from '../../dc/useEngine';
 import type { ShellProps } from '../../dc/types';
 import { ContractorCommandEngine } from './engine';
@@ -13,14 +13,12 @@ export function ContractorCommand(shell: ShellProps) {
   const eng = useEngine(() => new ContractorCommandEngine({ lang: shell.lang, onToggleLang: () => shell.onToggleLang() }));
   if (eng.state.lang !== undefined && eng.state.lang !== shell.lang) eng.state.lang = shell.lang;
   const v = eng.renderVals();
-  const { activeN, ann, ap, arSty, c, dashItems, dir, dsCls, dsExp, dsLeave, dsT, dsToggle, enSty, fSecs, fSts, figMode, hold, ini, listN, menuCls, menuExp, navRest, noRows, onQ, onRole, opLabel, q, qaCur, qaPg, qaSeg, qas, qrD, rem, roleOpts, rootCls, rootSty, rows, selAp, setFig, t, toast, toggleLang, toggleMenu, unhold } = v;
+  const { activeN, ann, ap, c, dir, fSecs, fSts, figMode, hold, listN, menuCls, menuExp, noRows, onQ, q, qaCur, qaPg, qaSeg, qas, qrD, rem, rootCls, rootSty, rows, selAp, setFig, t, toast, toggleMenu, unhold } = v;
   return (
     <Stage className="sc-contractor" onNavigate={shell.onNavigate}>
 
 <div dir={dir} className={rootCls} style={css(rootSty)}>
-<header className="hd" dir="ltr"><div className="hl"><span className="brand">HAJJ 360</span></div>
-<nav aria-label="Global quick navigation" style={css("display:flex;align-items:center;gap:6px")}><div className={dsCls} onMouseLeave={dsLeave}><button type="button" className="dsb" aria-haspopup="true" aria-expanded={dsExp} aria-label={dsT.switcher} title={dsT.switcher} onClick={dsToggle}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"></path></svg></button><div className="dsp" role="menu" aria-label={dsT.switcher}><span className="dst">{dsT.title}</span>{dashItems.map((dsh: any, _i: number) => (<Fragment key={_i}><a role="menuitem" href="#" data-nav={dsh.href} className={dsh.cls} aria-current={dsh.cur}><span className="dsn">{dsh.n}</span><span className="dsx"><span className="dsl">{dsh.label}</span><span className="dss">{dsh.sub}</span></span></a></Fragment>))}</div></div>{navRest.map((n: any, _i: number) => (<Fragment key={_i}><a href="#" data-nav={n.href} aria-label={n.label} title={n.label} style={css(n.sty)}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={n.d}></path></svg></a></Fragment>))}</nav><i className="hscan" aria-hidden="true"></i>
-<div style={css("display:flex;align-items:center;gap:18px;justify-self:end")}><span className="dot" role="img" aria-label={t.live} style={css("width:10px;height:10px;background:#34D399;animation:contractor-pulse 3.2s infinite")}></span><button type="button" className="lng" onClick={toggleLang} aria-label={t.langLabel} title={t.langLabel}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 100 18 9 9 0 000-18zM3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"></path></svg><span style={css(enSty)}>EN</span><span style={css("width:1px;height:14px;background:rgba(255,255,255,.18)")}></span><span style={css(arSty)}>عربي</span></button><span className="opw2"><a className="ap cur" href="#" aria-current="page" aria-label={opLabel} title={opLabel}>{ini}<i></i></a><svg className="opc mir" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#A3B1C6" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg><ProfileMenu {...shell} /></span></div></header>
+<GpmHeader {...shell} active="contractor" />
 <main className="kc" dir={dir}>
 <aside className="kl" aria-label={t.rail}>
 <div className="kso"><label className="ks2"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#64748B" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg><input type="text" className="kin" value={q} placeholder={t.search} aria-label={t.search} onChange={onQ} /></label><button type="button" className={`kfb ${menuCls}`} aria-expanded={menuExp} aria-label={t.filterT} title={t.filterT} onClick={toggleMenu}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 5h16l-6 7.5V19l-4-2v-4.5L4 5z"></path></svg><b className="kmc">{activeN}</b></button></div>

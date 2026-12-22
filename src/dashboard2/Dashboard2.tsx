@@ -3,30 +3,19 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type MouseEvent } from 'react';
 import './dashboard2.css';
 import { css } from '../dashboard/css';
+import type { ShellProps } from '../dc/types';
+import { GpmHeader } from '../shell/GpmHeader';
 import { Dashboard2Engine } from './engine';
-
-export interface Dashboard2Props {
-  lang: 'en' | 'ar';
-  onToggleLang: () => void;
-  onNavigate?: (dashboardId: string) => void;
-  userName: string;
-  userEmail?: string | null;
-  signingOut: boolean;
-  onSignOut: (allDevices: boolean) => void;
-}
 
 const STAGE_W = 1920;
 const STAGE_H = 1080;
-const LABELS = {
-  en: { signOut: 'Sign out', signOutAll: 'Sign out of all devices' },
-  ar: { signOut: 'تسجيل الخروج', signOutAll: 'تسجيل الخروج من جميع الأجهزة' },
-} as const;
 const fitScale = () => Math.min(window.innerWidth / STAGE_W, window.innerHeight / STAGE_H);
 
 /** Dashboard 2 · Camp Tents & Contractors (3D WebGL scene, critical-tent carousel, contractor board). */
-export function Dashboard2({ lang, onToggleLang, onNavigate, userName, userEmail, signingOut, onSignOut }: Dashboard2Props) {
+export function Dashboard2(shell: ShellProps) {
+  const { lang, onToggleLang, onNavigate } = shell;
   const [, rerender] = useReducer((n: number) => (n + 1) | 0, 0);
-  const propsRef = useRef<Dashboard2Props>(null as any);
+  const propsRef = useRef<ShellProps>(null as any);
   propsRef.current = { lang, onToggleLang } as any;
   const engRef = useRef<Dashboard2Engine | null>(null);
   if (!engRef.current) {
@@ -35,7 +24,6 @@ export function Dashboard2({ lang, onToggleLang, onNavigate, userName, userEmail
   }
   const eng = engRef.current;
   const [scale, setScale] = useState(fitScale);
-  const [opOpen, setOpOpen] = useState(false);
 
   useLayoutEffect(() => {
     eng._l = rerender;
@@ -55,22 +43,9 @@ export function Dashboard2({ lang, onToggleLang, onNavigate, userName, userEmail
     return () => { cancelAnimationFrame(raf); window.removeEventListener('resize', onResize); };
   }, []);
 
-  useEffect(() => {
-    if (!opOpen) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpOpen(false); };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [opOpen]);
-
   if (eng.state.lang !== lang) eng.state.lang = lang;
   const v = eng.renderVals();
-  const { opIni, opLabel } = v;
-  const L = LABELS[lang];
-  const toggleOp = () => setOpOpen((o) => !o);
-  const closeOp = () => setOpOpen(false);
-  const { arSty, cSty, campCards, campsHead, cons, cur, dashItems, dir, dsCls, dsExp, dsLeave, dsT, dsToggle, enSty, fCls, glFail, hEnter, hLeave, hb, keyCur, legend, md, modeBtns, navRest, openCur, pager, pgCount, reg, rootCls, rootSty, setCanvas, slide, slideTicks, slideToggle, t, toggleLang, zones } = v;
-  const profileNode = (<span className={`op d2-op${opOpen ? ' open' : ''}`} onMouseLeave={closeOp} aria-live="off" style={css("position:relative;display:flex;align-items:center;gap:0;min-height:48px;color:#A3B1C6")}><span className="opw" style={css("position:relative;width:44px;height:44px;display:flex;align-items:center;justify-content:center")}><svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true" style={css("position:absolute;inset:0;overflow:visible")}><circle cx="22" cy="22" r="20.5" fill="none" stroke="rgba(176,210,236,.18)" strokeWidth=".7"></circle><g className="opo"><circle cx="22" cy="22" r="18" fill="none" stroke="rgba(176,210,236,.4)" strokeWidth="2.4" strokeDasharray=".7 3.35"></circle></g><g className="opa"><circle cx="22" cy="22" r="20.5" fill="none" stroke="#4AB5D4" strokeWidth="1.2" strokeLinecap="round" strokeDasharray="26 103"></circle></g></svg><span className="opi" style={css("position:relative;font-size:12px;font-weight:600;letter-spacing:.08em;color:#E2E8F0")}>{opIni}</span><i className="dot" aria-hidden="true" style={css("position:absolute;bottom:5px;inset-inline-end:5px;width:5px;height:5px;background:#46B98D;animation:d2-pulse 3.6s infinite 1.2s")}></i></span><svg className="opc mir" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={css("margin-inline-start:2px")}><path d="M6 9l6 6 6-6"></path></svg><button type="button" className="d2-opbtn" aria-haspopup="menu" aria-expanded={opOpen} aria-label={opLabel} title={opLabel} onClick={toggleOp} /><div className="d2-menu" role="menu" aria-label={opLabel}><div className="d2-who"><b>{userName}</b>{userEmail && <span>{userEmail}</span>}</div><button type="button" role="menuitem" className="d2-item" disabled={signingOut} onClick={() => onSignOut(false)}>{L.signOut}</button><button type="button" role="menuitem" className="d2-item" disabled={signingOut} onClick={() => onSignOut(true)}>{L.signOutAll}</button></div></span>);
-
+  const { cSty, campCards, campsHead, cons, cur, dir, fCls, glFail, hEnter, hLeave, hb, keyCur, legend, md, modeBtns, openCur, pager, pgCount, reg, rootCls, rootSty, setCanvas, slide, slideTicks, slideToggle, t, zones } = v;
   const ox = (window.innerWidth - STAGE_W * scale) / 2;
   const oy = (window.innerHeight - STAGE_H * scale) / 2;
 
@@ -93,7 +68,7 @@ export function Dashboard2({ lang, onToggleLang, onNavigate, userName, userEmail
 <div className="mkv" style={css("grid-template-columns:minmax(0,1fr)")}><span><span className="spl">{md.l.esc}</span><span className="mv" style={css(md.escSty)}>{md.esc}</span></span><span><span className="spl">{md.l.open}</span><span className="mv">{md.tents}</span></span><span><span className="spl">{md.l.where}</span><span className="mv" style={css("font-size:13px;line-height:20px;color:#CBD5E1")}>{md.campList}</span></span></div></section></div>
 <div style={css("display:flex;justify-content:flex-end;align-items:center;gap:12px;margin-top:26px")}><span className="cap" style={css("margin-inline-end:auto")}>{md.l.esck}</span><button type="button" className="mbt" onClick={md.locate}>{md.l.locate}</button><button type="button" className="mbt p" onClick={md.close}>{md.l.close}</button></div>
 </div></div></>)}<div style={css("height:100%;display:flex;flex-direction:column")}>
-<header style={css("position:relative;height:56px;flex:none;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:0 24px;border-bottom:1px solid rgba(255,255,255,.06);background:#0A0F1C;z-index:40")}><span style={css("font-size:17px;font-weight:800;letter-spacing:.2em")}>HAJJ 360</span><nav aria-label="Global quick navigation" style={css("display:flex;align-items:center;gap:6px")}><div className={dsCls} onMouseLeave={dsLeave}><button type="button" className="dsb" aria-haspopup="true" aria-expanded={dsExp} aria-label={dsT.switcher} title={dsT.switcher} onClick={dsToggle}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"></path></svg></button><div className="dsp" role="menu" aria-label={dsT.switcher}><span className="dst">{dsT.title}</span>{dashItems.map((dsh: any, _i: number) => (<Fragment key={_i}><a role="menuitem" href="#" onClick={(e: MouseEvent) => { e.preventDefault(); onNavigate && onNavigate(dsh.id); }} className={dsh.cls} aria-current={dsh.cur}><span className="dsn">{dsh.n}</span><span className="dsx"><span className="dsl">{dsh.label}</span><span className="dss">{dsh.sub}</span></span></a></Fragment>))}</div></div>{navRest.map((n: any, _i: number) => (<Fragment key={_i}><a href="#" onClick={(e: MouseEvent) => { e.preventDefault(); onNavigate && onNavigate(n.href); }} aria-label={n.label} title={n.label} style={css(n.sty)}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={n.d}></path></svg></a></Fragment>))}</nav><i className="hscan" aria-hidden="true"></i><div style={css("display:flex;align-items:center;gap:18px;justify-self:end")}><span className="dot" role="img" aria-label={t.live} style={css("width:10px;height:10px;background:#46B98D;animation:d2-pulse 3.2s infinite")}></span><button type="button" onClick={toggleLang} aria-label={t.langLabel} title={t.langLabel} style={css("display:flex;align-items:center;gap:8px;min-height:36px;padding:0 12px;border:0;border-radius:999px;background:rgba(255,255,255,.04);cursor:pointer;font-weight:600;font-size:13px;line-height:16px;font-family:inherit;transition:background .2s")}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={css("flex:none")}><path d="M12 3a9 9 0 100 18 9 9 0 000-18zM3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"></path></svg><span style={css(enSty)}>EN</span><span style={css("width:1px;height:14px;background:rgba(255,255,255,.18)")}></span><span style={css(arSty)}>عربي</span></button>{profileNode}</div></header>
+<GpmHeader {...shell} active="dash2" />
 <div style={css("flex:1;min-height:0;padding:8px;display:grid;grid-template-columns:minmax(0,1fr) 470px;gap:8px")}>
 <section className="card" onMouseEnter={hEnter} onMouseLeave={hLeave} aria-label={t.sceneTitle} style={css("display:flex;flex-direction:column;padding:6px 6px 6px;min-width:0;overflow:hidden")}><i className="bk" aria-hidden="true"></i>
 <div style={css("display:flex;justify-content:space-between;align-items:center;gap:16px;flex:none;position:relative;z-index:2;padding:2px 8px 0")}>

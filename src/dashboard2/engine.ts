@@ -18,7 +18,7 @@ export class DCLogic {
 export class Dashboard2Engine extends DCLogic {
 constructor(props) {
 super(props);
-this.state = { lang: (props && props.lang) || 'en', fi: 0, regTick: 0, fTick: 0, mode: 'overview', paused: false, glFail: false, slTick: 0, selZone: -1, selCamp: -1, hSec: 0, secSel: [], cpage: 0, hReg: [], hDone: false, hCamp: [], modal: null, role: 'GPM', dsOpen: false };
+this.state = { lang: (props && props.lang) || 'en', fi: 0, regTick: 0, fTick: 0, mode: 'overview', paused: false, glFail: false, slTick: 0, selZone: -1, selCamp: -1, hSec: 0, secSel: [], cpage: 0, hReg: [], hDone: false, hCamp: [], modal: null };
 this.next = Date.now() + 4600; this.slideNext = Date.now() + 8000; this.cNext = Date.now() + 6000; this.cPages = 1; this.hover = false; this.nFL = 9; this.userPaused = false; this.mode = 'overview'; this.E = null; this.sc = null;
 this.rm = typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 this.setCanvas = (el) => {
@@ -40,7 +40,7 @@ else { this.userPaused = true; this.setState({ paused: true }); }
 start() {
 if (typeof window !== 'undefined') {
 this.stop();
-this._key = (e) => { if (e.key === 'Escape') { if (this.state.modal != null) this.closeModal(); else if (this.state.dsOpen) this.setState({ dsOpen: false }); } };
+this._key = (e) => { if (e.key === 'Escape') { if (this.state.modal != null) this.closeModal(); } };
 window.addEventListener('keydown', this._key);
 if (!this.rm) this._tm = setInterval(() => {
 if (typeof document !== 'undefined' && document.hidden) return;
@@ -667,22 +667,10 @@ hierLbl: T('Sector, region and camp filter', 'تصفية القطاع والمن
 };
 const MODES = [['overview', T('Overview', 'نظرة عامة'), 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 15a3 3 0 100-6 3 3 0 000 6z'], ['top', T('Top-Down', 'منظر علوي'), 'M3 3h18v18H3zM3 12h18M12 3v18'], ['street', T('Street Level', 'مستوى الشارع'), 'M4 21L9 3M20 21L15 3M12 5v3M12 11v3M12 17v3'], ['lock', T('Target Lock', 'قفل الهدف'), 'M12 2v4M12 18v4M2 12h4M18 12h4M12 8a4 4 0 100 8 4 4 0 000-8z'], ['mountain', T('Mountain', 'زاوية الجبل'), 'M3 20l6-11 4 6 3-4 5 9H3z']];
 const modeBtns = MODES.map((m) => { const on = st.mode === m[0]; return { label: m[1], d: m[2], cur: on ? 'true' : 'false', on: () => this.manualMode(m[0]), sty: 'color:' + (on ? '#F8FAFC' : '#A3B1C6') + ';background:' + (on ? 'rgba(74,181,212,.18)' : 'transparent') }; });
-const DS = [['01', 'Executive Command Overview', 'نظرة القيادة التنفيذية', 'Sector KPIs · QMS · Tasks', 'مؤشرات القطاع · الجودة · المهام', 'Main.dc.html'], ['02', '3D Camp & Critical Fault Telemetry', 'القياس ثلاثي الأبعاد للمخيمات والأعطال الحرجة', '3D camps · Contractor faults', 'مخيمات ثلاثية الأبعاد · أعطال المقاولين', '09_Dashboard2_Tents_Contractors.dc.html'], ['03', 'Camp Checklist & Tent Grid', 'قائمة فحص المخيم وشبكة الخيام', 'Checklist · Tent matrix', 'القوائم · مصفوفة الخيام', '02_Camp_Checklist_and_Tent_Grid.dc.html'], ['04', 'QMS Kanban Issue Board', 'لوحة كانبان لمشكلات الجودة', 'Quality issues pipeline', 'مسار مشكلات الجودة', '04_QMS_Kanban_Issue_Board.dc.html'], ['05', 'Pilgrim Support Omnichannel', 'دعم الحجاج متعدد القنوات', 'Support channels', 'قنوات الدعم', '05_Pilgrim_Support_Omnichannel.dc.html'], ['06', 'Tasks Board', 'لوحة المهام', 'Assignments · Status', 'التكليفات · الحالة', '06_Tasks_Board.dc.html']];
-const dashItems = DS.map((d) => ({ n: D(d[0]), label: T(d[1], d[2]), sub: T(d[3], d[4]), id: d[5], href: '#', cls: 'dsi' + (d[0] === '02' ? ' cur' : ''), cur: d[0] === '02' ? 'page' : 'false' }));
-const navBase = 'display:flex;align-items:center;justify-content:center;width:48px;height:44px;border-radius:12px;text-decoration:none;color:#64748B;';
-const NAVI = [['Sector Breakdown', 'تفصيل القطاعات', '02_Camp_Checklist_and_Tent_Grid.dc.html', 'M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5'], ['QMS Feed', 'مشكلات الجودة', '04_QMS_Kanban_Issue_Board.dc.html', 'M12 3l10 18H2L12 3zM12 10v5M12 18v.5'], ['Analytics', 'التحليلات', 'Main.dc.html', 'M4 20V10M10 20V4M16 20v-8M22 20H2'], ['Task Board', 'لوحة المهام', '06_Tasks_Board.dc.html', 'M9 4h6a1 1 0 011 1v1H8V5a1 1 0 011-1zM6 6h12a1 1 0 011 1v13H5V7a1 1 0 011-1zM9 13l2 2 4-4'], ['Personnel', 'الكوادر', '11_Contractor_Field_Command.dc.html', 'M16 19v-1.5a3.5 3.5 0 00-3.5-3.5h-5A3.5 3.5 0 004 17.5V19M10 11a3 3 0 100-6 3 3 0 000 6zM20 19v-1.5a3.5 3.5 0 00-2.5-3.3M15.5 5.2a3 3 0 010 5.6']];
-const navRest = NAVI.map((n) => ({ label: T(n[0], n[1]), href: n[2], d: n[3], sty: navBase }));
-const roleDefs = [['General Manager', 'المدير العام'], ['GPM', 'مدير المشروع العام'], ['Arafat PM', 'مدير مشروع عرفات'], ['Mina PM', 'مدير مشروع منى']];
-const roleOpts = roleDefs.map((r) => ({ v: r[0], t: T(r[0], r[1]), sel: st.role === r[0] }));
-const ROLEINI = { 'General Manager': ['GM', 'م ع'], 'GPM': ['GP', 'م م'], 'Arafat PM': ['AP', 'عر'], 'Mina PM': ['MP', 'من'] };
-const opIni = T(ROLEINI[st.role][0], ROLEINI[st.role][1]), opLabel = t.profile + ' · ' + roleOpts.filter((r) => r.sel).map((r) => r.t).join('');
-const dsT = { switcher: T('Dashboards', 'لوحات المعلومات'), title: T('DASHBOARDS', 'لوحات المعلومات') };
-const lsty = (on) => 'transition:color .2s;color:' + (on ? '#F8FAFC' : '#64748B') + ';font-weight:' + (on ? 700 : 600);
 return {
 dir: ar ? 'rtl' : 'ltr', rootCls: ar ? 'rtl' : 'ltr',
 rootSty: 'position:relative;width:1920px;height:1080px;background:#0B0F17;color:#E2E8F0;overflow:hidden;font-family:' + ff,
-t: t, dashItems: dashItems, navRest: navRest, roleOpts: roleOpts, opIni: opIni, opLabel: opLabel, dsT: dsT, dsCls: 'dsw' + (st.dsOpen ? ' open' : ''), dsExp: st.dsOpen ? 'true' : 'false', dsToggle: () => this.setState({ dsOpen: !st.dsOpen }), dsLeave: () => { if (st.dsOpen) this.setState({ dsOpen: false }); }, onRole: (e) => { const v = e && e.target ? e.target.value : ''; if (v) this.setState({ role: v }); }, enSty: lsty(!ar), arSty: lsty(ar),
-toggleLang: () => { if (this.props && this.props.onToggleLang) this.props.onToggleLang(); },
+t: t,
 reg: { name: T(reg.n[0], reg.n[1]), camp: ar ? 'المخيم ' + D(x.ci + 1) : reg.camp[0], fcamp: ar ? 'المخيم ' + D(fcs + 1) : 'Camp ' + (fcs + 1), stats: stats }, campCards: campCards, hb: hb, campsHead: campsHead, campRows: campRows, regAvg: D(regAvg + '%'), regAvgSty: 'color:' + pcol(regAvg), zones: zones, slide: slide, slideTicks: slideTicks, slideToggle: this.slideToggle,
 chips: chips, legend: legend, setCanvas: this.setCanvas, glFail: st.glFail, modeBtns: modeBtns,
 cSty: 'background:linear-gradient(135deg,rgba(228,90,95,.15),rgba(18,24,35,.97) 58%),#121823',

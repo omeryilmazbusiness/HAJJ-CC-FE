@@ -15,12 +15,11 @@ export interface DashState {
   sector: 'Arafat' | 'Mina';
   slide: number; paused: boolean; rfocus: number; rhover: boolean; rhold: number; chartI: number;
   sp: number; spTick: number; isx: number; isTick: number; cpx: number; cpTick: number; rgx: number; rgTick: number;
-  clk: number; dsOpen: boolean; opOpen: boolean;
 }
 
 export interface Ctl {
-  t0: number; rm: boolean; dc: Record<string, unknown>;
-  nCar: number; nReg: number; nSp: number; nIs: number; nCp: number; nRg: number; nClk: number;
+  rm: boolean; dc: Record<string, unknown>;
+  nCar: number; nReg: number; nSp: number; nIs: number; nCp: number; nRg: number;
   cpHover: boolean; rgHover: boolean; isHover: boolean; spHover: boolean;
   state: () => DashState; patch: (p: Partial<DashState>) => void; setSector: (n: 'Arafat' | 'Mina') => void;
 }
@@ -65,12 +64,6 @@ spTitle: T('Escalation Spotlight', 'تركيز التصعيد'), nextLbl: T('NEX
 chainTitle: T('Live Escalation Chain & GPM Broadcast', 'سلسلة التصعيد والبث المباشر'), escalated: T('Escalated', 'مُصعَّدة'), bcLbl: T('Latest GPM Broadcast', 'آخر بث لمدير المشروع'), bcRead: T('Read', 'قراءة'),
 feed: T('GPM BOARD', 'لوحة المدير'), tickAria: T('GPM reminders and announcements', 'تذكيرات وإعلانات مدير المشروع')
 };
-/* ---------- header telemetry ---------- */
-const rem = Math.max(0, ctl.t0 - Date.now()), dd = Math.floor(rem / 86400000), hh = Math.floor((rem % 86400000) / 3600000), mm = Math.floor((rem % 3600000) / 60000);
-const tel = [
-{ lab: T('Hajj countdown', 'العد التنازلي للحج'), val: T(dd + 'd', D(dd) + ' ي'), d: 'M7 3v3M17 3v3M5 5h14a1 1 0 011 1v13a1 1 0 01-1 1H5a1 1 0 01-1-1V6a1 1 0 011-1zM4 9.5h16M8 14h3', col: CY, sep: 'display:none' },
-{ lab: mina ? T('Mina temperature', 'حرارة منى') : T('Arafat temperature', 'حرارة عرفات'), val: D(mina ? '41°C' : '43°C'), d: 'M14 14.8V5a2 2 0 10-4 0v9.8a4 4 0 104 0z', col: AM, sep: '' }
-].map((x) => ({ lab: x.lab, val: x.val, d: x.d, col: x.col, sep: x.sep }));
 /* ---------- KPIs ---------- */
 const spk = (vals) => { const w = 130, h = 40, mn0 = Math.min.apply(null, vals), mx0 = Math.max.apply(null, vals), span = Math.max(mx0 - mn0, mx0 * 0.03), mn = (mn0 + mx0) / 2 - span / 2; const xy = vals.map((v, k) => [k * w / (vals.length - 1), 4 + (1 - (v - mn) / span) * (h - 8)]); const line = xy.map((q) => q[0].toFixed(1) + ',' + q[1].toFixed(1)).join(' '); return { pts: line, area: 'M' + line.replace(/ /g, ' L') + ' L' + w + ',' + h + ' L0,' + h + ' Z', dot: 'inset-inline-end:-2px;top:' + (xy[xy.length - 1][1] / h * 100).toFixed(1) + '%' }; };
 const sq = mina ? [52, 53, 55, 54, 57, 58, 60, 59, 62, 64, 65, 66, 67, 68] : [58, 60, 59, 62, 64, 63, 66, 68, 67, 70, 71, 72, 73, 74];
@@ -88,26 +81,6 @@ const slaV = mina ? 92.6 : 94.2, slaC = 2 * Math.PI * 22;
 const k5 = { title: T('SLA Compliance', 'الالتزام باتفاقية الخدمة'), side: T('<15m MTTA', '<١٥ د زمن الاستجابة'), v: D(slaV.toFixed(1)), u: D('%'), ring: 'stroke-dasharray:' + (slaV / 100 * slaC).toFixed(1) + ' ' + slaC.toFixed(1) };
 const tR = mina ? 1264 : 1840, tT = mina ? 1830 : 2150, tP = Math.round(tR / tT * 100);
 const k6 = { title: T('Cahiziye', 'الجاهزية'), side: T('الجاهزية', 'Cahiziye'), v: D(tP), u: D('%'), bar: 'width:' + (tR / tT * 100).toFixed(1) + '%' };
-const base = 'display:flex;align-items:center;justify-content:center;width:48px;height:44px;border-radius:12px;text-decoration:none;';
-const items = [
-[T('Overview', 'نظرة عامة'), 'Main.dc.html', 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z'],
-[T('Sector Breakdown', 'تفصيل القطاعات'), '02_Camp_Checklist_and_Tent_Grid.dc.html', 'M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5'],
-[T('QMS Feed', 'مشكلات الجودة'), '04_QMS_Kanban_Issue_Board.dc.html', 'M12 3l10 18H2L12 3zM12 10v5M12 18v.5'],
-[T('Analytics', 'التحليلات'), 'Main.dc.html', 'M4 20V10M10 20V4M16 20v-8M22 20H2'],
-[T('Task Board', 'لوحة المهام'), '06_Tasks_Board.dc.html', 'M9 4h6a1 1 0 011 1v1H8V5a1 1 0 011-1zM6 6h12a1 1 0 011 1v13H5V7a1 1 0 011-1zM9 13l2 2 4-4'],
-[T('Personnel', 'الكوادر'), '11_Contractor_Field_Command.dc.html', 'M16 19v-1.5a3.5 3.5 0 00-3.5-3.5h-5A3.5 3.5 0 004 17.5V19M10 11a3 3 0 100-6 3 3 0 000 6zM20 19v-1.5a3.5 3.5 0 00-2.5-3.3M15.5 5.2a3 3 0 010 5.6']
-];
-const nav = items.map((n, i) => ({ label: n[0], href: n[1], d: n[2], sty: base + (i === 0 ? 'color:#38BDF8' : 'color:#64748B') }));
-const DS = [['01', 'Executive Command Overview', 'نظرة القيادة التنفيذية', 'Sector KPIs · QMS · Tasks', 'مؤشرات القطاع · الجودة · المهام', 'Main.dc.html'], ['02', '3D Camp & Critical Fault Telemetry', 'القياس ثلاثي الأبعاد للمخيمات والأعطال الحرجة', '3D camps · Contractor faults', 'مخيمات ثلاثية الأبعاد · أعطال المقاولين', '09_Dashboard2_Tents_Contractors.dc.html'], ['03', 'Camp Checklist & Tent Grid', 'قائمة فحص المخيم وشبكة الخيام', 'Checklist · Tent matrix', 'القوائم · مصفوفة الخيام', '02_Camp_Checklist_and_Tent_Grid.dc.html'], ['04', 'QMS Kanban Issue Board', 'لوحة كانبان لمشكلات الجودة', 'Quality issues pipeline', 'مسار مشكلات الجودة', '04_QMS_Kanban_Issue_Board.dc.html'], ['05', 'Pilgrim Support Omnichannel', 'دعم الحجاج متعدد القنوات', 'Support channels', 'قنوات الدعم', '05_Pilgrim_Support_Omnichannel.dc.html'], ['06', 'Tasks Board', 'لوحة المهام', 'Assignments · Status', 'التكليفات · الحالة', '06_Tasks_Board.dc.html']];
-const dashItems = DS.map((d) => ({ id: d[5], n: D(d[0]), label: T(d[1], d[2]), sub: T(d[3], d[4]), href: d[0] === '01' ? '#' : d[5], cls: 'dsi' + (d[0] === '01' ? ' cur' : ''), cur: d[0] === '01' ? 'page' : 'false' }));
-const navRest = nav.slice(1);
-const dsT = { switcher: T('Dashboards', 'لوحات المعلومات'), title: T('DASHBOARDS', 'لوحات المعلومات') };
-const lsty = (on) => 'transition:color .2s;color:' + (on ? '#F8FAFC' : '#64748B') + ';font-weight:' + (on ? 700 : 600);
-const ctabSty = (on) => 'min-height:36px;min-width:36px;padding:0 ' + (on ? 12 : 8) + 'px;border-radius:999px;border:0;font-family:inherit;font-weight:600;font-size:14px;line-height:18px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;background:transparent;transition:color .35s cubic-bezier(.22,1,.36,1);color:' + (on ? '#38BDF8' : '#7C8BA1');
-const ctxTabs = [
-{ label: t.tabArafat, d: 'M3 20l6.5-11 4 6.5 2.5-3.5L21 20H3z', sel: !mina, on: () => ctl.setSector('Arafat') },
-{ label: t.tabMina, d: 'M3 20L12 4l9 16H3zM12 4v16M9 20l3-6 3 6', sel: mina, on: () => ctl.setSector('Mina') }
-].map((c) => ({ label: c.label, d: c.d, sty: ctabSty(c.sel), sel: c.sel ? 'true' : 'false', showLbl: c.sel, on: c.on, icoSty: 'flex:none;transition:filter .35s cubic-bezier(.22,1,.36,1)' + (c.sel ? ';filter:drop-shadow(0 0 6px rgba(56,189,248,.75))' : ''), lblSty: c.sel ? 'text-shadow:0 0 14px rgba(56,189,248,.55)' : '' }));
 /* ---------- trajectory & gap to target ---------- */
 const TJ = (() => {
 const NPd = 15, Nn = 30, XA = 38, XB = 408, DXd = (XB - XA) / (Nn - 1), TG = 90;
@@ -347,9 +320,7 @@ const annItems = ANN.concat(ANN).map((e) => ({ txt: e[0], col: EM, d: 'M3 11v3a1
 return {
 dir: ar ? 'rtl' : 'ltr', rootCls: ar ? 'rtl' : 'ltr',
 rootSty: 'width:1920px;height:1080px;background:#080C14;color:#E2E8F0;overflow:hidden;font-family:' + ff,
-t, dashItems, navRest, dsT, dsCls: 'dsw' + (st.dsOpen ? ' open' : ''), dsExp: st.dsOpen ? 'true' : 'false',
-dsToggle: () => ctl.patch({ dsOpen: !st.dsOpen }), dsLeave: () => { if (st.dsOpen) ctl.patch({ dsOpen: false }); },
-opIni: T('GP', 'م م'), ctxTabs, tel, enSty: lsty(!ar), arSty: lsty(ar),
+t,
 kpis, k5, k6, tabCls: tab === 'Arafat' ? 'swapA' : 'swapB',
 regions, polys, bgSty, dots, cur, pillSty, pillDot: 'background:' + cp.col + ';width:7px;height:7px', pillPct: 'color:' + cp.col, pillCls: si % 2 ? 'pillA' : 'pillB', retCls: si % 2 ? 'retA' : 'retB',
 retSty: 'position:absolute;z-index:3;pointer-events:none;left:50%;top:calc(50% + 8px);width:' + RW + 'px;height:' + RH + 'px;margin:-' + (RH / 2) + 'px 0 0 -' + (RW / 2) + 'px;--rc:' + cp.col,
