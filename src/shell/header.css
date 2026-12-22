@@ -1,5 +1,5 @@
 /* Shared GPM header. Selectors start with header.gph so per-screen element rules cannot override them. */
-header.gph{position:relative;z-index:40;box-sizing:border-box;height:56px;flex:none;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;padding:0 24px;border-bottom:1px solid rgba(255,255,255,.06);background:#080C14;color:#E2E8F0;font-family:'Inter','SF Pro Text',system-ui,sans-serif;font-size:16px;line-height:normal;text-align:start;font-variant-numeric:tabular-nums}
+header.gph{position:relative;z-index:40;box-sizing:border-box;height:56px;flex:none;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;padding:0 24px;border-bottom:1px solid rgba(255,255,255,.06);background:#080C14;color:#E2E8F0;font-family:'Inter','SF Pro Text',system-ui,sans-serif;font-size:16px;line-height:normal;text-align:start;font-variant-numeric:tabular-nums}
 header.gph.gh-ar{font-family:'Noto Sans Arabic','Inter','Segoe UI',Tahoma,system-ui,sans-serif}
 header.gph *{box-sizing:border-box}
 header.gph svg{flex:none}
@@ -32,7 +32,7 @@ header.gph .gh-who b{font-size:14px;font-weight:600;color:#F1F5F9}
 header.gph .gh-who span{font-size:11.5px;color:#64748B;direction:ltr;text-align:start}
 header.gph.gh-ar .gh-who span{text-align:end}
 
-header.gph .gh-end{display:flex;align-items:center;gap:18px}
+header.gph .gh-end{justify-self:end;display:flex;align-items:center;gap:18px}
 header.gph .gh-tel{display:flex;align-items:center;gap:16px}
 header.gph .gh-tel span{display:flex;align-items:center;gap:10px}
 header.gph .gh-tel b{font-size:16px;line-height:18px;font-weight:600;color:#F1F5F9;white-space:nowrap}

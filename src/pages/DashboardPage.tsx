@@ -1,17 +1,25 @@
-import { Suspense, lazy, useEffect, useState, type ComponentType } from 'react';
+import { Suspense, lazy, startTransition, useEffect, useState, type ComponentType } from 'react';
 import { REQUIRED_PROFILE } from '../auth/apiClient';
 import { useAuth } from '../auth/AuthContext';
 import type { Sector, ShellProps } from '../dc/types';
 import { useLocale } from '../i18n/LocaleContext';
 
 // The command center is a large, animation-heavy view: keep it out of the login bundle.
-const GpmDashboard = lazy(() => import('../dashboard/GpmDashboard'));
-const Dashboard2 = lazy(() => import('../dashboard2/Dashboard2'));
-const CampChecklist = lazy(() => import('../screens/camp/CampChecklist'));
-const QmsKanban = lazy(() => import('../screens/qms/QmsKanban'));
-const TasksBoard = lazy(() => import('../screens/tasks/TasksBoard'));
-const TaskDetail = lazy(() => import('../screens/taskDetail/TaskDetail'));
-const ContractorCommand = lazy(() => import('../screens/contractor/ContractorCommand'));
+const loadGpmDashboard = () => import('../dashboard/GpmDashboard');
+const loadDashboard2 = () => import('../dashboard2/Dashboard2');
+const loadCampChecklist = () => import('../screens/camp/CampChecklist');
+const loadQmsKanban = () => import('../screens/qms/QmsKanban');
+const loadTasksBoard = () => import('../screens/tasks/TasksBoard');
+const loadTaskDetail = () => import('../screens/taskDetail/TaskDetail');
+const loadContractorCommand = () => import('../screens/contractor/ContractorCommand');
+const GpmDashboard = lazy(loadGpmDashboard);
+const Dashboard2 = lazy(loadDashboard2);
+const CampChecklist = lazy(loadCampChecklist);
+const QmsKanban = lazy(loadQmsKanban);
+const TasksBoard = lazy(loadTasksBoard);
+const TaskDetail = lazy(loadTaskDetail);
+const ContractorCommand = lazy(loadContractorCommand);
+const LOADERS = [loadGpmDashboard, loadDashboard2, loadCampChecklist, loadQmsKanban, loadTasksBoard, loadTaskDetail, loadContractorCommand];
 
 type View = 'main' | 'dash2' | 'camp' | 'qms' | 'tasks' | 'taskDetail' | 'contractor';
 // Design file name -> screen. Files without a screen on the canvas (05, 08) are ignored.
@@ -56,12 +64,26 @@ export function DashboardPage() {
   const [sector, setSector] = useState<Sector>('Arafat');
   const onNavigate = (target: string) => {
     const next = ROUTES[target];
-    if (next) setView(next);
+    // A transition keeps the current screen, header included, until the next one is ready to paint.
+    if (next) startTransition(() => setView(next));
   };
 
   useEffect(() => {
     document.title = t.dashboardTitle;
   }, [t.dashboardTitle]);
+
+  // Defence in depth: the login flow already rejects non-GPM profiles; the API remains the
+  // authority on every request, this only keeps the view itself from rendering for anyone else.
+  const isGpm = !!user?.roles.some(
+    (grant) => grant.role_name.trim().toUpperCase() === REQUIRED_PROFILE,
+  );
+
+  // Fetch the other screens once the first one is up, so switching does not wait for the network.
+  useEffect(() => {
+    if (!isGpm) return;
+    const id = window.setTimeout(() => LOADERS.forEach((load) => void load().catch(() => undefined)), 1500);
+    return () => window.clearTimeout(id);
+  }, [isGpm]);
 
   const handleLogout = async (allDevices: boolean) => {
     setSigningOut(true);
@@ -75,12 +97,6 @@ export function DashboardPage() {
       setSigningOut(false);
     }
   };
-
-  // Defence in depth: the login flow already rejects non-GPM profiles; the API remains the
-  // authority on every request, this only keeps the view itself from rendering for anyone else.
-  const isGpm = !!user?.roles.some(
-    (grant) => grant.role_name.trim().toUpperCase() === REQUIRED_PROFILE,
-  );
 
   if (!isGpm) {
     const d = DENIED[locale];

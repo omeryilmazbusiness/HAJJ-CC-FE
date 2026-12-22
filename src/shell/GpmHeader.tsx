@@ -29,7 +29,6 @@ const DASHBOARDS: Item[] = [
 const NAV: (Item & { d: string })[] = [
   { screen: 'camp', target: FILES.camp, en: 'Sector Breakdown', ar: 'تفصيل القطاعات', d: 'M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5' },
   { screen: 'qms', target: FILES.qms, en: 'QMS Feed', ar: 'مشكلات الجودة', d: 'M12 3l10 18H2L12 3zM12 10v5M12 18v.5' },
-  { screen: null, target: FILES.main, en: 'Analytics', ar: 'التحليلات', d: 'M4 20V10M10 20V4M16 20v-8M22 20H2' },
   { screen: 'tasks', target: FILES.tasks, en: 'Task Board', ar: 'لوحة المهام', d: 'M9 4h6a1 1 0 011 1v1H8V5a1 1 0 011-1zM6 6h12a1 1 0 011 1v13H5V7a1 1 0 011-1zM9 13l2 2 4-4' },
   { screen: 'contractor', target: FILES.contractor, en: 'Personnel', ar: 'الكوادر', d: 'M16 19v-1.5a3.5 3.5 0 00-3.5-3.5h-5A3.5 3.5 0 004 17.5V19M10 11a3 3 0 100-6 3 3 0 000 6zM20 19v-1.5a3.5 3.5 0 00-2.5-3.3M15.5 5.2a3 3 0 010 5.6' },
 ];
@@ -58,6 +57,8 @@ export function GpmHeader({
 }: ShellProps & { active: HeaderScreen }) {
   const [menu, setMenu] = useState<'dash' | 'profile' | null>(null);
   const [, tick] = useState(0);
+  // Each screen mounts its own header: start the loops at the page clock so they carry on across screens.
+  const [phase] = useState(() => performance.now());
   const ar = lang === 'ar';
   const T = (en: string, arabic: string) => (ar ? arabic : en);
   const D = (s: string) => (ar ? arDigits(s) : s);
@@ -139,7 +140,7 @@ export function GpmHeader({
           );
         })}
       </nav>
-      <i className="gh-scan" aria-hidden="true" />
+      <i className="gh-scan" style={{ animationDelay: `-${phase % 9000}ms` }} aria-hidden="true" />
 
       <div className="gh-end">
         <div className="gh-tel">
@@ -166,7 +167,7 @@ export function GpmHeader({
               <svg width="44" height="44" viewBox="0 0 44 44" fill="none" aria-hidden="true">
                 <circle cx="22" cy="22" r="20.5" stroke="rgba(176,210,236,.18)" strokeWidth=".7" />
                 <circle cx="22" cy="22" r="18" stroke="rgba(176,210,236,.22)" />
-                <circle className="gh-arc" cx="22" cy="22" r="20.5" stroke="#38BDF8" strokeWidth="1.2" strokeLinecap="round" strokeDasharray="26 103" />
+                <circle className="gh-arc" style={{ animationDelay: `-${phase % 8000}ms` }} cx="22" cy="22" r="20.5" stroke="#38BDF8" strokeWidth="1.2" strokeLinecap="round" strokeDasharray="26 103" />
               </svg>
               <span>{T('GP', 'م م')}</span>
               <i />
