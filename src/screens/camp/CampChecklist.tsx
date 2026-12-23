@@ -185,7 +185,7 @@ function TentPopup({ tent, issues, w, onClose }: { tent: number; issues: IssueMa
     let s: TentScene;
     try {
       s = new TentModel(canvas.current!, {
-        mode: view, shift, r: 25, comps: d.parts, items: [[0, 0, d.issue ? 2 : 0, (tent % 9) + 3]],
+        mode: view, num: at.number, shift, r: 25, comps: d.parts, items: [[0, 0, d.issue ? 2 : 0, (tent % 9) + 3]],
         onFrame: (t) => marks.current.forEach((el, i) => {
           // Not over the panel at the side.
           const p = t.anchor(i);
@@ -207,10 +207,11 @@ function TentPopup({ tent, issues, w, onClose }: { tent: number; issues: IssueMa
     const s = scene.current;
     if (!s) return;
     s.opt.shift = shift;
+    s.arabic(w.rtl);
     s.sel = part;
     if (s.mode !== view) s.set(view);
     s.kick();
-  }, [view, part, shift, build]);
+  }, [view, part, shift, w.rtl, build]);
 
   useArrows(scene, view === 'interior');
 
@@ -384,6 +385,7 @@ export function CampChecklist(shell: ShellProps) {
     const s = scene.current;
     if (!s) return;
     s.opt.shift = rtl ? -MAP_SHIFT : MAP_SHIFT;
+    s.arabic(rtl);
     s.pause = open >= 0;
     s.kick();
   }, [rtl, open, build]);

@@ -15,6 +15,8 @@ type Spot = readonly number[] | null;
 interface Scene {
   /** Draw again; needed after changing a public field while the scene rests. */
   kick(): void;
+  /** Prints the tent numbers in Arabic digits. */
+  arabic(on: boolean): void;
   destroy(): void;
 }
 interface SceneOptions<S> {
@@ -47,7 +49,7 @@ export interface FieldScene extends Scene {
 }
 
 export interface TentScene extends Scene {
-  opt: SceneOptions<TentScene> & { mode: TentView; r: number; comps: readonly number[]; items: number[][] };
+  opt: SceneOptions<TentScene> & { mode: TentView; num: number; r: number; comps: readonly number[]; items: number[][] };
   mode: TentView;
   /** Highlighted part, or -1. */
   sel: number;
@@ -466,6 +468,22 @@ var CLOTH =
   'vec3 cloth(vec3 p,vec3 N,float id,float roof){vec3 a=mix(vec3(.52,.505,.475),vec3(.60,.595,.58),roof);return a*(.965+.07*h2(vec2(id,3.7)));}\n' +
   /* welded seams that run from each peak down to the eaves */
   'float seams(vec3 p,vec2 half_,float w){vec2 q=vec2(p.x/half_.x,(abs(p.z)-half_.y*.5)/(half_.y*.5));float m=max(abs(q.x),abs(q.y));vec2 e=q/max(m,.001);float t=abs(e.x)>abs(e.y)?e.y:e.x;float g=abs(fract(t*2.+.5)-.5)*.5*max(m,.02)*half_.x;float hip=abs(abs(q.x)-abs(q.y))*half_.x*.7;return 1.-smoothstep(w*.4,w*1.4,min(g,hip));}\n';
+/*
+ * The tent number, printed on both roof ends, both long walls, beside the door and on the back wall. p is a point of the
+ * field tent, N its normal. Returns how much paint there is; it fades out where a digit is only a few pixels wide.
+ */
+var NUMBER =
+  'uniform sampler2D uDig;uniform float uRow;' +
+  'float number(vec3 p,vec3 N,float roof,float n){vec2 q;float h;' +
+  'if(roof>.5){h=1.05;q=vec2(p.x*sign(p.z),2.74-abs(p.z));}' +
+  'else if(abs(N.x)>.5){h=.84;q=vec2(-p.z*sign(p.x),p.y-.74);}' +
+  'else if(p.z>0.){h=.47;q=vec2(p.x-1.37,p.y-.9);}else{h=.84;q=vec2(-p.x,p.y-.74);}' +
+  'vec2 t=vec2(q.x/(h*.6)+1.5,.5-q.y/h),dx=dFdx(t),dy=dFdy(t);float i=floor(t.x);' +
+  'if(i<0.||i>2.||t.y<0.||t.y>1.)return 0.;' +
+  'float d=mod(floor(n/(i<.5?100.:i<1.5?10.:1.)+.001),10.);vec2 k=vec2(.1,.5);' +
+  'float m=textureGrad(uDig,(vec2(d,uRow)+vec2(t.x-i,t.y))*k,dx*k,dy*k).r;' +
+  'return m*(1.-smoothstep(.22,.42,max(length(dx),length(dy))));}\n';
+var INK = 'vec3 ink(float red){return red>.5?vec3(.95,.90,.88):vec3(.030,.042,.066);}\n';
 var VS_T =
   HD +
   'layout(location=0) in vec3 aP;layout(location=1) in vec3 aN;layout(location=2) in vec2 aK;layout(location=3) in vec4 aI;uniform mat4 uVP;uniform float uAct;out vec3 vN,vL,vW;out float vK;flat out float vS,vI;void main(){float yaw=(fract(sin(aI.w*91.7)*437.5)-.5)*.05;float c=cos(yaw),s=sin(yaw);mat2 R=mat2(c,s,-s,c);vec3 p=aP;p.xz=R*p.xz;vN=aN;vN.xz=R*aN.xz;vL=aP;vW=p+vec3(aI.x,0.,aI.y);vK=aK.x;vS=aI.z;vI=aI.w;gl_Position=uVP*vec4(vW,1.);}';
@@ -474,9 +492,11 @@ var FS_T =
   LIB +
   'uniform float uHov,uAct;' +
   CLOTH +
+  NUMBER +
+  INK +
   'in vec3 vN,vL,vW;in float vK;flat in float vS,vI;out vec4 o;void main(){vec3 N=normalize(vN),V=normalize(uCam-vW);if(dot(N,V)<0.)N=-N;float D=length(uCam-vW),near=1.-smoothstep(90.,260.,D);float s=shadow(vW,N,.10);' +
   'vec3 st=vS>1.5?vec3(1.,.30,.34):vec3(1.,.62,.16);float on=step(.5,vS);float br=vS>1.5?.72+.28*sin(uT*1.5+vI):1.;vec3 c,e=vec3(0.);' +
-  'if(vK<1.5){vec3 a=cloth(vL,N,vI,vK);a=mix(a,vS>1.5?vec3(.62,.17,.17):vec3(.66,.44,.17),on*(vS>1.5?.86:.42)*step(.5,vK));if(vS>1.5)e+=vec3(.10,.012,.014)*br*step(.5,vK);float w=max(fwidth(vL.x)+fwidth(vL.z),.001);if(vK>.5)a*=1.-seams(vL,vec2(2.12,3.4),.025+w)*.20*near;float ao=mix(.45,1.,smoothstep(0.,1.1,vL.y));c=light(a,N,s,ao);float f=pow(1.-abs(dot(N,V)),3.);c+=vec3(.10,.15,.22)*f*.6;}' +
+  'if(vK<1.5){vec3 a=cloth(vL,N,vI,vK);a=mix(a,vS>1.5?vec3(.62,.17,.17):vec3(.66,.44,.17),on*(vS>1.5?.86:.42)*step(.5,vK));if(vS>1.5)e+=vec3(.10,.012,.014)*br*step(.5,vK);float w=max(fwidth(vL.x)+fwidth(vL.z),.001);if(vK>.5)a*=1.-seams(vL,vec2(2.12,3.4),.025+w)*.20*near;a=mix(a,ink(step(1.5,vS)*step(.5,vK)),number(vL,N,vK,101.+mod(vI,48.))*.92);float ao=mix(.45,1.,smoothstep(0.,1.1,vL.y));c=light(a,N,s,ao);float f=pow(1.-abs(dot(N,V)),3.);c+=vec3(.10,.15,.22)*f*.6;}' +
   'else if(vK<2.5){float g=1.-smoothstep(.0,1.5,length(vec2(vL.x*1.5,vL.y-.35)));c=vec3(.02);e=(vS>1.5?vec3(.5,.06,.07):vS>.5?vec3(.55,.30,.09):vec3(1.7,.98,.40))*(.30+1.*g);}' +
   'else if(vK<3.5){c=light(vec3(.38,.39,.40),N,s,.9);}else{c=vec3(.05);e=vS>1.5?vec3(1.9,.14,.17)*br:on>.5?vec3(1.3,.55,.07):vec3(.75,.50,.26);}' +
   'float bd=exp(-pow((vW.x+vW.z*.35-mix(-330.,330.,fract(uT/16.)))*.045,2.));c+=c*bd*.55;float hv=1.-step(.5,abs(vI-uHov));c+=c*hv*.8+vec3(.01,.03,.045)*hv;c+=e;o=vec4(tone(fogc(c*1.05,vW)),1.);}';
@@ -511,11 +531,13 @@ var FS_H =
   HD +
   LIB +
   CLOTH +
-  'uniform vec4 uItem;uniform float uOpen,uIns,uSelC;uniform float uC[8];in vec3 vN,vL,vW;in float vK;flat in int vC;out vec4 o;' +
+  NUMBER +
+  INK +
+  'uniform float uNum;uniform vec4 uItem;uniform float uOpen,uIns,uSelC;uniform float uC[8];in vec3 vN,vL,vW;in float vK;flat in int vC;out vec4 o;' +
   'void main(){bool shell=vC==0&&(vK<1.5||(vK>2.5&&vK<4.5)||vK>14.5);if(shell&&uOpen>0.&&vL.y>mix(6.2,.62,uOpen))discard;' +
   'vec3 N=normalize(vN),V=normalize(uCam-vW);bool back=dot(N,V)<0.;if(back)N=-N;float s=shadow(vW,N,.05);float S=uItem.z;float br=S>1.5?.72+.28*sin(uT*1.5):1.;vec3 c,e=vec3(0.),a=vec3(.2);float ao=1.;' +
   'bool ins=abs(vL.x)<3.38&&abs(vL.z)<5.98&&vK>1.5;float warm=S>1.5?.62:S>.5?.82:1.;' +
-  'if(vK<1.5){a=cloth(vL,N,uItem.w,vK);float w=fwidth(vL.x)+fwidth(vL.z);if(vK>.5){if(vL.y>2.56)a*=1.-.17*seams(vL,vec2(3.76,6.36),.014+w);}else{float t=abs(N.x)>.5?vL.z:vL.x;if(back){float f=sin(t*30.);a=vec3(.60,.555,.49)*(.93+.07*f);N=normalize(N+(abs(N.x)>.5?vec3(0.,0.,1.):vec3(1.,0.,0.))*cos(t*30.)*.16);}else{float g=abs(fract(t/1.5+.5)-.5)*1.5;a*=1.-.16*(1.-smoothstep(.01,.02+w,g));}ao=mix(.6,1.,smoothstep(0.,1.3,vL.y))*mix(1.,.72,smoothstep(1.9,2.5,vL.y));}if(back)s=0.;if(vK>.5&&!back)a=mix(a,S>1.5?vec3(.62,.17,.17):vec3(.66,.44,.17),S>1.5?.55:S>.5?.18:0.);}' +
+  'if(vK<1.5){a=cloth(vL,N,uItem.w,vK);float w=fwidth(vL.x)+fwidth(vL.z);if(vK>.5){if(vL.y>2.56)a*=1.-.17*seams(vL,vec2(3.76,6.36),.014+w);}else{float t=abs(N.x)>.5?vL.z:vL.x;if(back){float f=sin(t*30.);a=vec3(.60,.555,.49)*(.93+.07*f);N=normalize(N+(abs(N.x)>.5?vec3(0.,0.,1.):vec3(1.,0.,0.))*cos(t*30.)*.16);}else{float g=abs(fract(t/1.5+.5)-.5)*1.5;a*=1.-.16*(1.-smoothstep(.01,.02+w,g));}ao=mix(.6,1.,smoothstep(0.,1.3,vL.y))*mix(1.,.72,smoothstep(1.9,2.5,vL.y));}if(back)s=0.;if(vK>.5&&!back)a=mix(a,S>1.5?vec3(.62,.17,.17):vec3(.66,.44,.17),S>1.5?.55:S>.5?.18:0.);if(!back)a=mix(a,ink(step(1.5,S)*step(.5,vK)),number(vL/vec3(1.77,1.76,1.875),N,vK,uNum)*.92);}' +
   'else if(vK<3.5){a=vec3(.44,.45,.46);}else if(vK<4.5){a=vec3(.05);e=S>1.5?vec3(1.5,.10,.13)*br:S>.5?vec3(1.5,.46,.03):vec3(1.25,.86,.46);}else if(vK<5.5){a=vec3(.050,.054,.060);}else if(vK<6.2){a=vec3(.62,.61,.585);}else if(vK<6.5){a=vec3(.115,.165,.150)*(.94+.06*sin(vL.z*60.));}else if(vK<6.9){a=vec3(.70,.69,.67);}else if(vK<7.5){a=vec3(.3);e=vec3(2.5,1.95,1.25)*warm;}' +
   'else if(vK<10.5){vec2 q=abs(vL.xz);float n=ns(vL.xz*22.);float aisle=1.-step(1.12,q.x);a=mix(vec3(.235,.200,.160),vec3(.085,.130,.120),aisle);vec2 g=vec2(fract(vL.x*2.5+.5)-.5,fract(vL.z*2.5)-.5);float dm=abs(abs(g.x)+abs(g.y)-.33);a=mix(a,vec3(.36,.30,.20),(1.-smoothstep(.02,.05,dm))*aisle*.55);a=mix(a,vec3(.40,.32,.20),1.-smoothstep(.015,.03,abs(q.x-1.05)));a*=.9+.2*n;}' +
   'else if(vK<11.5){a=vec3(.50,.50,.49);}else if(vK<12.5){a=vec3(.64,.645,.65);}else if(vK<13.5){a=vec3(.1);e=vec3(.10,.95,.52);}else if(vK<14.5){a=vec3(.5,.06,.05);}else if(vK<15.5){a=vec3(.60,.56,.49);}else if(vK<16.5){a=vec3(.27,.205,.145)*(.88+.18*ns(vec2(vL.z*2.,vL.y*26.+vL.x*14.)));}else{a=vec3(.24,.40,.50);}' +
@@ -615,6 +637,49 @@ var LD = [-0.7, 0.46, 0.546],
     return a;
   });
 })();
+/* The digits 0-9 as a texture: Latin in the first row, Arabic in the second. */
+function digits(G, again) {
+  var gl = G.gl,
+    W = 96,
+    H = 160,
+    c = document.createElement('canvas'),
+    x = c.getContext('2d'),
+    fonts = ['700 150px Inter, system-ui, sans-serif', "700 150px 'IBM Plex Sans Arabic', Inter, system-ui, sans-serif"];
+  c.width = W * 10;
+  c.height = H * 2;
+  G.digits = gl.createTexture();
+  G.row = 0;
+  var draw = function () {
+    if (gl.isContextLost()) return;
+    x.fillStyle = '#000';
+    x.fillRect(0, 0, c.width, c.height);
+    x.fillStyle = '#fff';
+    x.textAlign = 'center';
+    x.textBaseline = 'alphabetic';
+    for (var r = 0; r < 2; r++) {
+      x.font = fonts[r];
+      for (var i = 0; i < 10; i++) x.fillText(String.fromCharCode((r ? 0x660 : 48) + i), W * (i + 0.5), H * (r + 0.84), W - 8);
+    }
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, G.digits);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, c);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, 5);
+    var e = gl.getExtension('EXT_texture_filter_anisotropic');
+    if (e) gl.texParameterf(gl.TEXTURE_2D, e.TEXTURE_MAX_ANISOTROPY_EXT, 8);
+    gl.activeTexture(gl.TEXTURE0);
+  };
+  draw();
+  /* once more when the web fonts are in */
+  Promise.all([document.fonts.load(fonts[0], '0'), document.fonts.load(fonts[1], '\u0660')]).then(
+    function () {
+      draw();
+      again();
+    },
+    function () {},
+  );
+}
 function common(G, P, S, LP, cam, t) {
   var gl = G.gl,
     u = P.u;
@@ -627,6 +692,13 @@ function common(G, P, S, LP, cam, t) {
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, S.t);
     gl.uniform1i(u.uSh, 0);
+  }
+  if (u.uDig) {
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, G.digits);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.uniform1i(u.uDig, 1);
+    gl.uniform1f(u.uRow, G.row);
   }
   return u;
 }
@@ -1298,6 +1370,11 @@ function Field(cv, opt) {
   var drag = null,
     moved = 0;
   loop(self, cv, draw);
+  digits(G, self.kick);
+  self.arabic = function (on) {
+    G.row = on ? 1 : 0;
+    self.kick();
+  };
   self.on(cv, 'pointerdown', function (e) {
     drag = [e.clientX, e.clientY, e.shiftKey || e.button === 2];
     moved = 0;
@@ -1561,6 +1638,7 @@ function Tent(cv, opt) {
     gl.uniformMatrix4fv(u.uVP, false, VP);
     gl.uniform1f(u.uOpen, open);
     gl.uniform1f(u.uSelC, self.sel);
+    gl.uniform1f(u.uNum, opt.num);
     gl.uniform1fv(u.uC, self.comps);
     for (i = 0; i < items.length; i++) {
       gl.uniform4fv(u.uItem, items[i]);
@@ -1586,6 +1664,11 @@ function Tent(cv, opt) {
     ];
   };
   loop(self, cv, draw);
+  digits(G, self.kick);
+  self.arabic = function (on) {
+    G.row = on ? 1 : 0;
+    self.kick();
+  };
   self.on(cv, 'pointerdown', function (e) {
     drag = [e.clientX, e.clientY, e.shiftKey || e.button === 2];
     try {
