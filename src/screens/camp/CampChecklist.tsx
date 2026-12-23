@@ -9,8 +9,8 @@ import {
   PARTS, REGIONS, SECTORS, SECTOR_NAMES, SHARED, TENTS_PER_REGION, TENTS_PER_SECTOR,
   locate, meanReadiness, openIssues, regionAt, stateOf, tally, tentAt, tentDetail, type IssueMap, type SharedTent, type Text,
 } from './camps';
-import { ROAD_TYPES, SHARED_INFO, SHARED_PARTS } from './sharedInfo';
-import { SHARED_TYPES } from './sharedTents';
+import { SHARED_TYPES } from './areas';
+import { GROUPS, LAYERS, SHARED_INFO, SHARED_PARTS, colorOf, groupOf } from './sharedInfo';
 import { TentField, TentModel, sharedOf, type FieldScene, type MapMode, type Shot, type TentScene, type TentView } from './tentscape';
 
 const SKY = '#38BDF8';
@@ -166,6 +166,13 @@ function NoScene({ w }: { w: Words }) {
   return <p className="nogl" role="status">{w.T('3D view is not available on this device', 'العرض ثلاثي الأبعاد غير متاح على هذا الجهاز')}</p>;
 }
 
+/** Index of the public group, whose areas belong to no camp, and of the fire lanes. */
+const PUBLIC = GROUPS.length - 1;
+const FIRE_LANE = 24;
+/** For the scene: the layer of every kind, and the colour of every layer as light. */
+const KIND_LAYERS = SHARED_INFO.map((k) => k.layer);
+const LAYER_TINTS = LAYERS.map((l) => [1, 3, 5].map((i) => (parseInt(l.color.slice(i, i + 2), 16) / 255) ** 2.2));
+
 /** The window over the map: takes the focus, keeps Tab inside, closes on Escape and gives the focus back. */
 function Popup({ label, w, onClose, children }: { label: string; w: Words; onClose: () => void; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
@@ -193,10 +200,10 @@ function Popup({ label, w, onClose, children }: { label: string; w: Words; onClo
   );
 }
 
-function ViewTabs({ view, w, onView }: { view: TentView; w: Words; onView: (v: TentView) => void }) {
+function ViewTabs({ view, yard, w, onView }: { view: TentView; /** An area without a roof. */ yard?: boolean; w: Words; onView: (v: TentView) => void }) {
   return (
     <div className="tabs views" role="group" aria-label={w.T('View', 'العرض')}>
-      {VIEWS.map((v) => <button key={v.id} type="button" aria-pressed={view === v.id} onClick={() => onView(v.id)}>{w.X(v.name)}</button>)}
+      {VIEWS.filter((v) => !yard || v.id !== 'exterior').map((v) => <button key={v.id} type="button" aria-pressed={view === v.id} onClick={() => onView(v.id)}>{!yard ? w.X(v.name) : v.id === 'open' ? w.T('Overview', 'نظرة عامة') : w.T('Walk through', 'تجوّل')}</button>)}
       {view === 'interior' && <span className="hint">{w.T('Drag to look around, scroll to move closer, arrow keys to walk', 'اسحب للنظر حولك، ومرّر للاقتراب، واستخدم الأسهم للمشي')}</span>}
     </div>
   );
@@ -219,6 +226,9 @@ function SharedPopup({ type, w, onType, onClose }: { type: number; w: Words; onT
   const scene = useRef<TentScene | null>(null);
   const { T, N, X } = w;
   const info = SHARED_INFO[type];
+  const layer = LAYERS[info.layer - 1];
+  const group = groupOf(type);
+  const order = GROUPS.flatMap((g) => g.kinds);
   const { o, parts } = SHARED_TYPES[type];
   const shift = w.rtl ? TENT_SHIFT : -TENT_SHIFT;
 
@@ -250,7 +260,8 @@ function SharedPopup({ type, w, onType, onClose }: { type: number; w: Words; onT
 
   useArrows(scene, view === 'interior');
 
-  const show = (t: number) => { setPart(-1); onType((t + SHARED_INFO.length) % SHARED_INFO.length); };
+  const show = (t: number) => { setPart(-1); if (view === 'exterior') setView('open'); onType(t); };
+  const turn = (by: number) => show(order[(order.indexOf(type) + by + order.length) % order.length]);
   const pickPart = (i: number) => {
     setPart(part === i ? -1 : i);
     if (view === 'exterior') setView('open');
@@ -269,7 +280,7 @@ function SharedPopup({ type, w, onType, onClose }: { type: number; w: Words; onT
           {parts.map(([id], i) => {
             const on = view !== 'exterior' && (part < 0 || part === i);
             return (
-              <button key={`${type}-${id}`} type="button" className={`lab mark${on ? '' : ' off'}`} tabIndex={-1} aria-hidden="true" ref={(el) => { marks.current[i] = el; }} style={color(info.color)} onClick={() => pickPart(i)}>
+              <button key={`${type}-${id}`} type="button" className={`lab mark${on ? '' : ' off'}`} tabIndex={-1} aria-hidden="true" ref={(el) => { marks.current[i] = el; }} style={color(layer.color)} onClick={() => pickPart(i)}>
                 <i /><span dir={w.rtl ? 'rtl' : 'ltr'}>{X(SHARED_PARTS[id])}</span>
               </button>
             );
@@ -277,23 +288,28 @@ function SharedPopup({ type, w, onType, onClose }: { type: number; w: Words; onT
         </div>
       )}
       <div className="poph">
-        <span className="st" style={color(info.color)}><i />{type < ROAD_TYPES ? T('Outside the camps, open to all', 'خارج المخيمات، مفتوحة للجميع') : T('Inside every camp', 'داخل كل مخيم')}</span>
+        <span className="st" style={color(layer.color)}><i />{X(GROUPS[group].name)}</span>
         <h2>{X(info.name)}</h2>
       </div>
-      {!failed && <ViewTabs view={view} w={w} onView={(v) => { setView(v); setPart(-1); }} />}
-      <div className="side" style={color(info.color)}>
+      {!failed && <ViewTabs view={view} yard={o.kind === 'yard'} w={w} onView={(v) => { setView(v); setPart(-1); }} />}
+      <div className="side" style={color(layer.color)}>
         <p className="about">{X(info.about)}</p>
         <dl className="facts">{facts.map(([name, v]) => <div key={name}><dt>{name}</dt><dd>{v}</dd></div>)}</dl>
-        <h3>{T('What is inside', 'محتويات الخيمة')}</h3>
+        <dl className="spec">
+          {([[T('Layer', 'الطبقة'), X(layer.name), layer.color], [T('Structure', 'الإنشاء'), X(info.structure)], [T('Systems', 'الأنظمة'), X(info.systems)], [T('Overflow risk', 'خطر التجاوز'), X(info.risk)]] as [string, string, string?][]).map(([name, v, tint]) => (
+            <div key={name}><dt>{name}</dt><dd style={tint ? color(tint) : undefined}>{tint && <i className="dot" />}{v}</dd></div>
+          ))}
+        </dl>
+        <h3>{T('What is inside', 'المحتويات')}</h3>
         <div className="prt">
           {parts.map(([id], i) => (
             <button key={id} type="button" className="row" aria-pressed={part === i} onClick={() => pickPart(i)}><i className="dot" /><span className="nm">{X(SHARED_PARTS[id])}</span></button>
           ))}
         </div>
-        <div className="kinds" role="group" aria-label={T('Shared tents', 'الخيام المشتركة')}>
-          <button type="button" className="turn" aria-label={T('Previous tent type', 'النوع السابق')} onClick={() => show(type - 1)}><Icon d="M15 5l-7 7 7 7" size={20} width={2} /></button>
-          {SHARED_INFO.map((k, i) => <button key={k.name[0]} type="button" aria-pressed={i === type} aria-label={X(k.name)} title={X(k.name)} style={color(k.color)} onClick={() => show(i)}><Icon d={k.icon} size={19} /></button>)}
-          <button type="button" className="turn" aria-label={T('Next tent type', 'النوع التالي')} onClick={() => show(type + 1)}><Icon d="M9 5l7 7-7 7" size={20} width={2} /></button>
+        <div className="kinds" role="group" aria-label={X(GROUPS[group].name)}>
+          <button type="button" className="turn" aria-label={T('Previous area', 'المنطقة السابقة')} onClick={() => turn(-1)}><Icon d="M15 5l-7 7 7 7" size={20} width={2} /></button>
+          {GROUPS[group].kinds.map((i) => <button key={i} type="button" aria-pressed={i === type} aria-label={X(SHARED_INFO[i].name)} title={X(SHARED_INFO[i].name)} style={color(colorOf(i))} onClick={() => show(i)}><Icon d={SHARED_INFO[i].icon} size={19} /></button>)}
+          <button type="button" className="turn" aria-label={T('Next area', 'المنطقة التالية')} onClick={() => turn(1)}><Icon d="M9 5l7 7-7 7" size={20} width={2} /></button>
         </div>
       </div>
     </Popup>
@@ -424,6 +440,9 @@ export function CampChecklist(shell: ShellProps) {
   const [kind, setKind] = useState(-1);
   /** Kind of shared tent whose window is open. */
   const [openKind, setOpenKind] = useState(-1);
+  /** Heading of the area list that is open. */
+  const [group, setGroup] = useState(PUBLIC);
+  const [picked, setPicked] = useState(0);
   const [build, setBuild] = useState(0);
   const [failed, setFailed] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -445,6 +464,8 @@ export function CampChecklist(shell: ShellProps) {
 
   // Auto is a drone flight, which reports the tent it is filming; "QMS issues" steps through the tents on each press.
   const tour = useMemo(() => [...issues.keys()].filter((t) => { const p = locate(t); return reg >= 0 ? p.region === reg : p.sector === sector; }), [issues, reg, sector]);
+  /** The layer shown on its own; picking the fire lanes shows theirs. Nothing on the ground is coloured until then. */
+  const layer = picked || (kind === FIRE_LANE ? LAYERS.length : 0);
   const flying = camera === 'drone' && near < 0;
   const act = flying ? shot.tent : tour.includes(target) ? target : tour[0] ?? -1;
   const spot = near < 0 && (flying || camera === 'target') && act >= 0;
@@ -457,6 +478,7 @@ export function CampChecklist(shell: ShellProps) {
     let s: FieldScene;
     try {
       s = new TentField(canvas.current!, {
+        layers: KIND_LAYERS, tints: LAYER_TINTS,
         shift: MAP_SHIFT,
         onHover: setHover,
         onPick: (hit) => { if (sharedOf(hit) >= 0) setOpenKind(SHARED[sharedOf(hit)].type); else setOpen(hit); },
@@ -467,7 +489,7 @@ export function CampChecklist(shell: ShellProps) {
           const inside = (p: readonly number[] | null) => {
             if (!p) return null;
             const x = f.opt.shift < 0 ? 1920 - p[0] : p[0];
-            return x > 460 && x < 1880 && p[1] > 60 && p[1] < 900 ? p : null;
+            return x > 460 && x < 1880 && p[1] > (x > 1360 ? 130 : 60) && p[1] < 900 ? p : null;
           };
           labels.current.forEach((el, i) => { const c = regionAt(i); put(el, inside(f.project(c[0], 0, c[1] + (i % 4 > 1 ? 33 : -30))), '-50%,-100%'); });
           const top = (t: SharedTent) => { const { eave, rise } = SHARED_TYPES[t.type].o; return f.project(t.x, eave + rise + 0.9, t.z); };
@@ -512,9 +534,10 @@ export function CampChecklist(shell: ShellProps) {
     if (!s) return;
     s.opt.shift = rtl ? -MAP_SHIFT : MAP_SHIFT;
     s.arabic(rtl);
+    s.layer = layer;
     s.pause = open >= 0 || openKind >= 0;
     s.kick();
-  }, [rtl, open, openKind, build]);
+  }, [rtl, open, openKind, layer, build]);
 
   useArrows(scene, open < 0 && openKind < 0);
 
@@ -543,11 +566,11 @@ export function CampChecklist(shell: ShellProps) {
     [T('At risk', 'معرّضة للخطر'), c.risk, WARN],
     [T('QMS issues', 'مشكلات الجودة'), c.issue, BAD],
     [T('Blocked', 'متعثرة'), c.blocked, '#FDA4AF'],
-    [T('Shared tents', 'خيام مشتركة'), SHARED.filter((t) => (reg >= 0 ? t.region === reg : t.sector === sector)).length, '#7DD3FC'],
+    [T('Shared areas', 'مناطق مشتركة'), SHARED.filter((t) => (reg >= 0 ? t.region === reg : t.sector === sector)).length, '#7DD3FC'],
   ];
   const place = locate(Math.max(0, act));
   const head = near >= 0
-    ? { over: w.place(SHARED[near]), name: X(SHARED_INFO[SHARED[near].type].name), c: SHARED_INFO[SHARED[near].type].color }
+    ? { over: w.place(SHARED[near]), name: X(SHARED_INFO[SHARED[near].type].name), c: colorOf(SHARED[near].type) }
     : spot
     ? { over: X(SECTOR_NAMES[sector]), name: `${X(REGIONS[place.region].name)}${T(', ', '، ')}${w.camp(place.camp)}`, c: SECTOR_COLORS[sector] }
     : reg >= 0
@@ -558,9 +581,14 @@ export function CampChecklist(shell: ShellProps) {
     if (reg >= 0) return r === reg ? 1 : r >> 2 === sector ? 0.5 : 0;
     return r >> 2 === sector ? 1 : 0.82;
   };
-  // Pins: the road tents by default, the camps' own tents once a region is selected, one kind once it is picked.
+  // Pins: the public areas by default, those under the open heading once a region is selected, one kind once it is picked.
   const calm = near >= 0 || !(spot || camera === 'street' || camera === 'target' || (flying && !shot.wide));
-  const pinned = SHARED.flatMap((t, i) => (t.sector === sector && i !== shown && (kind >= 0 ? t.type === kind : reg >= 0 ? t.region === reg : t.region < 0) ? [i] : []));
+  const wanted = (t: SharedTent) => {
+    if (kind >= 0) return t.type === kind && (reg < 0 || t.region < 0 || t.region === reg);
+    if (layer) return false;
+    return reg >= 0 ? t.region === reg && (group === PUBLIC || GROUPS[group]?.kinds.includes(t.type)) && (group !== PUBLIC || SHARED_INFO[t.type].layer === 1) : t.region < 0;
+  };
+  const pinned = SHARED.flatMap((t, i) => (t.sector === sector && i !== shown && wanted(t) ? [i] : []));
   const hovered = sharedOf(hover);
   const inner = rtl ? 'rtl' : 'ltr';
 
@@ -590,16 +618,16 @@ export function CampChecklist(shell: ShellProps) {
                 );
               })}
               {pinned.map((i) => {
-                const { name, color: tint, icon } = SHARED_INFO[SHARED[i].type];
+                const { name, icon } = SHARED_INFO[SHARED[i].type];
                 return (
-                  <button key={`pin-${i}`} type="button" className={`lab pin${calm ? '' : ' off'}`} tabIndex={-1} aria-hidden="true" ref={(el) => { if (el) pins.current.set(i, el); else pins.current.delete(i); }} style={color(tint)} onClick={() => { setKind(SHARED[i].type); setFocus(i); }}>
+                  <button key={`pin-${i}`} type="button" className={`lab pin${calm ? '' : ' off'}`} tabIndex={-1} aria-hidden="true" ref={(el) => { if (el) pins.current.set(i, el); else pins.current.delete(i); }} style={color(colorOf(SHARED[i].type))} onClick={() => { setKind(SHARED[i].type); setFocus(i); }}>
                     <b dir={inner}>{X(name)}</b><span><Icon d={icon} size={18} width={2} /></span><i />
                   </button>
                 );
               })}
               <button type="button" className={`lab lock${spot || shown >= 0 ? '' : ' off'}`} tabIndex={spot || shown >= 0 ? 0 : -1} aria-hidden={!spot && shown < 0} data-shared={shown} ref={lock} onClick={() => (shown >= 0 ? setOpenKind(SHARED[shown].type) : setOpen(act))}>
                 {shown >= 0
-                  ? <span dir={inner} style={color(SHARED_INFO[SHARED[shown].type].color)}><b>{X(SHARED_INFO[SHARED[shown].type].name)}</b>{w.place(SHARED[shown])}</span>
+                  ? <span dir={inner} style={color(colorOf(SHARED[shown].type))}><b>{X(SHARED_INFO[SHARED[shown].type].name)}</b>{w.place(SHARED[shown])}</span>
                   : spot && <span dir={inner}><b>{w.tent(act)}</b>{X(issues.get(act)!.title)}</span>}
               </button>
               <span className={`lab tip${hover === -1 || (spot && hover === act) || (shown >= 0 && hovered === shown) ? ' off' : ''}`} ref={tip} aria-hidden="true">
@@ -609,7 +637,7 @@ export function CampChecklist(shell: ShellProps) {
             </div>
           )}
 
-          <nav className="tree" aria-label={T('Regions and shared tents', 'المناطق والخيام المشتركة')}>
+          <nav className="tree" aria-label={T('Regions and shared areas', 'المناطق والمرافق المشتركة')}>
             {SECTORS.map((s, si) => (
               <div key={s} className="grp">
                 <button type="button" className="sec" style={color(SECTOR_COLORS[si])} onClick={() => pickSector(si)}>{X(SECTOR_NAMES[si])}<span>{readyText(si)}</span></button>
@@ -635,17 +663,30 @@ export function CampChecklist(shell: ShellProps) {
                 })}
               </div>
             ))}
-            {[[0, ROAD_TYPES], [ROAD_TYPES, SHARED_INFO.length]].map(([from, to]) => (
-              <div key={from} className="grp sh">
-                <h2>{from ? T('Shared tents in every camp', 'الخيام المشتركة في كل مخيم') : T('Shared tents on the roads', 'الخيام المشتركة على الطرق')}</h2>
-                {SHARED_INFO.slice(from, to).map((k, i) => (
-                  <button key={k.name[0]} type="button" className="row" aria-pressed={kind === from + i} style={color(k.color)} onClick={() => pickKind(from + i)}>
-                    <Icon d={k.icon} size={19} /><span className="nm">{X(k.name)}</span><span className="pc">{N(ofKind(from + i).length)}</span>
+            <div className="grp sh">
+              {GROUPS.map((g, gi) => (
+                <div key={g.name[0]}>
+                  <button type="button" className="gr" aria-expanded={group === gi} onClick={() => setGroup(group === gi ? -1 : gi)}>
+                    <span className="nm">{X(g.name)}</span><span className="pc">{N(g.kinds.length)}</span><Icon d="M6 9l6 6 6-6" size={16} width={2} />
                   </button>
-                ))}
-              </div>
-            ))}
+                  {group === gi && g.kinds.map((k) => (
+                    <button key={k} type="button" className="row" aria-pressed={kind === k} style={color(colorOf(k))} onClick={() => pickKind(k)}>
+                      <Icon d={SHARED_INFO[k].icon} size={19} /><span className="nm">{X(SHARED_INFO[k].name)}</span><span className="pc">{N(ofKind(k).length)}</span>
+                    </button>
+                  ))}
+                </div>
+              ))}
+            </div>
           </nav>
+
+          {!failed && (
+            <div className="lays" role="group" aria-label={T('Layers', 'الطبقات')}>
+              <div>
+                {LAYERS.map((l, i) => <button key={l.code} type="button" aria-pressed={layer === i + 1} style={color(l.color)} onClick={() => setPicked(layer === i + 1 ? 0 : i + 1)}><i className="dot" />{X(l.name)}</button>)}
+              </div>
+              {layer > 0 && <p key={layer}><b dir="ltr">{LAYERS[layer - 1].code}</b>{X(LAYERS[layer - 1].rule)}</p>}
+            </div>
+          )}
 
           <div className="head" style={color(head.c)}><p>{head.over}</p><h1>{head.name}</h1></div>
 

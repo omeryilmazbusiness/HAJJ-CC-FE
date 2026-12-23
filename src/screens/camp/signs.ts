@@ -17,8 +17,31 @@ const S = [
   ['#24365e', 'الاستقبال', 'RECEPTION'],
   ['#0f6b4a', 'اتجاه القبلة', 'QIBLA'],
   ['#1d5fa8', 'امسح بطاقة نسك', 'SCAN NUSUK CARD'],
+  ['#1b66b5', 'دورات المياه', 'RESTROOMS'],
+  ['#1b66b5', 'مرافق الاستحمام', 'SHOWERS'],
+  ['#12707a', 'الوضوء', 'WUDU'],
+  ['#12707a', 'غسيل الملابس', 'LAUNDRY'],
+  ['#3f6b35', 'تجميع النفايات', 'WASTE POINT'],
+  ['#b5651d', 'المطبخ', 'KITCHEN'],
+  ['#4a5563', 'مستودع المؤن', 'DRY STORE'],
+  ['#1b66b5', 'مستودع مبرد', 'COLD STORE'],
+  ['#1b66b5', 'ماء وثلج ومشروبات', 'WATER · ICE · DRINKS'],
+  ['#6a3350', 'مصلى واستراحة النساء', 'WOMEN ONLY'],
+  ['#4a5563', 'أمانات الأمتعة', 'LUGGAGE'],
+  ['#0f6b4a', 'بوابة المخيم', 'CAMP GATE'],
+  ['#b3202a', 'عيادة المخيم', 'CAMP CLINIC'],
+  ['#1d5fa8', 'الاستعلامات والمفقودات', 'HELP · LOST & FOUND'],
+  ['#c08a00', 'خطر جهد عال', 'DANGER · HIGH VOLTAGE'],
+  ['#1b66b5', 'مياه نظيفة', 'CLEAN WATER'],
+  ['#b3202a', 'ممر طوارئ ممنوع الوقوف', 'FIRE LANE · KEEP CLEAR'],
+  ['#24365e', 'موقف الحافلات', 'BUS BAY'],
+  ['#1b66b5', 'دورات مياه عامة', 'PUBLIC RESTROOMS'],
+  ['#b3202a', 'المستشفى الميداني', 'FIELD HOSPITAL'],
+  ['#12707a', 'ممر مظلل', 'SHADED WALKWAY'],
+  ['#b5451d', 'الدفاع المدني', 'CIVIL DEFENCE'],
+  ['#24365e', 'الشرطة', 'POLICE'],
 ];
-/** The sixteen signs, in the order above. */
+/** The signs, in the order above. */
 export const SIGNS = [
   'prayer',
   'medical',
@@ -36,6 +59,29 @@ export const SIGNS = [
   'reception',
   'qibla',
   'nusuk',
+  'wc',
+  'shower',
+  'wudu',
+  'laundry',
+  'waste',
+  'kitchen',
+  'store',
+  'coldstore',
+  'station',
+  'womenonly',
+  'luggage',
+  'gate',
+  'clinic',
+  'help',
+  'danger',
+  'tanks',
+  'fire',
+  'bus',
+  'pubwc',
+  'hospital',
+  'mistwalk',
+  'civil',
+  'police',
 ];
 const AR = "'IBM Plex Sans Arabic', Inter, system-ui, sans-serif",
   EN = 'Inter, system-ui, sans-serif';
@@ -43,7 +89,8 @@ export function signs(G, again) {
   const gl = G.gl,
     c = document.createElement('canvas'),
     x = c.getContext('2d');
-  c.width = c.height = 2048;
+  c.width = 2048;
+  c.height = 4096;
   G.atlas = gl.createTexture();
   const round = (a, b, w, h, r) => {
     x.beginPath();
@@ -60,13 +107,14 @@ export function signs(G, again) {
     if (gl.isContextLost()) return;
     x.textBaseline = 'middle';
     x.fillStyle = '#000';
-    x.fillRect(0, 0, 2048, 2048);
+    x.fillRect(0, 0, 2048, 4096);
     S.forEach(([bg, ar, en], i) => {
-      const y = i * 128;
+      const y = (i < 32 ? i : i - 16) * 128,
+        o = i < 32 ? 0 : 1024;
       x.fillStyle = bg;
-      x.fillRect(0, y, 1024, 128);
-      put(en, 40, y + 68, '600 46px ' + EN, '#f4f6f7', 'left', 520);
-      put(ar, 984, y + 62, '600 54px ' + AR, '#fff', 'right', 420);
+      x.fillRect(o, y, 1024, 128);
+      put(en, o + 40, y + 68, '600 46px ' + EN, '#f4f6f7', 'left', 520);
+      put(ar, o + 984, y + 62, '600 54px ' + AR, '#fff', 'right', 420);
     });
     const at = (i, fn) => {
       x.save();
