@@ -54,7 +54,8 @@ export interface FieldScene extends Scene {
   pan(right: number | null, forward: number | null): void;
   /** Keeps moving the view while a key is held; 0, 0 stops. */
   steer(right: number, forward: number): void;
-  go(focus: { sec: number; reg: number }, mode: MapMode): void;
+  /** `camp` narrows the overview to one camp of the region; -1 or none shows all three. */
+  go(focus: { sec: number; reg: number; camp?: number }, mode: MapMode): void;
   project(x: number, y: number, z: number): Spot;
 }
 
@@ -1380,7 +1381,10 @@ function Field(cv, opt) {
         big = Math.max(o.W, o.L);
       g = { x: q.x, y: 2, z: q.z, th: (q.deg * Math.PI) / 180 + 0.55 + Math.sin(t * 0.06) * 0.12, ph: 1.12, r: big * 1.7 + 14, f: 0.55 };
     } else if (self.mode === 'mountain') g = { x: s[0] + 10, y: 0, z: s[1] - 18, th: -0.95 + Math.sin(t * 0.04) * 0.05, ph: 1.24, r: 460, f: 0.56 };
-    else
+    else if (z && f.camp >= 0) {
+      var h = campAt(f.reg, f.camp);
+      g = { x: h[0], y: 0, z: h[1] - 2, th: 0.42 + Math.sin(t * 0.05) * 0.06, ph: 0.9, r: 175, f: 0.5 };
+    } else
       g = z
         ? { x: c[0], y: 0, z: c[1] - 2, th: 0.42 + Math.sin(t * 0.05) * 0.06, ph: 0.94, r: 370, f: 0.5 }
         : { x: s[0] + 2, y: 0, z: s[1] - 40, th: 0.24 + Math.sin(t * 0.04) * 0.045, ph: 0.96, r: 790, f: 0.52 };

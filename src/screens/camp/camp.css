@@ -117,6 +117,7 @@
 .sc-camp .pop{position:absolute;inset:0;z-index:60;display:flex;align-items:center;justify-content:center}
 .sc-camp .popbg{position:absolute;inset:0;background:rgba(4,8,16,.72);animation:camp-fade .25s ease-out}
 .sc-camp .popc{position:relative;width:1640px;height:900px;overflow:hidden;border-radius:22px;outline:0;background:#080C14;box-shadow:0 30px 80px rgba(0,0,0,.55);animation:camp-pop .45s var(--ez)}
+.sc-camp .popc.small{width:640px;height:auto;max-height:92%}
 .sc-camp .popv{position:absolute;inset:0;pointer-events:none;background:linear-gradient(270deg,#0A101C 0,rgba(10,16,28,.96) 470px,rgba(10,16,28,0) 720px),linear-gradient(0deg,rgba(var(--bg),.82) 0,rgba(var(--bg),.55) 80px,rgba(var(--bg),0) 190px),radial-gradient(520px 300px at 0 0,rgba(var(--bg),.9),rgba(var(--bg),.7) 55%,rgba(var(--bg),0))}
 .sc-camp .rtl .popv{background:linear-gradient(90deg,#0A101C 0,rgba(10,16,28,.96) 470px,rgba(10,16,28,0) 720px),linear-gradient(0deg,rgba(var(--bg),.82) 0,rgba(var(--bg),.55) 80px,rgba(var(--bg),0) 190px),radial-gradient(520px 300px at 100% 0,rgba(var(--bg),.9),rgba(var(--bg),.7) 55%,rgba(var(--bg),0))}
 .sc-camp .mark{display:flex;align-items:center;gap:5px;font-size:15px}

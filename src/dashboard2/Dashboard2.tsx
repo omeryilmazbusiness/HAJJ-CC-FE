@@ -1,109 +1,255 @@
-// @ts-nocheck
-/* eslint-disable */
-import { Fragment, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type MouseEvent } from 'react';
+/** Dashboard 2: the 3D tent map of the Tents screen, with camp readiness, the tents with an issue and the contractors beside it. */
+import { useEffect, useMemo, useState } from 'react';
+import '../screens/camp/camp.css';
 import './dashboard2.css';
-import { css } from '../dashboard/css';
+import { Stage } from '../dc/Stage';
 import type { ShellProps } from '../dc/types';
 import { GpmHeader } from '../shell/GpmHeader';
-import { Dashboard2Engine } from './engine';
+import { REGIONS, SECTORS, SECTOR_NAMES, SHARED, TENTS_PER_REGION, TENTS_PER_SECTOR, locate, meanReadiness, openIssues, tally } from '../screens/camp/camps';
+import { CAMERAS, TentMap, useMapView } from '../screens/camp/TentMap';
+import { BAD, Icon, OK, Popup, SECTOR_COLORS, SKY, SharedPopup, TentPopup, WARN, bar, color, readinessColor, words, type Words } from '../screens/camp/tentViews';
+import { CompanyLogo } from '../screens/contractor/logos';
+import { useIssues } from '../screens/qms/issues';
+import { PRIORITY, STATUS } from '../screens/qms/ui';
+import { byContractor, faultsOf, logoOf, type ContractorFaults, type Fault } from './faults';
 
-const STAGE_W = 1920;
-const STAGE_H = 1080;
-const fitScale = () => Math.min(window.innerWidth / STAGE_W, window.innerHeight / STAGE_H);
+/** The map moves aside for the cards, which are at the end of the line. */
+const MAP_SHIFT = -0.12;
 
-/** Dashboard 2 · Camp Tents & Contractors (3D WebGL scene, critical-tent carousel, contractor board). */
+/** Same steps as readinessColor. */
+const level = (w: Words, p: number) => (p >= 80 ? w.T('On track', 'على المسار') : p >= 60 ? w.T('Watch', 'مراقبة') : w.T('Behind', 'متأخر'));
+const limitText = (w: Words, f: Fault) => (f.elapsed > f.limit
+  ? w.T(`${w.span(f.elapsed - f.limit)} over the limit`, `تجاوز المهلة بمقدار ${w.span(f.elapsed - f.limit)}`)
+  : w.T(`${w.span(f.limit - f.elapsed)} left`, `متبقٍ ${w.span(f.limit - f.elapsed)}`));
+const limitColor = (f: Fault) => (f.elapsed > f.limit ? BAD : f.elapsed > f.limit * 0.75 ? WARN : OK);
+const used = (f: Fault) => Math.min(100, Math.round((f.elapsed / f.limit) * 100));
+
+function Logo({ of }: { of: ContractorFaults['name'] }) {
+  const id = logoOf(of);
+  return id ? <CompanyLogo id={id} /> : null;
+}
+
+function FaultPopup({ fault, contractor, w, onLocate, onClose }: { fault: Fault; contractor: ContractorFaults; w: Words; onLocate: () => void; onClose: () => void }) {
+  const { T, N, X } = w;
+  const { issue } = fault;
+  const late = contractor.faults.filter((f) => f.elapsed > f.limit).length;
+  const facts: [string, string, string?][] = [
+    [T('Priority', 'الأولوية'), X(PRIORITY[issue.priority].t), PRIORITY[issue.priority].c],
+    [T('Status', 'الحالة'), X(STATUS[issue.status].t), STATUS[issue.status].c],
+    [T('Region', 'المنطقة'), X(REGIONS[fault.region].name)],
+    [T('Camp', 'المخيم'), N(fault.camp + 1)],
+    [T('Discipline', 'التخصص'), X(issue.category)],
+    [T('Elapsed / SLA', 'المنقضي / المهلة'), `${w.span(fault.elapsed)} / ${w.span(fault.limit)}`, limitColor(fault)],
+  ];
+  return (
+    <Popup label={X(issue.title)} w={w} small onClose={onClose}>
+      <div className="fh"><span className="st" style={color(PRIORITY[issue.priority].c)}><i />{w.tent(fault.tent)}</span><bdi>{issue.id}</bdi></div>
+      <h2>{X(issue.title)}</h2>
+      <p className="rep">{X(issue.report)}</p>
+      <dl className="fcts">{facts.map(([name, v, c]) => <div key={name}><dt>{name}</dt><dd style={c ? color(c) : undefined}>{v}</dd></div>)}</dl>
+      <i className="bar" style={bar(limitColor(fault), used(fault))} />
+      <section>
+        <h3>{T('Responsible contractor', 'المقاول المسؤول')}</h3>
+        <div className="firm"><Logo of={contractor.name} /><b>{X(contractor.name)}</b></div>
+        <dl className="nums">
+          {([[T('Issues', 'المشكلات'), contractor.faults.length], [T('Critical', 'حرجة'), contractor.critical], [T('Over the limit', 'تجاوزت المهلة'), late]] as const).map(([name, v]) => <div key={name}><dt>{name}</dt><dd>{N(v)}</dd></div>)}
+        </dl>
+        <p className="where">{contractor.faults.map((f) => <span key={f.tent}>{X(REGIONS[f.region].name)}{T(', ', '، ')}{w.camp(f.camp)}{T(', ', '، ')}{w.tent(f.tent)}</span>)}</p>
+      </section>
+      <div className="act">
+        <button type="button" className="lnk" onClick={onClose}>{T('Close', 'إغلاق')}</button>
+        <button type="button" className="go" onClick={onLocate}>{T('Show on the map', 'عرض على الخريطة')}</button>
+      </div>
+    </Popup>
+  );
+}
+
 export function Dashboard2(shell: ShellProps) {
-  const { lang, onToggleLang, onNavigate } = shell;
-  const [, rerender] = useReducer((n: number) => (n + 1) | 0, 0);
-  const propsRef = useRef<ShellProps>(null as any);
-  propsRef.current = { lang, onToggleLang } as any;
-  const engRef = useRef<Dashboard2Engine | null>(null);
-  if (!engRef.current) {
-    // The engine reads the current locale callbacks through a stable proxy so the instance never goes stale.
-    engRef.current = new Dashboard2Engine({ lang, onToggleLang: () => propsRef.current.onToggleLang() });
-  }
-  const eng = engRef.current;
-  const [scale, setScale] = useState(fitScale);
+  const w = words(shell.lang);
+  const { T, N, X, pct, rtl } = w;
+  const sector = Math.max(0, SECTORS.indexOf(shell.sector));
+  const [region, setRegion] = useState(-1);
+  const [camp, setCamp] = useState(-1);
+  /** Shared tent in view: index into SHARED. */
+  const [focus, setFocus] = useState(-1);
+  /** Open window: a tent, a kind of shared tent, or the issue of a tent. */
+  const [open, setOpen] = useState(-1);
+  const [openKind, setOpenKind] = useState(-1);
+  const [openFault, setOpenFault] = useState(-1);
+  /** The last tent with an issue that the drone filmed: the card keeps it until the next one. */
+  const [filmed, setFilmed] = useState(-1);
+  const [now, setNow] = useState(Date.now);
+  const all = useIssues();
+  const issues = useMemo(() => openIssues(all), [all]);
+  const faults = useMemo(() => faultsOf(issues, now), [issues, now]);
+  const contractors = useMemo(() => byContractor(faults), [faults]);
 
-  useLayoutEffect(() => {
-    eng._l = rerender;
-    return () => { eng._l = null; };
-  }, [eng]);
-
-  // One 300 ms ticker + Escape handler owned by the engine; released on unmount (GL is released by the canvas ref).
   useEffect(() => {
-    eng.start();
-    return () => eng.stop();
-  }, [eng]);
-
-  useLayoutEffect(() => {
-    let raf = 0;
-    const onResize = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => setScale(fitScale())); };
-    window.addEventListener('resize', onResize);
-    return () => { cancelAnimationFrame(raf); window.removeEventListener('resize', onResize); };
+    const id = window.setInterval(() => { if (!document.hidden) setNow(Date.now()); }, 60000);
+    return () => window.clearInterval(id);
   }, []);
 
-  if (eng.state.lang !== lang) eng.state.lang = lang;
-  const v = eng.renderVals();
-  const { cSty, campCards, campsHead, cons, cur, dir, fCls, glFail, hEnter, hLeave, hb, keyCur, legend, md, modeBtns, openCur, pager, pgCount, reg, rootCls, rootSty, setCanvas, slide, slideTicks, slideToggle, t, zones } = v;
-  const ox = (window.innerWidth - STAGE_W * scale) / 2;
-  const oy = (window.innerHeight - STAGE_H * scale) / 2;
+  // The header can change the sector too: a place in the other sector is then no longer selected.
+  const reg = region >= 0 && locate(region * TENTS_PER_REGION).sector === sector ? region : -1;
+  if (reg !== region) { setRegion(-1); setCamp(-1); }
+  const near = focus >= 0 && SHARED[focus].sector === sector ? focus : -1;
+  if (near !== focus) setFocus(-1);
+
+  const map = useMapView({ issues, sector, reg, near, camp });
+  const { act, camera, flying, shown, spot, tour } = map;
+  if (flying && act >= 0 && act !== filmed) setFilmed(act);
+
+  const tent = !flying && act >= 0 ? act : tour.includes(filmed) ? filmed : tour[0] ?? -1;
+  const fault = faults.find((f) => f.tent === tent);
+  const shownFault = faults.find((f) => f.tent === openFault);
+  const firmOf = (f: Fault) => contractors.find((c) => c.faults.includes(f))!;
+  /** The region whose camps are listed: the one selected, else that of the tent on the card. */
+  const listed = reg >= 0 ? reg : fault?.region ?? sector * 4;
+
+  const goRegion = (r: number, c: number) => { setFocus(-1); shell.onSector(SECTORS[r >> 2]); setRegion(r); setCamp(c); map.settle(); };
+  const pickSector = (s: number) => { setFocus(-1); setRegion(-1); setCamp(-1); shell.onSector(SECTORS[s]); map.settle(); };
+  const pickRegion = (r: number) => {
+    // With one camp or a shared tent in view, the region in use brings its own view back first.
+    if (reg === r && near < 0 && camp < 0) pickSector(r >> 2);
+    else goRegion(r, -1);
+  };
+  const pickCamp = (c: number) => {
+    const here = faults.find((f) => f.region === listed && f.camp === c);
+    // The card shows the issue of the camp, when it has one.
+    if (here) { setFilmed(here.tent); map.setTarget(here.tent); }
+    goRegion(listed, reg === listed && camp === c ? -1 : c);
+  };
+  const pickTent = (t: number) => {
+    const at = locate(t);
+    setFocus(-1);
+    setCamp(-1);
+    if (reg >= 0 && reg !== at.region) setRegion(-1);
+    shell.onSector(SECTORS[at.sector]);
+    map.pickTent(t);
+  };
+  const step = (by: number) => pickTent(tour[(tour.indexOf(tent) + by + tour.length) % tour.length]);
+
+  const count = reg >= 0 ? tally(reg * TENTS_PER_REGION, (reg + 1) * TENTS_PER_REGION, issues) : tally(sector * TENTS_PER_SECTOR, (sector + 1) * TENTS_PER_SECTOR, issues);
+  const stats: [string, number, string][] = [
+    [T('Ready', 'جاهزة'), count.ready, OK],
+    [T('At risk', 'معرّضة للخطر'), count.risk, WARN],
+    [T('QMS issues', 'مشكلات الجودة'), count.issue, BAD],
+  ];
+  const place = locate(Math.max(0, act));
+  const title = near >= 0 ? w.place(SHARED[near])
+    : spot ? `${X(REGIONS[place.region].name)}${T(', ', '، ')}${w.camp(place.camp)}`
+    : reg >= 0 ? `${X(REGIONS[reg].name)}${camp >= 0 ? `${T(', ', '، ')}${w.camp(camp)}` : ''}`
+    : X(SECTOR_NAMES[sector]);
+  // The public areas carry a pin; with a region selected, its shared tents do.
+  const pinned = SHARED.flatMap((t, i) => (t.sector === sector && i !== shown && (reg >= 0 ? t.region === reg && (camp < 0 || t.camp === camp) && t.type < 9 : t.region < 0) ? [i] : []));
+  const inner = rtl ? 'rtl' : 'ltr';
 
   return (
-    <div className="d2">
-      <div className="d2-stage" style={{ transform: `translate(${ox}px, ${oy}px) scale(${scale})` }}>
-<div dir={dir} className={rootCls} style={css(rootSty)}>
-{md.open && (<><div className="mbk" onClick={md.close} role="presentation"><div className="mdl" role="dialog" aria-modal="true" aria-labelledby="mdt" onClick={md.stop}><i className="bk" aria-hidden="true" style={css("--bk:rgba(240,138,143,.5)")}></i><i className="ssl"></i>
-<div style={css("display:flex;justify-content:space-between;align-items:center")}><span style={css("display:flex;align-items:center;gap:10px")}><span className="dot" style={css("width:9px;height:9px;background:#E45A5F;animation:d2-pulse 3.2s infinite")}></span><span className="spl" style={css("letter-spacing:.14em")}>{md.id}</span></span><button type="button" className="mx" onClick={md.close} aria-label={md.l.close}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
-<div style={css("margin-top:14px;display:flex;flex-direction:column;gap:6px")}><span id="mdt" style={css("font-size:46px;line-height:50px;font-weight:300;letter-spacing:-.02em;color:#F8FAFC")}>{md.tent}</span><span style={css("font-size:16px;color:#D5DCE8")}>{md.title}</span></div>
-<div className="mgr"><section style={css("display:flex;flex-direction:column;gap:18px;min-width:0")}><span className="spl mh">{md.l.issue}</span>
-<div className="mkv"><span><span className="spl">{md.l.sev}</span><span className="mpill" style={css(md.sevSty)}>{md.sev}</span></span><span><span className="spl">{md.l.scope}</span><span className="mv" style={css("display:flex;align-items:center;gap:8px")}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#F08A8F" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={md.scopeD}></path></svg>{md.scope}</span></span>
-<span><span className="spl">{md.l.region}</span><span className="mv">{md.region}</span></span><span><span className="spl">{md.l.camp}</span><span className="mv">{md.camp}</span></span><span><span className="spl">{md.l.tent}</span><span className="mv" style={css("color:#F08A8F")}>{md.tent}</span></span><span><span className="spl">{md.l.sla}</span><span className="mv"><span style={css(md.slaSty)}>{md.elapsed}</span> / {md.sla}</span></span></div>
-<span className="cb" aria-hidden="true"><i style={css(md.barSty)}></i></span>
-<div style={css("display:flex;flex-direction:column;gap:6px")}><span className="spl">{md.l.sum}</span><p style={css("font-size:14px;line-height:22px;color:#CBD5E1")}>{md.summary}</p></div></section>
-<i className="mdv" aria-hidden="true"></i>
-<section style={css("display:flex;flex-direction:column;gap:18px;min-width:0")}><span className="spl mh">{md.l.contr}</span>
-<div style={css("display:flex;align-items:center;gap:16px")}><span style={css("width:52px;height:52px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.06);font-size:15px;font-weight:600;color:#E2E8F0")}>{md.cini}</span><span style={css("display:flex;flex-direction:column;gap:4px;min-width:0")}><span style={css("font-size:20px;font-weight:500;color:#F8FAFC")}>{md.contractor}</span><span className="cap">{md.trade}</span></span></div>
-<div className="mkv" style={css("grid-template-columns:repeat(3,minmax(0,1fr))")}><span><span className="spl">{md.l.faults}</span><span className="mv" style={css("font-size:26px;font-weight:300")}>{md.faults}</span></span><span><span className="spl">{md.l.crit}</span><span className="mv" style={css("font-size:26px;font-weight:300;color:#F08A8F")}>{md.crit}</span></span><span><span className="spl">{md.l.camps}</span><span className="mv" style={css("font-size:26px;font-weight:300")}>{md.camps}</span></span></div>
-<div className="mkv" style={css("grid-template-columns:minmax(0,1fr)")}><span><span className="spl">{md.l.esc}</span><span className="mv" style={css(md.escSty)}>{md.esc}</span></span><span><span className="spl">{md.l.open}</span><span className="mv">{md.tents}</span></span><span><span className="spl">{md.l.where}</span><span className="mv" style={css("font-size:13px;line-height:20px;color:#CBD5E1")}>{md.campList}</span></span></div></section></div>
-<div style={css("display:flex;justify-content:flex-end;align-items:center;gap:12px;margin-top:26px")}><span className="cap" style={css("margin-inline-end:auto")}>{md.l.esck}</span><button type="button" className="mbt" onClick={md.locate}>{md.l.locate}</button><button type="button" className="mbt p" onClick={md.close}>{md.l.close}</button></div>
-</div></div></>)}<div style={css("height:100%;display:flex;flex-direction:column")}>
-<GpmHeader {...shell} active="dash2" />
-<div style={css("flex:1;min-height:0;padding:8px;display:grid;grid-template-columns:minmax(0,1fr) 470px;gap:8px")}>
-<section className="card" onMouseEnter={hEnter} onMouseLeave={hLeave} aria-label={t.sceneTitle} style={css("display:flex;flex-direction:column;padding:6px 6px 6px;min-width:0;overflow:hidden")}><i className="bk" aria-hidden="true"></i>
-<div style={css("display:flex;justify-content:space-between;align-items:center;gap:16px;flex:none;position:relative;z-index:2;padding:2px 8px 0")}>
-<h2 className="h2">{t.sceneTitle}</h2>
-<div className="rgw" role="group" aria-label={t.sbarLbl}>{hb.items.map((it: any, _i: number) => (<Fragment key={_i}><button type="button" className={it.cls} style={css(it.sty)} title={it.title} onClick={it.on}><span>{it.label}</span><b className="tn" style={css(it.pSty)}>{it.sub}</b></button></Fragment>))}</div></div>
-<div style={css("position:relative;flex:1;min-height:0;margin-top:6px")}><div style={css("position:absolute;inset:0;border-radius:6px;overflow:hidden;background:radial-gradient(120% 95% at 50% 55%,#0F1826 0%,#0A0E15 72%)")}><canvas ref={setCanvas} role="img" aria-label={t.glAria} style={css("position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab")}></canvas>
-<div aria-hidden="true" style={css("position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 30px 2px rgba(10,14,21,.65);border-radius:6px")}></div>
-{hb.noArafat && (<><div style={css("position:absolute;inset:0;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:radial-gradient(120% 95% at 50% 55%,#0F1826 0%,#0A0E15 72%)")}><span style={css("font-size:22px;font-weight:300;color:#E2E8F0")}>{t.minaNone}</span><span className="cap" style={css("font-size:13px")}>{t.minaHint}</span></div></>)}{glFail && (<><div style={css("position:absolute;inset:0;display:flex;align-items:center;justify-content:center")}><span className="cap" style={css("font-size:14px")}>{t.glFail}</span></div></>)}
-<div role="group" aria-label={t.presets} style={css("position:absolute;top:14px;inset-inline-start:14px;z-index:3;display:flex;align-items:center;gap:1px;padding:3px;border-radius:999px;background:rgba(10,14,21,.42);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 0 0 1px rgba(255,255,255,.08)")}>{modeBtns.map((mb: any, _i: number) => (<Fragment key={_i}><button type="button" className="pbtn" aria-pressed={mb.cur} title={mb.label} onClick={mb.on} style={css(mb.sty)}><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={css("flex:none")}><path d={mb.d}></path></svg><span>{mb.label}</span></button></Fragment>))}</div>
-<button type="button" className="sld" onClick={slideToggle} aria-label={slide.aria} style={css("position:absolute;top:14px;inset-inline-end:14px;z-index:3")}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#4AB5D4" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="mir"><path d={slide.icon}></path></svg><span className="sdl">{slide.label}</span><span className="sdc">{slide.count}</span><span className="stks" aria-hidden="true">{slideTicks.map((sk: any, _i: number) => (<Fragment key={_i}><i className={sk.cls}></i></Fragment>))}</span></button>
-{hb.arafat && (<><div className="zgs" role="group" aria-label={t.regionsLbl} style={css("position:absolute;inset-inline-end:0;bottom:30px;z-index:2")}>{zones.map((zn: any, _i: number) => (<Fragment key={_i}><button type="button" className={zn.cls} onClick={zn.on} aria-label={zn.name}><svg width="46" height="46" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="16" fill="none" stroke="rgba(255,255,255,.1)" strokeWidth="2"></circle><circle cx="20" cy="20" r="16" fill="none" stroke={zn.col} strokeWidth="2" strokeLinecap="round" strokeDasharray={zn.dash} transform="rotate(-90 20 20)" pathLength="100"></circle></svg><span className="tn zp" style={css(zn.tick)}>{zn.pct}</span><span className="cap zn">{zn.name}</span></button></Fragment>))}</div></>)}
-<div style={css("position:absolute;inset-inline-start:0;bottom:0;display:flex;align-items:center;gap:22px;z-index:2")}>{legend.map((lg: any, _i: number) => (<Fragment key={_i}><span className="cap" style={css("display:flex;align-items:center;gap:8px;font-size:12px")}><svg width="16" height="16" viewBox="0 0 24 24" fill={lg.fill} stroke={lg.col} strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="M3 20L12 5l9 15H3z"></path></svg>{lg.label}</span></Fragment>))}</div>
-<div className="cap" style={css("position:absolute;inset-inline-end:0;bottom:0;z-index:2;font-size:12px")}>{reg.stats}</div></div></div></section>
-<div style={css("display:flex;flex-direction:column;gap:16px;min-width:0;min-height:0")} onMouseEnter={hEnter} onMouseLeave={hLeave}>
-<section aria-label={campsHead.title} style={css("flex:none;display:flex;flex-direction:column;gap:10px")}><div style={css("display:flex;justify-content:space-between;align-items:center;padding:0 4px;min-height:22px")}><span className="spl">{campsHead.title} <span style={css("color:#64748B;margin:0 4px")}>·</span> <span style={css("color:#E2E8F0")}>{campsHead.region}</span></span><span style={css("display:flex;align-items:center;gap:12px")}>{campsHead.showCar && (<><span style={css("display:flex;align-items:center;gap:8px")}><button type="button" className="cst" onClick={campsHead.prev} aria-label={campsHead.lblPrev}><svg className="mir" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg></button><span style={css("display:flex;gap:4px;align-items:center")}>{campsHead.dots.map((dt: any, _i: number) => (<Fragment key={_i}><button type="button" className={dt.cls} onClick={dt.on} aria-label={campsHead.step}></button></Fragment>))}</span><button type="button" className="cst" onClick={campsHead.next} aria-label={campsHead.lblNext}><svg className="mir" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></button></span></>)}<span className="tn" style={css(`font-size:12px;font-weight:600;${campsHead.avgSty}`)}>{campsHead.avg}</span></span></div>
-<div className="car"><div className="ctr" style={css(campsHead.trk)}>{campCards.map((kc: any, _i: number) => (<Fragment key={_i}><button type="button" className={kc.cls} aria-pressed={kc.press} aria-label={kc.aria} onClick={kc.on}><span className="kl" style={css(kc.levSty)}><i className="dot" aria-hidden="true" style={css(`width:6px;height:6px;${kc.levDot}`)}></i><span className="kn" style={css("color:#CBD5E1")}>{kc.name}</span><span style={css("color:#64748B")}>·</span><span>{kc.lev}</span></span><span className="cap" style={css(`font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;margin-top:-6px;${kc.regSty}`)}>{kc.reg}</span><span className="kr"><svg width="84" height="84" viewBox="0 0 64 64" aria-hidden="true" style={css("position:absolute;inset:0")}><circle cx="32" cy="32" r="27" fill="none" stroke="rgba(255,255,255,.09)" strokeWidth="3"></circle><circle className="kar" cx="32" cy="32" r="27" fill="none" strokeWidth="3" strokeLinecap="round" transform="rotate(-90 32 32)" style={css(kc.ringSty)}></circle></svg><span className="kp tn">{kc.pct}<small>{kc.pu}</small></span></span><span className="kct tn">{kc.tentsTxt}</span></button></Fragment>))}</div></div></section>
-<section className="card crim" role="button" tabIndex="0" aria-haspopup="dialog" onClick={openCur} onKeyDown={keyCur} aria-label={t.critTitle} style={css(`${cSty};height:408px;flex:none`)}><i className="bk" aria-hidden="true" style={css("--bk:rgba(240,138,143,.5)")}></i><i className="ssl"></i>
-<div className={fCls} style={css("height:100%;display:flex;flex-direction:column;padding:24px 28px 22px;gap:0;position:relative")}>
-<div className="fld" style={css("--i:0;display:flex;justify-content:space-between;align-items:center;height:28px")}><span style={css("display:flex;align-items:center;gap:10px")}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#E45A5F" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3zM12 8v5M12 16v.5"></path></svg><span className="spl" style={css("color:#F08A8F")}>{t.critical}</span></span>
-<span style={css("display:flex;align-items:center;gap:12px")}><span className="spl" style={css("letter-spacing:.08em")}>{pgCount}</span><span style={css("display:flex;align-items:center;gap:6px")}>{pager.map((pg: any, _i: number) => (<Fragment key={_i}><button type="button" aria-label={pg.label} aria-current={pg.cur} onClick={pg.on} style={css(pg.sty)}></button></Fragment>))}</span></span></div>
-<div className="fld" style={css("--i:1;margin-top:14px;display:flex;flex-direction:column;gap:4px")}><span style={css("display:flex;align-items:center;justify-content:space-between;gap:12px")}><span style={css("font-size:48px;line-height:54px;font-weight:300;letter-spacing:-.02em;color:#F8FAFC")}>{cur.tent}</span><span className="alert"><i className="dot" style={css("width:6px;height:6px;background:#E45A5F;animation:d2-flp 2.2s ease-in-out infinite")}></i>{cur.alert}</span></span><span style={css("font-size:15px;line-height:22px;color:#D5DCE8")}>{cur.fault}</span></div>
-<div className="fld" style={css("--i:2;margin-top:18px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:18px;padding:14px 0;border-top:1px solid rgba(255,255,255,.08);border-bottom:1px solid rgba(255,255,255,.08)")}>
-<span style={css("display:flex;flex-direction:column;gap:5px;min-width:0")}><span className="spl">{t.region}</span><span style={css("font-size:15px;font-weight:500;color:#F1F5F9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis")}>{reg.name}</span></span>
-<span style={css("display:flex;flex-direction:column;gap:5px;min-width:0")}><span className="spl">{t.camp}</span><span style={css("font-size:15px;font-weight:500;color:#F1F5F9")}>{reg.camp}</span></span>
-<span style={css("display:flex;flex-direction:column;gap:5px;min-width:0")}><span className="spl">{t.tent}</span><span style={css("font-size:15px;font-weight:500;color:#F08A8F")}>{cur.tent}</span></span></div>
-<div className="fld" style={css("--i:3;margin-top:18px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:18px")}><span style={css("display:flex;align-items:center;gap:12px;min-width:0")}><span style={css("width:40px;height:40px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;background:rgba(228,90,95,.1);box-shadow:inset 0 0 0 1px rgba(228,90,95,.35)")}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#F08A8F" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={cur.scopeD}></path></svg></span><span style={css("display:flex;flex-direction:column;gap:3px;min-width:0")}><span className="spl">{t.scope}</span><span style={css("font-size:16px;line-height:22px;font-weight:500;color:#F8FAFC;white-space:nowrap;overflow:hidden;text-overflow:ellipsis")}>{cur.scope}</span></span></span>
-<span style={css("display:flex;align-items:center;gap:12px;min-width:0")}><span style={css("width:40px;height:40px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.06);font-size:13px;font-weight:600;color:#E2E8F0")}>{cur.cini}</span><span style={css("display:flex;flex-direction:column;gap:3px;min-width:0")}><span className="spl">{t.contractor}</span><span style={css("font-size:16px;line-height:22px;font-weight:500;color:#F8FAFC;white-space:nowrap;overflow:hidden;text-overflow:ellipsis")}>{cur.contractor}</span></span></span></div>
-<div className="fld" style={css("--i:5;margin-top:auto;display:flex;flex-direction:column;gap:10px")}><span className="cb" aria-hidden="true"><i style={css(cur.barSty)}></i></span><span style={css("display:flex;justify-content:space-between;align-items:baseline;gap:12px")}><span className="cap" style={css("font-size:13px")}><span className="spl" style={css("margin-inline-end:8px")}>{t.elapsed}</span><span style={css("color:#F1F5F9;font-weight:500")}>{cur.elapsed}</span></span><span style={css("font-size:13px;font-weight:500;color:#F08A8F")}>{cur.sla}</span></span></div>
-</div></section>
-<section className="card" aria-label={t.consTitle} style={css("flex:1;min-height:0;padding:22px 20px 16px;display:flex;flex-direction:column;overflow:hidden")}><div style={css("display:flex;justify-content:space-between;align-items:baseline;padding:0 14px 10px;flex:none")}><h2 className="h2">{t.consTitle}</h2><span className="cap" style={css("display:flex;gap:18px")}><span>{t.colIssues}</span><span style={css("color:#F08A8F")}>{t.colCrit}</span></span></div>
-<ul style={css("display:flex;flex-direction:column;flex:1;min-height:0")}>{cons.map((cn: any, _i: number) => (<Fragment key={_i}><li className={cn.cls} role="button" tabIndex="0" onClick={cn.on} aria-haspopup="dialog"><span style={css("width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.06);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;color:#CBD5E1")}>{cn.ini}</span><span style={css("display:flex;flex-direction:column;gap:5px;min-width:0")}><span style={css("font-size:15px;line-height:20px;font-weight:500;color:#F1F5F9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis")}>{cn.name}</span><span className="cap" style={css("white-space:nowrap;overflow:hidden;text-overflow:ellipsis")}>{cn.scopes} · {cn.tents}</span><span className="cb"><i style={css(cn.barSty)}></i></span></span><span style={css("display:flex;align-items:baseline;gap:22px;font-size:22px;font-weight:300;color:#F1F5F9")}><span>{cn.issues}</span><span style={css("color:#F08A8F;min-width:20px;text-align:end")}>{cn.crit}</span></span></li></Fragment>))}</ul></section>
-</div></div></div></div>
+    <Stage className="sc-camp sc-dash2" onNavigate={shell.onNavigate}>
+      <div dir={inner} className={`scr ${inner}`}>
+        <GpmHeader {...shell} active="dash2" />
+        <main>
+          <TentMap
+            w={w}
+            issues={issues}
+            view={map}
+            shift={MAP_SHIFT}
+            pinned={pinned}
+            paused={open >= 0 || openKind >= 0 || openFault >= 0}
+            // Clear of the cards, the regions, the title and the figures below.
+            room={(x, y) => x > 90 && x < 1360 && y > (x < 620 ? 200 : 110) && y < 890}
+            onRegion={pickRegion}
+            onArea={setFocus}
+            onTent={setOpen}
+            onKind={setOpenKind}
+          />
 
+          <nav className="regs" aria-label={T('Regions', 'المناطق')}>
+            {SECTORS.map((s, si) => (
+              <div key={s}>
+                <button type="button" className="sec" style={color(SECTOR_COLORS[si])} aria-pressed={si === sector && reg < 0} onClick={() => pickSector(si)}>{X(SECTOR_NAMES[si])}</button>
+                {REGIONS.map((r, i) => (i >> 2 === si && (
+                  <button key={r.name[0]} type="button" aria-pressed={reg === i} onClick={() => pickRegion(i)}>
+                    {X(r.name)}<span style={color(readinessColor(meanReadiness(r)))}>{pct(meanReadiness(r))}</span>
+                  </button>
+                )))}
+              </div>
+            ))}
+          </nav>
+
+          <div className="head" style={color(SECTOR_COLORS[sector])}><p>{T('Camp tents', 'خيام المخيم')}</p><h1>{title}</h1></div>
+
+          <div className="foot">
+            <dl>{stats.map(([name, v, c]) => <div key={name}><dt style={color(c)}><i className="dot" />{name}</dt><dd>{N(v)}</dd></div>)}</dl>
+            {!map.failed && (
+              <div className="tabs" role="group" aria-label={T('Camera', 'الكاميرا')}>
+                {CAMERAS.map((m) => <button key={m.id} type="button" aria-pressed={camera === m.id && near < 0} onClick={() => { setFocus(-1); setCamp(-1); map.pickCamera(m.id); }}><Icon d={m.d} />{X(m.name)}</button>)}
+              </div>
+            )}
+          </div>
+
+          <div className="cards">
+            <section aria-label={T('Camp readiness', 'جاهزية المخيمات')}>
+              <h2 style={color(SKY)}>{T('Camp readiness', 'جاهزية المخيمات')}<span>{X(REGIONS[listed].name)}</span><b>{pct(meanReadiness(REGIONS[listed]))}</b></h2>
+              <div className="cmps">
+                {REGIONS[listed].camps.map((p, c) => (
+                  <button key={`${listed}-${c}`} type="button" aria-pressed={reg === listed && camp === c} style={color(readinessColor(p))} onClick={() => pickCamp(c)}>
+                    <span>{w.camp(c)}</span>
+                    <strong>{N(p)}<small>{N('%')}</small></strong>
+                    <i className="bar" style={bar(readinessColor(p), p)} />
+                    <em>{level(w, p)}</em>
+                  </button>
+                ))}
+              </div>
+            </section>
+
+            <section aria-label={T('Tent with a QMS issue', 'خيمة بها مشكلة جودة')}>
+              <h2 style={color(BAD)}>
+                {T('QMS issues', 'مشكلات الجودة')}
+                {fault && <span>{N(tour.indexOf(tent) + 1)} / {N(tour.length)}</span>}
+                {tour.length > 1 && (
+                  <span className="turn">
+                    <button type="button" aria-label={T('Previous tent', 'الخيمة السابقة')} onClick={() => step(-1)}><Icon d="M15 5l-7 7 7 7" width={2} /></button>
+                    <button type="button" aria-label={T('Next tent', 'الخيمة التالية')} onClick={() => step(1)}><Icon d="M9 5l7 7-7 7" width={2} /></button>
+                  </span>
+                )}
+              </h2>
+              {fault ? (
+                <button key={tent} type="button" className="iss" aria-haspopup="dialog" onClick={() => setOpenFault(tent)}>
+                  <span className="top"><strong>{w.tent(tent)}</strong><span className="st" style={color(PRIORITY[fault.issue.priority].c)}><i />{X(PRIORITY[fault.issue.priority].t)}</span></span>
+                  <span className="what">{X(fault.issue.title)}</span>
+                  <span className="grid">
+                    <span><small>{T('Region', 'المنطقة')}</small>{X(REGIONS[fault.region].name)}{T(', ', '، ')}{w.camp(fault.camp)}</span>
+                    <span><small>{T('Affected scope', 'نطاق العمل المتأثر')}</small>{X(fault.issue.category)}</span>
+                    <span className="wide"><small>{T('Responsible contractor', 'المقاول المسؤول')}</small>{X(fault.issue.contractor)}</span>
+                  </span>
+                  <i className="bar" style={bar(limitColor(fault), used(fault))} />
+                  <span className="time"><span>{T('Elapsed', 'المنقضي')} <b>{w.span(fault.elapsed)}</b></span><span style={color(limitColor(fault))}>{limitText(w, fault)}</span></span>
+                </button>
+              ) : <p className="none">{T('No open QMS issue here', 'لا توجد مشكلة جودة مفتوحة هنا')}</p>}
+            </section>
+
+            <section className="cons" aria-label={T('Contractor faults', 'أعطال المقاولين')}>
+              <h2 style={color(WARN)}>{T('Contractor faults', 'أعطال المقاولين')}<span className="cols"><i>{T('Issues', 'المشكلات')}</i><i>{T('Critical', 'حرجة')}</i></span></h2>
+              <ul>
+                {contractors.map((c) => (
+                  <li key={c.name[0]}>
+                    <button type="button" className="row" aria-haspopup="dialog" aria-current={fault?.issue.contractor[0] === c.name[0]} onClick={() => setOpenFault(c.faults[0].tent)}>
+                      <Logo of={c.name} />
+                      <span className="nm"><b>{X(c.name)}</b><small>{[...new Set(c.faults.map((f) => X(f.issue.category)))].join(T(', ', '، '))}</small></span>
+                      <span className="n">{N(c.faults.length)}</span><span className={`n${c.critical ? ' bad' : ' nil'}`}>{N(c.critical)}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          </div>
+        </main>
+        {open >= 0 && <TentPopup tent={open} issues={issues} w={w} onClose={() => setOpen(-1)} />}
+        {openKind >= 0 && <SharedPopup type={openKind} w={w} onType={setOpenKind} onClose={() => setOpenKind(-1)} />}
+        {shownFault && <FaultPopup fault={shownFault} contractor={firmOf(shownFault)} w={w} onLocate={() => { setOpenFault(-1); pickTent(shownFault.tent); }} onClose={() => setOpenFault(-1)} />}
       </div>
-    </div>
+    </Stage>
   );
 }
 
