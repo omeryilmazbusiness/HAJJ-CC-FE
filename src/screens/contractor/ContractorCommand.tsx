@@ -8,6 +8,7 @@ import { GpmHeader } from '../../shell/GpmHeader';
 import { useEngine } from '../../dc/useEngine';
 import type { ShellProps } from '../../dc/types';
 import { ContractorCommandEngine } from './engine';
+import { CompanyLogo } from './logos';
 import { PAGE_H, PAGE_W, layout, toPdf } from './pdf';
 
 const PHONE = '+90 545 854 36 25';
@@ -145,15 +146,17 @@ export function ContractorCommand(shell: ShellProps) {
 
           <section className="cv" key={c.key} aria-label={c.name}>
             <div className="chh">
-              <button type="button" className="cav" aria-label={`${t.details} · ${c.lead}`} onClick={openProfile} style={{ '--c': c.stCol } as any}>
+              <button type="button" className="cav" aria-label={`${t.factsT} · ${c.co}`} onClick={openCompany} style={{ '--c': c.stCol } as any}>
                 <svg viewBox="0 0 240 240" aria-hidden="true"><circle cx="120" cy="120" r="101" /><path className="arc" d="M224 120A104 104 0 0 1 120 224" /></svg>
-                <img src={bust} alt="" />
+                <CompanyLogo id={c.key} />
               </button>
               <div className="cid">
                 <span className="cst" style={css(`color:${c.stCol}`)}><i />{c.stT}</span>
-                <h1>{c.lead}</h1>
-                <p>{c.title}</p>
-                <button type="button" className="cco" onClick={openCompany}>{c.co}<Icon d="M9 6l6 6-6 6" size={16} /></button>
+                <h1>{c.co}</h1>
+                <button type="button" className="crp" aria-haspopup="dialog" aria-label={`${t.repT} · ${c.lead}`} onClick={openProfile}>
+                  <img src={bust} alt="" />
+                  <span><b>{c.lead}</b><small>{c.title}</small></span>
+                </button>
               </div>
               <a className="cqr" href="tel:+905458543625" aria-label={`${t.qrScan} ${PHONE}`}>
                 <svg className="cqk" viewBox="0 0 33 33" width="136" height="136" shapeRendering="crispEdges" aria-hidden="true"><rect width="33" height="33" fill="#0B1322" /><path d={qrD} fill="#7DD3FC" transform="translate(4 4)" /></svg>
