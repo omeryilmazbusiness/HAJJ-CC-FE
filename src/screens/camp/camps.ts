@@ -1,29 +1,18 @@
-/** Arafat / Mina camp data for the tent map. All values are MOCK data. */
+/** Arafat / Mina camp data for the tent map. All values are MOCK data; which tents have an issue comes from the QMS board. */
 import type { Sector } from '../../dc/types';
+import type { Issue } from '../qms/issues';
 
 /** [English, Arabic] */
 export type Text = readonly [string, string];
-/** 0 ready, 1 at risk, 2 critical */
+/** 0 ready, 1 at risk, 2 has an open QMS issue */
 export type TentState = 0 | 1 | 2;
 /** 0 completed, 1 in progress, 2 not started, 3 issue */
 export type PartState = 0 | 1 | 2 | 3;
-
-export interface Fault {
-  camp: number;
-  tent: number;
-  /** Index into PARTS. */
-  part: number;
-  text: Text;
-  /** Minutes since the fault was opened, and the minutes the SLA allows. */
-  elapsed: number;
-  sla: number;
-}
 
 export interface Region {
   name: Text;
   /** Readiness per camp, in percent. */
   camps: readonly [number, number, number];
-  faults: readonly Fault[];
 }
 
 export const SECTORS: readonly Sector[] = ['Arafat', 'Mina'];
@@ -40,32 +29,16 @@ export const PARTS: readonly { name: Text; owner: Text }[] = [
   { name: ['Water point', 'نقطة المياه'], owner: ['Al Mawrid Water', 'المورد للمياه'] },
 ];
 
-const fault = (camp: number, tent: number, part: number, en: string, ar: string, elapsed: number, sla: number): Fault => ({ camp, tent, part, text: [en, ar], elapsed, sla });
-
 /** Regions 0-3 are in Arafat, 4-7 in Mina. */
 export const REGIONS: readonly Region[] = [
-  { name: ['Turkey', 'تركيا'], camps: [92, 81, 74], faults: [
-    fault(0, 104, 1, 'Compressor tripped, no cooling', 'الضاغط متوقف، لا تبريد', 180, 360),
-    fault(0, 109, 2, 'Short circuit at distribution board', 'ماس كهربائي في لوحة التوزيع', 60, 240),
-    fault(2, 137, 0, 'Loose frame pole, fabric tension lost', 'عمود الهيكل مرتخٍ، فقد شد القماش', 420, 720)] },
-  { name: ['Iraq', 'العراق'], camps: [68, 41, 85], faults: [
-    fault(1, 118, 6, 'Emergency exit path blocked', 'مسار مخرج الطوارئ مسدود', 312, 240),
-    fault(1, 126, 2, 'Exposed wiring at tent frame', 'أسلاك مكشوفة عند هيكل الخيمة', 120, 240)] },
-  { name: ['Egypt', 'مصر'], camps: [79, 63, 88], faults: [
-    fault(2, 112, 2, 'Overloaded socket strip, heat marks', 'مشترك كهربائي محمّل، آثار حرارة', 95, 180),
-    fault(1, 142, 7, 'Fonten water joint leaking', 'تسرب عند وصلة مياه فونتن', 540, 480)] },
-  { name: ['Southeast Asia', 'جنوب شرق آسيا'], camps: [52, 71, 66], faults: [
-    fault(0, 134, 1, 'Cooling unit offline', 'وحدة التبريد متوقفة', 240, 360),
-    fault(2, 117, 0, 'Roof seam torn at ridge', 'تمزق في درز السقف عند القمة', 300, 480)] },
-  { name: ['Indonesia', 'إندونيسيا'], camps: [88, 76, 69], faults: [
-    fault(0, 121, 7, 'Water pressure drop at fonten', 'انخفاض ضغط المياه عند الفونتن', 150, 480),
-    fault(2, 130, 2, 'Tripped breaker in tent row', 'فصل القاطع الكهربائي في صف الخيام', 75, 240)] },
-  { name: ['Pakistan', 'باكستان'], camps: [58, 81, 72], faults: [
-    fault(1, 108, 1, 'Cooling fan failure', 'تعطل مروحة التبريد', 200, 360)] },
-  { name: ['Nigeria', 'نيجيريا'], camps: [64, 90, 47], faults: [
-    fault(0, 115, 6, 'Fire exit signage missing', 'لوحة مخرج الحريق مفقودة', 90, 240)] },
-  { name: ['Malaysia', 'ماليزيا'], camps: [83, 67, 78], faults: [
-    fault(2, 139, 0, 'Tent pole base cracked', 'تشقق قاعدة عمود الخيمة', 360, 480)] },
+  { name: ['Turkey', 'تركيا'], camps: [92, 81, 74] },
+  { name: ['Iraq', 'العراق'], camps: [68, 41, 85] },
+  { name: ['Egypt', 'مصر'], camps: [79, 63, 88] },
+  { name: ['Southeast Asia', 'جنوب شرق آسيا'], camps: [52, 71, 66] },
+  { name: ['Indonesia', 'إندونيسيا'], camps: [88, 76, 69] },
+  { name: ['Pakistan', 'باكستان'], camps: [58, 81, 72] },
+  { name: ['Nigeria', 'نيجيريا'], camps: [64, 90, 47] },
+  { name: ['Malaysia', 'ماليزيا'], camps: [83, 67, 78] },
 ];
 
 export const TENTS_PER_CAMP = 48;
@@ -79,50 +52,74 @@ export const locate = (tent: number) => {
   return { region, sector: region >> 2, camp: Math.floor((tent % TENTS_PER_REGION) / TENTS_PER_CAMP), number: 101 + (tent % TENTS_PER_CAMP) };
 };
 
-export const faultOf = (tent: number): Fault | undefined => {
-  const at = locate(tent);
-  return REGIONS[at.region].faults.find((f) => f.camp === at.camp && f.tent === at.number);
+/**
+ * Where the QMS issues stand on the map: [region, camp, tent number]. The two sets of sample data number camps and tents
+ * differently, so this table joins them. With real data the issue would carry the tent itself.
+ */
+const ISSUE_AT: Record<string, readonly [region: number, camp: number, tent: number]> = {
+  'QMS-0407': [0, 0, 104],
+  'QMS-0386': [0, 0, 112],
+  'QMS-0412': [1, 1, 126],
+  'QMS-0368': [1, 2, 116],
+  'QMS-0372': [1, 2, 140],
+  'QMS-0415': [2, 1, 101],
+  'QMS-0391': [2, 1, 142],
+  'QMS-0379': [4, 0, 133],
+  'QMS-0404': [5, 1, 145],
+  'QMS-0398': [6, 0, 118],
+  'QMS-0409': [7, 2, 131],
 };
+/** QMS category (in English) to the index of the part it concerns. */
+const CATEGORY_PART: Record<string, number> = { Structure: 0, HVAC: 1, Electrical: 2, Power: 2, Lighting: 3, Bedding: 5, 'Fire safety': 6, Plumbing: 7 };
 
-export const STATES: readonly TentState[] = Array.from({ length: TENT_COUNT }, (_, tent) => {
-  if (faultOf(tent)) return 2;
+export type IssueMap = ReadonlyMap<number, Issue>;
+
+/** Open QMS issues by tent, in tent order. An approved issue is closed, so its tent is left out. */
+export const openIssues = (issues: readonly Issue[]): IssueMap => new Map(
+  issues
+    .filter((x) => x.status !== 'approved' && ISSUE_AT[x.id])
+    .map((x) => { const [region, camp, tent] = ISSUE_AT[x.id]; return [region * TENTS_PER_REGION + camp * TENTS_PER_CAMP + tent - 101, x] as const; })
+    .sort((a, b) => a[0] - b[0]),
+);
+
+const AT_RISK: readonly boolean[] = Array.from({ length: TENT_COUNT }, (_, tent) => {
   const { region, camp, number } = locate(tent);
   const roll = ((number - 101) * 37 + camp * 11 + region * 7) % 100;
-  return roll < (100 - REGIONS[region].camps[camp]) * 0.45 ? 1 : 0;
+  return roll < (100 - REGIONS[region].camps[camp]) * 0.45;
 });
 
-export const CRITICAL: readonly number[] = STATES.flatMap((s, tent) => (s === 2 ? [tent] : []));
+export const stateOf = (tent: number, issues: IssueMap): TentState => (issues.has(tent) ? 2 : AT_RISK[tent] ? 1 : 0);
 
 export const meanReadiness = (region: Region) => Math.round(region.camps.reduce((a, b) => a + b, 0) / 3);
 
 /** Tent counts for the half-open range [from, to). */
-export function tally(from: number, to: number) {
-  const out = { ready: 0, risk: 0, critical: 0, overdue: 0 };
+export function tally(from: number, to: number, issues: IssueMap) {
+  const out = { ready: 0, risk: 0, issue: 0, blocked: 0 };
   for (let i = from; i < to; i++) {
-    if (STATES[i] === 0) out.ready++;
-    else if (STATES[i] === 1) out.risk++;
+    const state = stateOf(i, issues);
+    if (state === 0) out.ready++;
+    else if (state === 1) out.risk++;
     else {
-      out.critical++;
-      const f = faultOf(i)!;
-      if (f.elapsed > f.sla) out.overdue++;
+      out.issue++;
+      if (issues.get(i)!.status === 'blocked') out.blocked++;
     }
   }
   return out;
 }
 
 /** State of the eight parts and the three progress tracks of one tent. */
-export function tentDetail(tent: number) {
+export function tentDetail(tent: number, issues: IssueMap) {
   const { region, camp, number } = locate(tent);
   const n = number - 101;
-  const state = STATES[tent];
-  const fault = faultOf(tent);
+  const state = stateOf(tent, issues);
+  const issue = issues.get(tent);
   const parts = new Array<PartState>(PARTS.length).fill(0);
   const first = (n * 7 + region) % 8;
   if (state >= 1) {
     parts[first] = 1;
     parts[(first + 4) % 8] = state === 1 ? 2 : 1;
   }
-  if (fault) parts[fault.part] = 3;
+  if (issue) parts[CATEGORY_PART[issue.category[0]] ?? 0] = 3;
 
   const weight = [1, 0.6, 0, 0.25];
   const clamp = (v: number) => Math.max(0, Math.min(100, v));
@@ -130,7 +127,7 @@ export function tentDetail(tent: number) {
   const cahiziye = clamp(Math.round((done + REGIONS[region].camps[camp]) / 2));
   const quality = clamp(done - 4 + ((n * 5) % 11));
   const imtithal = clamp(done + 3 - ((n * 7) % 13));
-  return { state, fault, parts, cahiziye, quality, imtithal, overall: Math.round((cahiziye + quality + imtithal) / 3) };
+  return { state, issue, parts, cahiziye, quality, imtithal, overall: Math.round((cahiziye + quality + imtithal) / 3) };
 }
 
 /* ---------- ground plan, in metres ---------- */

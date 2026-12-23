@@ -1,8 +1,13 @@
 // @ts-nocheck
 /** WebGL2 drawing for the Arafat / Mina tent map (TentField) and for one tent seen up close (TentModel). No library. */
-import { CRITICAL, REGIONS, REGION_DX, REGION_DZ, SECTOR_AT, STATES, TENT_COUNT, campAt, regionAt, tentAt } from './camps';
+import { REGIONS, REGION_DX, REGION_DZ, SECTOR_AT, TENT_COUNT, campAt, regionAt, tentAt } from './camps';
 
-export type MapMode = 'overview' | 'top' | 'street' | 'target' | 'mountain';
+export type MapMode = 'overview' | 'top' | 'street' | 'target' | 'mountain' | 'drone';
+/** What the drone is filming: one tent, or the camp from afar (wide) or from close by. */
+export interface Shot {
+  tent: number;
+  wide: boolean;
+}
 export type TentView = 'exterior' | 'open' | 'interior';
 /** Screen position in CSS pixels of the canvas, or null when the point is behind the camera. */
 type Spot = readonly number[] | null;
@@ -21,12 +26,22 @@ interface SceneOptions<S> {
 }
 
 export interface FieldScene extends Scene {
-  opt: SceneOptions<FieldScene> & { onHover(tent: number): void; onPick(tent: number): void };
+  opt: SceneOptions<FieldScene> & { onHover(tent: number): void; onPick(tent: number): void; onShot(shot: Shot): void };
   /** Tent the "target" camera looks at. */
   act: number;
   /** Tent under the pointer, or -1. */
   hov: number;
   pause: boolean;
+  /** Colours exactly these tents red; every other tent is white. */
+  mark(tents: readonly number[]): void;
+  /** Tents that the drone visits. */
+  tour: readonly number[];
+  /** How far the view has been moved, [right, forward], each from -1 to 1. */
+  panned(): readonly [number, number];
+  /** Moves the view there; null leaves that direction as it is. */
+  pan(right: number | null, forward: number | null): void;
+  /** Keeps moving the view while a key is held; 0, 0 stops. */
+  steer(right: number, forward: number): void;
   go(focus: { sec: number; reg: number }, mode: MapMode): void;
   project(x: number, y: number, z: number): Spot;
 }
@@ -37,6 +52,8 @@ export interface TentScene extends Scene {
   /** Highlighted part, or -1. */
   sel: number;
   set(mode: TentView): void;
+  /** Walks while a key is held (inside the tent only); 0, 0 stops. */
+  steer(right: number, forward: number): void;
   anchor(part: number): Spot;
 }
 
@@ -696,7 +713,8 @@ function Field(cv, opt) {
     gl = G.gl;
   self.opt = opt;
   self.gl = gl;
-  self.act = CRITICAL[0];
+  self.act = 0;
+  self.tour = [];
   var pT = G.prog(VS_T, FS_T),
     pG = G.prog(VS_G, FS_G),
     pP = G.prog(VS_P, FS_P),
@@ -708,7 +726,7 @@ function Field(cv, opt) {
     inst = new Float32Array(TENT_COUNT * 4);
   for (var i = 0; i < TENT_COUNT; i++) {
     var p = tentAt(i);
-    inst.set([p[0], p[1], STATES[i], i], i * 4);
+    inst.set([p[0], p[1], 0, i], i * 4);
   }
   var bT = G.buf(m),
     bI = G.buf(inst),
@@ -767,14 +785,25 @@ function Field(cv, opt) {
     G.at(1, 4, 32, 0, 1);
     G.at(2, 4, 32, 16, 1);
   });
-  var fx = [];
-  CRITICAL.forEach(function (r) {
-    var p = tentAt(r);
-    fx.push(p[0], 0.14, p[1], 8.5, 1, r, 0, 1);
-    fx.push(p[0], 3.2, p[1], 0.75, 2, r, 17, 1);
-  });
-  var bF = G.buf(new Float32Array(fx.concat([0, 1.1, 0, 5, 3, 0, 0, 1]))),
-    nF = CRITICAL.length * 2 + 1;
+  var bF = G.buf(new Float32Array(8)),
+    nF = 0;
+  self.mark = function (tents) {
+    var fx = [];
+    for (var i = 0; i < TENT_COUNT; i++) inst[i * 4 + 2] = 0;
+    tents.forEach(function (r) {
+      var p = tentAt(r);
+      inst[r * 4 + 2] = 2;
+      fx.push(p[0], 0.14, p[1], 8.5, 1, r, 0, 1);
+      fx.push(p[0], 3.2, p[1], 0.75, 2, r, 17, 1);
+    });
+    gl.bindBuffer(gl.ARRAY_BUFFER, bI);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, inst);
+    /* the last one is the frame around the tent in view */
+    gl.bindBuffer(gl.ARRAY_BUFFER, bF);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(fx.concat([0, 1.1, 0, 5, 3, 0, 0, 1])), gl.DYNAMIC_DRAW);
+    nF = tents.length * 2 + 1;
+    self.kick();
+  };
   var vF = G.vao(function () {
     gl.bindBuffer(gl.ARRAY_BUFFER, quad);
     G.at(0, 2, 8, 0);
@@ -805,14 +834,333 @@ function Field(cv, opt) {
   self.focus = { sec: 0, reg: -1 };
   self.mode = 'overview';
   self.hov = -1;
-  var target = function () {
+  /* ----- the drone: a loop of shots, each a path for the eye and for the point it looks at ----- */
+  var BLEND = 6,
+    shot = null,
+    prev = null,
+    next = 0,
+    told = '',
+    hold = null,
+    touched = 0;
+  var spline = function (P, k) {
+    var n = P.length - 1,
+      x = Math.max(0, Math.min(0.99999, k)) * n,
+      i = Math.floor(x),
+      u = x - i,
+      at = function (j) {
+        /* past the ends the path goes on straight */
+        return j < 0
+          ? P[0].map(function (v, q) {
+              return 2 * v - P[1][q];
+            })
+          : j > n
+            ? P[n].map(function (v, q) {
+                return 2 * v - P[n - 1][q];
+              })
+            : P[j];
+      },
+      a = at(i - 1),
+      b = at(i),
+      c = at(i + 1),
+      d = at(i + 2);
+    return b.map(function (v, q) {
+      return 0.5 * (2 * v + (c[q] - a[q]) * u + (2 * a[q] - 5 * v + 4 * c[q] - d[q]) * u * u + (3 * v - a[q] - 3 * c[q] + d[q]) * u * u * u);
+    });
+  };
+  var orbit = function (at, r, ph, th) {
+    return [at[0] + r * Math.sin(ph) * Math.sin(th), at[1] + r * Math.cos(ph), at[2] + r * Math.sin(ph) * Math.cos(th)];
+  };
+  /* points [x, height, z] around a centre, mirrored by sx and sz */
+  var spread = function (P, x, z, sx, sz) {
+    return P.map(function (q) {
+      return [x + sx * q[0], q[1], z + sz * q[2]];
+    });
+  };
+  var mix = function (a, b, k) {
+    return a + (b - a) * k;
+  };
+  /* Low flights keep to the lanes and avenues and start and end above the roofs, so that no blend cuts through a tent. */
+  var film = function (n) {
+    var f = self.focus,
+      s = SECTOR_AT[f.sec],
+      lap = Math.floor(n / 7),
+      reg = f.reg >= 0 ? f.reg : f.sec * 4 + (lap % 4),
+      c = f.reg >= 0 ? regionAt(f.reg) : s,
+      z = f.reg >= 0,
+      flip = lap % 2 ? -1 : 1,
+      along = function (dur, fov, eye, at) {
+        return {
+          tent: -1,
+          wide: false,
+          dur: dur,
+          path: function (k) {
+            return { e: spline(eye, k), a: spline(at, k), f: fov };
+          },
+        };
+      },
+      round = function (i, turn) {
+        if (!self.tour.length) return null;
+        var t = self.tour[i % self.tour.length],
+          p = tentAt(t);
+        return {
+          tent: t,
+          wide: false,
+          dur: 21,
+          path: function (k) {
+            var a = [p[0], 1.5, p[1]],
+              w = Math.cos(k * 6.2832) * 0.5 + 0.5;
+            return { e: orbit(a, mix(21, 52, w * w), mix(1.2, 0.86, w), 0.5 + (k - 0.5) * turn), a: a, f: 0.56 };
+          },
+        };
+      };
+    var v, ahead;
+    switch (n % 7) {
+      case 0 /* wide arc over the whole sector */:
+        return {
+          tent: -1,
+          wide: true,
+          dur: 21,
+          path: function (k) {
+            var a = [c[0] + 2, 0, c[1] - (z ? 4 : 40)];
+            return { e: orbit(a, z ? mix(215, 150, k) : mix(420, 300, k), mix(1.02, 0.92, k), 0.3 + flip * mix(-0.55, 0.65, k)), a: a, f: 0.52 };
+          },
+        };
+      case 1 /* dive to the avenue and glide along a row of tents */:
+        v = s[1];
+        return along(
+          27,
+          0.78,
+          spread(
+            [
+              [-128, 40, 24],
+              [-92, 13, 0],
+              [-60, 3.6, -7],
+              [-22, 2.5, -8],
+              [16, 2.5, -8],
+              [54, 4, -7],
+              [88, 22, 0],
+              [104, 40, 10],
+            ],
+            c[0],
+            v,
+            flip,
+            1,
+          ),
+          spread(
+            [
+              [-70, 0, -8],
+              [-50, 2, -12],
+              [-24, 2.6, -13],
+              [14, 2.8, -14],
+              [52, 3, -14],
+              [90, 3, -16],
+              [116, 2, -26],
+              [120, 0, -40],
+            ],
+            c[0],
+            v,
+            flip,
+            1,
+          ),
+        );
+      case 2:
+        return round(lap * 2, 4.4 * flip);
+      case 3 /* down into one lane between two camps, and up with the next region ahead */:
+        v = campAt(reg, flip > 0 ? 0 : 1);
+        ahead = reg % 4 > 1 ? 1 : -1;
+        return along(
+          24,
+          0.8,
+          spread(
+            [
+              [0, 40, 66],
+              [0, 17, 46],
+              [0, 4, 31],
+              [0, 2.5, 20],
+              [0, 2.4, 4],
+              [0, 2.6, -12],
+              [0, 7, -26],
+              [0, 20, -34],
+              [0, 32, -38],
+            ],
+            v[0] + 23,
+            v[1],
+            1,
+            ahead,
+          ),
+          spread(
+            [
+              [0, 2, 24],
+              [0, 2, 18],
+              [0, 2.2, 6],
+              [0, 2.4, -8],
+              [0, 2.6, -24],
+              [0, 3, -42],
+              [-4, 3, -60],
+              [-10, 1, -76],
+              [-14, 0, -84],
+            ],
+            v[0] + 23,
+            v[1],
+            1,
+            ahead,
+          ),
+        );
+      case 4 /* straight down, turning */:
+        return {
+          tent: -1,
+          wide: true,
+          dur: 18,
+          path: function (k) {
+            var a = [c[0], 0, c[1]];
+            return { e: orbit(a, z ? mix(190, 120, k) : mix(330, 210, k), 0.1, flip * mix(-0.5, 0.7, k)), a: a, f: 0.52 };
+          },
+        };
+      case 5:
+        return round(lap * 2 + 1, -4.4 * flip);
+      case 6 /* low over the roofs, looking across them */:
+        return along(
+          20,
+          0.66,
+          spread(
+            [
+              [92, 30, 46],
+              [62, 15, 34],
+              [20, 11.5, 28],
+              [-24, 11.5, 26],
+              [-66, 15, 26],
+              [-92, 30, 30],
+            ],
+            c[0],
+            c[1],
+            flip,
+            1,
+          ),
+          spread(
+            [
+              [56, 0, -8],
+              [30, 2, -14],
+              [-8, 3, -20],
+              [-50, 3, -22],
+              [-84, 3, -20],
+              [-100, 0, -14],
+            ],
+            c[0],
+            c[1],
+            flip,
+            1,
+          ),
+        );
+    }
+  };
+  var cut = function () {
+    prev = shot;
+    do shot = film(next++);
+    while (!shot);
+    shot.t = 0;
+  };
+  /* The view as it stands, as a shot to blend from. */
+  var still = function () {
+    var e = orbit([C.x, C.y, C.z], C.r, C.ph, C.th),
+      p = { e: e, a: [C.x, C.y, C.z], f: C.f };
+    return {
+      tent: -1,
+      wide: true,
+      dur: 1,
+      t: 0,
+      path: function () {
+        return p;
+      },
+    };
+  };
+  var fly = function (dt) {
+    if (!shot) {
+      if (C) shot = still();
+      cut();
+      if (!C) prev = null;
+    }
+    shot.t += dt;
+    if (prev) prev.t += dt;
+    var g = shot.path(shot.t / shot.dur),
+      k = prev ? Math.min(1, shot.t / BLEND) : 1;
+    if (k < 1) {
+      var o = prev.path(prev.t / prev.dur),
+        w = k * k * k * (k * (k * 6 - 15) + 10),
+        lift = Math.sin(w * Math.PI) * Math.min(16, Math.hypot(g.e[0] - o.e[0], g.e[2] - o.e[2]) * 0.12),
+        m = function (v, q) {
+          return mix(o.e[q], v, w);
+        };
+      g = {
+        e: g.e.map(m),
+        a: g.a.map(function (v, q) {
+          return mix(o.a[q], v, w);
+        }),
+        f: mix(o.f, g.f, w),
+      };
+      g.e[1] += lift;
+    }
+    if (k > 0.45 && told !== next + '') {
+      told = next + '';
+      if (shot.tent >= 0) self.act = shot.tent;
+      opt.onShot({ tent: shot.tent, wide: shot.wide });
+    }
+    if (shot.t > shot.dur - BLEND) cut();
+    var d = [g.e[0] - g.a[0], g.e[1] - g.a[1], g.e[2] - g.a[2]],
+      r = Math.hypot(d[0], d[1], d[2]),
+      th = Math.atan2(d[0], d[2]);
+    if (C) th += Math.round((C.th - th) / 6.28318531) * 6.28318531;
+    return { x: g.a[0], y: g.a[1], z: g.a[2], th: th, ph: Math.acos(d[1] / r), r: r, f: g.f };
+  };
+  /* The user takes over: the drone hovers where it is, and flies on after a while. */
+  var grab = function () {
+    touched = performance.now();
+    if (self.mode === 'drone' && !self.rm && !hold && C) {
+      hold = Object.assign({}, C);
+      off = { th: 0, ph: 0, z: 1, x: 0, y: 0 };
+    }
+  };
+  var release = function () {
+    hold = null;
+    off = { th: 0, ph: 0, z: 1, x: 0, y: 0 };
+    shot = still();
+    cut();
+  };
+  /* ----- moving the view over the ground, along the directions of the screen ----- */
+  var RANGE = [170, 260],
+    way = [0, 0];
+  self.panned = function () {
+    var c = Math.cos(C ? C.th : 0),
+      s = Math.sin(C ? C.th : 0);
+    return [(off.x * c - off.y * s) / RANGE[0], (-off.x * s - off.y * c) / RANGE[1]];
+  };
+  var move = function (right, forward) {
+    grab();
+    var p = self.panned(),
+      a = Math.max(-1, Math.min(1, right === null ? p[0] : right)) * RANGE[0],
+      b = Math.max(-1, Math.min(1, forward === null ? p[1] : forward)) * RANGE[1],
+      c = Math.cos(C.th),
+      s = Math.sin(C.th);
+    off.x = a * c - b * s;
+    off.y = -a * s - b * c;
+  };
+  self.pan = function (right, forward) {
+    move(right, forward);
+    self.kick();
+  };
+  self.steer = function (right, forward) {
+    way = [right, forward];
+    if (right || forward) self.kick();
+  };
+  var target = function (dt) {
+    if (self.mode === 'drone' && !self.rm && !hold) return Object.assign(fly(dt), { sx: opt.shift || 0 });
     var f = self.focus,
       c = f.reg >= 0 ? regionAt(f.reg) : SECTOR_AT[f.sec],
       s = SECTOR_AT[f.sec],
       t = self.t,
       g,
       z = f.reg >= 0;
-    if (self.mode === 'top') g = { x: c[0], y: 0, z: c[1] + 2, th: 0.0001, ph: 0.06, r: z ? 215 : 400, f: 0.5 };
+    if (hold) g = Object.assign({}, hold);
+    else if (self.mode === 'top') g = { x: c[0], y: 0, z: c[1] + 2, th: 0.0001, ph: 0.06, r: z ? 215 : 400, f: 0.5 };
     else if (self.mode === 'street')
       g = { x: c[0] + (z ? 0 : -REGION_DX), y: 2.2, z: c[1] + (z ? 0 : REGION_DZ), th: 0.1 + Math.sin(t * 0.05) * 0.05, ph: 1.4, r: 52, f: 0.72 };
     else if (self.mode === 'target') {
@@ -825,29 +1173,41 @@ function Field(cv, opt) {
         : { x: s[0] + 2, y: 0, z: s[1] - 52, th: 0.24 + Math.sin(t * 0.04) * 0.045, ph: 1.03, r: 440, f: 0.52 };
     g.sx = opt.shift || 0;
     g.th += off.th;
-    g.ph = Math.max(0.05, Math.min(1.42, g.ph + off.ph));
+    g.ph = Math.max(0.05, Math.min(Math.max(1.42, g.ph), g.ph + off.ph));
     g.r *= off.z;
     g.x += off.x;
     g.z += off.y;
     return g;
   };
   self.step = function (dt, snap) {
-    goal = target();
-    var d = 0;
-    if (!C || snap) C = Object.assign({}, goal);
+    if (hold && !drag && !way[0] && !way[1] && performance.now() - touched > 7000) release();
+    if (C && (way[0] || way[1])) {
+      var p = self.panned(),
+        v = Math.max(14, C.r * 0.22) * dt;
+      move(p[0] + (way[0] * v) / RANGE[0], p[1] + (way[1] * v) / RANGE[1]);
+    }
+    goal = target(dt);
+    var d = 0,
+      flying = self.mode === 'drone' && !self.rm && !hold;
+    if (!C || snap || flying) C = Object.assign({}, goal);
     else {
-      var a = 1 - Math.exp(-dt * (drag ? 9 : 1.9));
+      var a = 1 - Math.exp(-dt * (performance.now() - touched < 600 ? 8 : 1.9));
       if (self.rm) a = 1;
       for (var q in goal) {
         C[q] += (goal[q] - C[q]) * a;
         d = Math.max(d, Math.abs(goal[q] - C[q]));
       }
     }
-    self.moving = d > 0.01;
+    self.moving = d > 0.01 || !!way[0] || !!way[1];
   };
   self.go = function (f, mode) {
     if (f) self.focus = f;
     if (mode) self.mode = mode;
+    hold = null;
+    shot = prev = null;
+    next = 0;
+    told = '';
+    if (C) C.th -= Math.round(C.th / 6.28318531) * 6.28318531;
     off = { th: 0, ph: 0, z: 1, x: 0, y: 0 };
     self.kick();
   };
@@ -923,13 +1283,14 @@ function Field(cv, opt) {
     gl.bindVertexArray(vP);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 24);
     gl.blendFunc(gl.ONE, gl.ONE);
-    var ap = tentAt(self.act);
+    var ap = tentAt(self.act),
+      framed = nF > 0 && (self.mode === 'target' || (shot && shot.tent >= 0));
     gl.bindBuffer(gl.ARRAY_BUFFER, bF);
-    gl.bufferSubData(gl.ARRAY_BUFFER, (nF - 1) * 32, new Float32Array([ap[0], 0.2, ap[1], 5, 3, 0, 0, 1]));
+    if (framed) gl.bufferSubData(gl.ARRAY_BUFFER, (nF - 1) * 32, new Float32Array([ap[0], 0.2, ap[1], 5, 3, 0, 0, 1]));
     u = common(G, pF, S, LP, e, t);
     gl.uniformMatrix4fv(u.uVP, false, VP);
     gl.bindVertexArray(vF);
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, nF);
+    if (nF) gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, framed ? nF : nF - 1);
     gl.bindVertexArray(null);
     gl.depthMask(true);
     if (opt.onFrame) opt.onFrame(self);
@@ -940,6 +1301,7 @@ function Field(cv, opt) {
   self.on(cv, 'pointerdown', function (e) {
     drag = [e.clientX, e.clientY, e.shiftKey || e.button === 2];
     moved = 0;
+    grab();
     try {
       cv.setPointerCapture(e.pointerId);
     } catch (x) {}
@@ -960,6 +1322,7 @@ function Field(cv, opt) {
     drag[0] = e.clientX;
     drag[1] = e.clientY;
     moved += Math.abs(dx) + Math.abs(dy);
+    grab();
     if (drag[2]) {
       var k = C.r * 0.0011,
         c = Math.cos(C.th),
@@ -996,6 +1359,7 @@ function Field(cv, opt) {
     'wheel',
     function (e) {
       e.preventDefault();
+      grab();
       off.z = Math.max(0.12, Math.min(1.5, off.z * Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.0016)));
       self.kick();
     },
@@ -1053,29 +1417,66 @@ function Tent(cv, opt) {
   });
   var C = null,
     open = self.mode === 'open' ? 1 : 0,
-    off = { th: 0, ph: 0, z: 1 },
+    HOME = { th: 0, ph: 0, z: 1, x: 0, y: 0, zz: 0 },
+    off = Object.assign({}, HOME),
+    /* where one stands inside, where one looks (yaw, pitch) and the lens */
+    EYE = { x: 0, y: 1.8, z: 5.5, a: 0, b: 0.03, f: 1.12 },
+    eye = Object.assign({}, EYE),
+    free = false,
+    way = [0, 0],
+    touched = 0,
     drag = null;
+  var clamp = function (v, a, b) {
+    return Math.max(a, Math.min(b, v));
+  };
+  /* Stay between the walls, above the beds and under the roof. */
+  var inside = function () {
+    eye.x = clamp(eye.x, -2.95, 2.95);
+    eye.z = clamp(eye.z, -5.7, 5.6);
+    eye.y = clamp(eye.y, 0.3 + 0.5 * Math.min(1, Math.max(0, Math.abs(eye.x) - 1)), 2.35 + 0.8 * (1 - Math.abs(eye.x) / 2.95));
+  };
+  var gaze = function () {
+    var a = eye.a + (free ? 0 : Math.sin(self.t * 0.12) * 0.14);
+    return [-Math.sin(a) * Math.cos(eye.b), Math.sin(eye.b), -Math.cos(a) * Math.cos(eye.b)];
+  };
+  var walk = function (v) {
+    free = true;
+    eye.x += v[0];
+    eye.y += v[1];
+    eye.z += v[2];
+    inside();
+  };
+  self.steer = function (right, forward) {
+    way = self.mode === 'interior' ? [right, forward] : [0, 0];
+    self.kick();
+  };
   self.step = function (dt, snap) {
     var t = self.t,
-      g =
-        self.mode === 'interior'
-          ? { x: Math.sin(off.th + Math.sin(t * 0.12) * 0.14) * 4, y: 2.02 - off.ph * 3, z: -1, ex: 0, ey: 1.8, ez: 5.6 - (1 - off.z) * 6, f: 1.12 }
-          : (function () {
-              var th = (opt.th == null ? 0.72 : opt.th) + off.th + Math.sin(t * 0.1) * 0.1,
-                ph = Math.max(0.2, Math.min(1.45, (self.mode === 'open' ? 0.86 : opt.ph || 1.16) + off.ph)),
-                r = (opt.r || 22) * off.z;
-              return {
-                x: 0,
-                y: opt.y == null ? 1.5 : opt.y,
-                z: 0,
-                ex: r * Math.sin(ph) * Math.sin(th),
-                ey: 1.4 + r * Math.cos(ph),
-                ez: r * Math.sin(ph) * Math.cos(th),
-                f: opt.f || 0.58,
-              };
-            })();
+      g;
+    if (self.mode === 'interior') {
+      if (way[0] || way[1]) {
+        var w = 2.2 * dt;
+        walk([(way[0] * Math.cos(eye.a) - way[1] * Math.sin(eye.a)) * w, 0, (-way[0] * Math.sin(eye.a) - way[1] * Math.cos(eye.a)) * w]);
+      }
+      var l = gaze();
+      g = { x: eye.x + l[0] * 4, y: eye.y + l[1] * 4, z: eye.z + l[2] * 4, ex: eye.x, ey: eye.y, ez: eye.z, f: eye.f };
+    } else {
+      var th = 0.72 + off.th + Math.sin(t * 0.1) * 0.1,
+        ph = clamp((self.mode === 'open' ? 0.86 : 1.16) + off.ph, 0.04, 1.53),
+        r = opt.r * off.z,
+        y = 1.5 + off.y;
+      g = {
+        x: off.x,
+        y: y,
+        z: off.zz,
+        ex: off.x + r * Math.sin(ph) * Math.sin(th),
+        ey: Math.max(0.25, y + r * Math.cos(ph)),
+        ez: off.zz + r * Math.sin(ph) * Math.cos(th),
+        f: 0.58,
+      };
+    }
     var d = 0,
-      a = self.rm ? 1 : 1 - Math.exp(-dt * (drag ? 10 : 2.6));
+      a = self.rm ? 1 : 1 - Math.exp(-dt * (performance.now() - touched < 700 ? 10 : 2.6));
     if (!C || snap) {
       C = Object.assign({}, g);
       open = self.mode === 'open' ? 1 : 0;
@@ -1087,17 +1488,46 @@ function Tent(cv, opt) {
     var go = self.mode === 'open' ? 1 : 0;
     open += (go - open) * a;
     if (Math.abs(go - open) < 0.002) open = go;
-    self.moving = d > 0.002 || open !== go;
+    self.moving = d > 0.002 || open !== go || !!way[0] || !!way[1];
   };
   self.set = function (mode) {
     if (mode) {
       self.mode = mode;
-      off = { th: 0, ph: 0, z: 1 };
+      off = Object.assign({}, HOME);
+      eye = Object.assign({}, EYE);
+      free = false;
+      way = [0, 0];
+      touched = 0;
     }
     self.kick();
   };
-  self.zoom = function (k) {
-    off.z = Math.max(0.45, Math.min(1.5, off.z * k));
+  /* Zooming goes towards the pointer: dx and dy run from -1 to 1 across the canvas. */
+  var zoom = function (k, dx, dy) {
+    var h = Math.tan(C.f / 2),
+      sx = (dx - (opt.shift || 0)) * h * (cv.clientWidth / cv.clientHeight),
+      sy = dy * h,
+      V = look([C.ex, C.ey, C.ez], [C.x, C.y, C.z]).b;
+    if (self.mode === 'interior') {
+      var n = Math.hypot(sx, sy, 1),
+        v = [0, 1, 2].map(function (i) {
+          return ((V[0][i] * sx + V[1][i] * sy - V[2][i]) / n) * k * 0.55;
+        }),
+        o = [eye.x, eye.y, eye.z];
+      free = true;
+      if (k < 0 && eye.f < EYE.f) eye.f = Math.min(EYE.f, eye.f * Math.exp(-k * 0.22));
+      else {
+        walk(v);
+        /* up against a wall: zoom with the lens instead */
+        if (k > 0 && Math.hypot(eye.x - o[0], eye.y - o[1], eye.z - o[2]) < k * 0.3) eye.f = Math.max(0.3, eye.f * Math.exp(-k * 0.22));
+      }
+    } else {
+      var z = clamp(off.z * Math.exp(-k * 0.18), 0.09, 1.5),
+        m = (off.z - z) * opt.r;
+      off.z = z;
+      off.x = clamp(off.x + (V[0][0] * sx + V[1][0] * sy) * m, -5, 5);
+      off.y = clamp(off.y + (V[0][1] * sx + V[1][1] * sy) * m, -1.3, 3.5);
+      off.zz = clamp(off.zz + (V[0][2] * sx + V[1][2] * sy) * m, -8, 8);
+    }
     self.kick();
   };
   var draw = function () {
@@ -1122,7 +1552,6 @@ function Tent(cv, opt) {
       P = persp(C.f, s[0] / s[1], 0.1, 200),
       V = look(e, [C.x, C.y, C.z]);
     P[8] = -(opt.shift || 0);
-    P[9] = -(opt.shiftY || 0);
     var VP = mul(P, V);
     self.VP = VP;
     gl.viewport(0, 0, s[0], s[1]);
@@ -1158,16 +1587,40 @@ function Tent(cv, opt) {
   };
   loop(self, cv, draw);
   self.on(cv, 'pointerdown', function (e) {
-    drag = [e.clientX, e.clientY];
+    drag = [e.clientX, e.clientY, e.shiftKey || e.button === 2];
     try {
       cv.setPointerCapture(e.pointerId);
     } catch (x) {}
   });
   self.on(cv, 'pointermove', function (e) {
     if (!drag) return;
-    off.th -= (e.clientX - drag[0]) * 0.006;
-    off.ph -= (e.clientY - drag[1]) * 0.004;
-    drag = [e.clientX, e.clientY];
+    var dx = e.clientX - drag[0],
+      dy = e.clientY - drag[1];
+    drag[0] = e.clientX;
+    drag[1] = e.clientY;
+    touched = performance.now();
+    if (drag[2]) {
+      /* move the point in the middle instead of turning around it */
+      var V = look([C.ex, C.ey, C.ez], [C.x, C.y, C.z]).b,
+        m = self.mode === 'interior' ? 0.006 : opt.r * off.z * 0.0009,
+        v = [0, 1, 2].map(function (i) {
+          return (V[1][i] * dy - V[0][i] * dx) * m;
+        });
+      if (self.mode === 'interior') walk(v);
+      else {
+        off.x = clamp(off.x + v[0], -5, 5);
+        off.y = clamp(off.y + v[1], -1.3, 3.5);
+        off.zz = clamp(off.zz + v[2], -8, 8);
+      }
+    } else if (self.mode === 'interior') {
+      if (!free) eye.a += Math.sin(self.t * 0.12) * 0.14;
+      free = true;
+      eye.a += dx * 0.0034 * (eye.f / EYE.f);
+      eye.b = clamp(eye.b + dy * 0.003 * (eye.f / EYE.f), -1.45, 1.45);
+    } else {
+      off.th -= dx * 0.006;
+      off.ph = clamp(off.ph - dy * 0.005, self.mode === 'open' ? -0.82 : -1.12, self.mode === 'open' ? 0.67 : 0.37);
+    }
     self.kick();
   });
   self.on(cv, 'pointerup', function () {
@@ -1176,12 +1629,17 @@ function Tent(cv, opt) {
   self.on(cv, 'pointercancel', function () {
     drag = null;
   });
+  self.on(cv, 'contextmenu', function (e) {
+    e.preventDefault();
+  });
   self.on(
     cv,
     'wheel',
     function (e) {
       e.preventDefault();
-      self.zoom(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.0014));
+      var b = cv.getBoundingClientRect();
+      touched = performance.now();
+      zoom(clamp(-e.deltaY, -60, 60) / 60, ((e.clientX - b.left) / b.width) * 2 - 1, 1 - ((e.clientY - b.top) / b.height) * 2);
     },
     { passive: false },
   );
