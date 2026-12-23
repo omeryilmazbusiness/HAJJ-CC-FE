@@ -132,10 +132,10 @@ export function tentDetail(tent: number, issues: IssueMap) {
 
 /* ---------- ground plan, in metres ---------- */
 export type Point = readonly [x: number, z: number];
-export const SECTOR_AT: readonly Point[] = [[0, 0], [30, -238]];
-export const REGION_DX = 74;
-export const REGION_DZ = 38.5;
-const CAMP_DX = 46;
+export const SECTOR_AT: readonly Point[] = [[0, 0], [30, -330]];
+export const REGION_DX = 86;
+export const REGION_DZ = 81.6;
+const CAMP_DX = 54;
 
 export const regionAt = (region: number): Point => {
   const s = SECTOR_AT[region >> 2];
@@ -153,5 +153,40 @@ export const tentAt = (tent: number): Point => {
   const n = tent % TENTS_PER_CAMP;
   const x = n % 8;
   const z = Math.floor(n / 8);
-  return [c[0] + (x - 3.5) * 5.05 + (x > 3 ? 1.1 : -1.1), c[1] + (z - 2.5) * 8.1 + (z > 2 ? 1.2 : -1.2)];
+  return [c[0] + (x - 3.5) * 5.6 + (x > 3 ? 2.2 : -2.2), c[1] + (z - 2.5) * 8.1 + (z > 2 ? 1.2 : -1.2)];
 };
+
+/* ---------- tents that pilgrims share ---------- */
+/** A shared tent on the map. Those on the main road belong to no camp: region and camp are -1. */
+export interface SharedTent {
+  /** Index into SHARED_TYPES (sharedTents.ts): 0-4 stand on the main road, 5-8 at the entrance of a camp. */
+  type: number;
+  x: number;
+  z: number;
+  /** Turn around the vertical axis in degrees; at 0 the entrance faces +z. */
+  deg: number;
+  sector: number;
+  region: number;
+  camp: number;
+}
+/** [type, metres from the junction] along the middle of the main road, the same in both sectors. */
+const ON_ROAD: readonly (readonly [type: number, x: number])[] = [[4, -152], [2, -128], [1, -106], [3, -84], [4, -62], [0, -30], [1, 22], [2, 50], [3, 72], [0, 100], [4, 138]];
+export const SHARED: readonly SharedTent[] = SECTOR_AT.flatMap((s, sector) => [
+  ...ON_ROAD.map(([type, x]) => ({ type, x: s[0] + x, z: s[1], deg: 0, sector, region: -1, camp: -1 })),
+  ...[0, 1, 2, 3].flatMap((k) => [0, 1, 2].flatMap((camp) => {
+    const region = sector * 4 + k;
+    const o = campAt(region, camp);
+    // The court lies between the camp and the road, so it is on the other side for the southern regions.
+    const v = k > 1 ? -1 : 1;
+    const z = o[1] + v * 43.1;
+    const deg = k > 1 ? 180 : 0;
+    const at = { sector, region, camp };
+    return [
+      // The prayer hall always faces the qibla, which is towards -z on this map.
+      { type: 6, x: o[0] - 15.8, z, deg: 0, ...at },
+      { type: 8, x: o[0] + 4.2, z: z + v * 9, deg, ...at },
+      { type: 7, x: o[0] + 18, z: z + v * 10, deg, ...at },
+      { type: 5, x: o[0] + 12.8, z: z - v * 6.6, deg: -90, ...at },
+    ];
+  })),
+]);

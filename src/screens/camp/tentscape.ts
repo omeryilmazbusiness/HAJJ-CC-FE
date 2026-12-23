@@ -1,11 +1,16 @@
 // @ts-nocheck
 /** WebGL2 drawing for the Arafat / Mina tent map (TentField) and for one tent seen up close (TentModel). No library. */
-import { REGIONS, REGION_DX, REGION_DZ, SECTOR_AT, TENT_COUNT, campAt, regionAt, tentAt } from './camps';
+import { SHARED, REGIONS, REGION_DX, REGION_DZ, SECTOR_AT, TENT_COUNT, campAt, regionAt, tentAt } from './camps';
+import { Mesh } from './mesh';
+import { SHARED_TYPES, build, street } from './sharedTents';
+import { signs } from './signs';
 
-export type MapMode = 'overview' | 'top' | 'street' | 'target' | 'mountain' | 'drone';
-/** What the drone is filming: one tent, or the camp from afar (wide) or from close by. */
+export type MapMode = 'overview' | 'top' | 'street' | 'target' | 'mountain' | 'drone' | 'shared';
+/** What the drone is filming: one tent, one shared tent, or the camp from afar (wide) or from close by. */
 export interface Shot {
   tent: number;
+  /** Index into SHARED, or -1. */
+  shared: number;
   wide: boolean;
 }
 export type TentView = 'exterior' | 'open' | 'interior';
@@ -31,7 +36,9 @@ export interface FieldScene extends Scene {
   opt: SceneOptions<FieldScene> & { onHover(tent: number): void; onPick(tent: number): void; onShot(shot: Shot): void };
   /** Tent the "target" camera looks at. */
   act: number;
-  /** Tent under the pointer, or -1. */
+  /** Shared tent the "shared" camera looks at: index into SHARED. */
+  at: number;
+  /** Tent under the pointer, or -1. A shared tent is -2 minus its index; see sharedOf. */
   hov: number;
   pause: boolean;
   /** Colours exactly these tents red; every other tent is white. */
@@ -49,7 +56,9 @@ export interface FieldScene extends Scene {
 }
 
 export interface TentScene extends Scene {
-  opt: SceneOptions<TentScene> & { mode: TentView; num: number; r: number; comps: readonly number[]; items: number[][] };
+  opt: SceneOptions<TentScene> & { mode: TentView; r: number } & (
+      { num: number; comps: readonly number[]; items: number[][] } | { /** Index into SHARED_TYPES. */ shared: number }
+    );
   mode: TentView;
   /** Highlighted part, or -1. */
   sel: number;
@@ -151,125 +160,13 @@ var ridge = function (x, y) {
 var H = function (x, z) {
   var d = 1e9;
   for (var i = 0; i < 2; i++) {
-    var dx = Math.max(Math.abs(x - SECTOR_AT[i][0]) - 158, 0),
-      dz = Math.max(Math.abs(z - SECTOR_AT[i][1]) - 78, 0);
+    var dx = Math.max(Math.abs(x - SECTOR_AT[i][0]) - 176, 0),
+      dz = Math.max(Math.abs(z - SECTOR_AT[i][1]) - 118, 0);
     d = Math.min(d, Math.hypot(dx, dz));
   }
-  var south = sm(60, 190, z),
+  var south = sm(100, 240, z),
     k = sm(2, 95, d) * (1 - south * 0.85);
   return k * (6 + 58 * ridge(x * 0.0095 + 4, z * 0.0095)) + sm(0, 12, d) * vn(x * 0.09, z * 0.09) * 0.9;
-};
-/* ---------- mesh builder: pos3 normal3 kind comp ---------- */
-function Mesh() {
-  this.v = [];
-}
-Mesh.prototype.tri = function (a, b, c, na, nb, nc, k, m) {
-  var v = this.v;
-  [
-    [a, na],
-    [b, nb],
-    [c, nc],
-  ].forEach(function (q) {
-    v.push(q[0][0], q[0][1], q[0][2], q[1][0], q[1][1], q[1][2], k, m);
-  });
-};
-Mesh.prototype.quad = function (a, b, c, d, n, k, m) {
-  this.tri(a, b, c, n, n, n, k, m);
-  this.tri(a, c, d, n, n, n, k, m);
-};
-Mesh.prototype.box = function (c, s, k, m) {
-  var x0 = c[0] - s[0] / 2,
-    x1 = c[0] + s[0] / 2,
-    y0 = c[1] - s[1] / 2,
-    y1 = c[1] + s[1] / 2,
-    z0 = c[2] - s[2] / 2,
-    z1 = c[2] + s[2] / 2;
-  this.quad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], [0, 0, 1], k, m);
-  this.quad([x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0], [0, 0, -1], k, m);
-  this.quad([x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [1, 0, 0], k, m);
-  this.quad([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], [-1, 0, 0], k, m);
-  this.quad([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], [0, 1, 0], k, m);
-};
-Mesh.prototype.grid = function (f, nu, nv, flip, k, m) {
-  var self = this,
-    e = 0.004,
-    P = [],
-    N = [];
-  for (var j = 0; j <= nv; j++)
-    for (var i = 0; i <= nu; i++) {
-      var u = i / nu,
-        w = j / nv,
-        p = f(u, w),
-        a = f(Math.min(1, u + e), w),
-        a0 = f(Math.max(0, u - e), w),
-        b = f(u, Math.min(1, w + e)),
-        b0 = f(u, Math.max(0, w - e));
-      var t = [a[0] - a0[0], a[1] - a0[1], a[2] - a0[2]],
-        s = [b[0] - b0[0], b[1] - b0[1], b[2] - b0[2]],
-        n = [t[1] * s[2] - t[2] * s[1], t[2] * s[0] - t[0] * s[2], t[0] * s[1] - t[1] * s[0]],
-        l = (Math.hypot(n[0], n[1], n[2]) || 1) * (flip ? -1 : 1);
-      P.push(p);
-      N.push([n[0] / l, n[1] / l, n[2] / l]);
-    }
-  for (j = 0; j < nv; j++)
-    for (i = 0; i < nu; i++) {
-      var q = j * (nu + 1) + i,
-        r = q + 1,
-        y = q + nu + 1,
-        z = y + 1;
-      self.tri(P[q], P[r], P[z], N[q], N[r], N[z], k, m);
-      self.tri(P[q], P[z], P[y], N[q], N[z], N[y], k, m);
-    }
-};
-Mesh.prototype.tube = function (a, b, r, n, k, m) {
-  var d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]],
-    l = Math.hypot(d[0], d[1], d[2]);
-  d = d.map(function (x) {
-    return x / l;
-  });
-  var h = Math.abs(d[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0],
-    x = [d[1] * h[2] - d[2] * h[1], d[2] * h[0] - d[0] * h[2], d[0] * h[1] - d[1] * h[0]],
-    q = Math.hypot(x[0], x[1], x[2]);
-  x = x.map(function (t) {
-    return t / q;
-  });
-  var y = [d[1] * x[2] - d[2] * x[1], d[2] * x[0] - d[0] * x[2], d[0] * x[1] - d[1] * x[0]];
-  for (var i = 0; i < n; i++) {
-    var g = function (t) {
-        var c = Math.cos(t),
-          s = Math.sin(t);
-        return [x[0] * c + y[0] * s, x[1] * c + y[1] * s, x[2] * c + y[2] * s];
-      },
-      A = g((i / n) * 6.2832),
-      B = g(((i + 1) / n) * 6.2832),
-      o = function (p, w) {
-        return [p[0] + w[0] * r, p[1] + w[1] * r, p[2] + w[2] * r];
-      };
-    this.tri(o(a, A), o(a, B), o(b, B), A, B, B, k, m);
-    this.tri(o(a, A), o(b, B), o(b, A), A, B, A, k, m);
-  }
-};
-Mesh.prototype.blob = function (c, s, k, m, pw) {
-  pw = pw || 0.6;
-  this.grid(
-    function (u, v) {
-      var a = u * 6.2832,
-        b = (v - 0.5) * 3.1416,
-        cb = Math.pow(Math.cos(b) + 1e-5, pw),
-        ca = Math.cos(a),
-        sa = Math.sin(a);
-      return [
-        c[0] + (s[0] / 2) * cb * Math.sign(ca) * Math.pow(Math.abs(ca), pw),
-        c[1] + (s[1] / 2) * Math.sign(b) * Math.pow(Math.abs(Math.sin(b)), pw < 0.5 ? pw : 1),
-        c[2] + (s[2] / 2) * cb * Math.sign(sa) * Math.pow(Math.abs(sa), pw),
-      ];
-    },
-    pw < 0.5 ? 32 : 16,
-    pw < 0.5 ? 16 : 8,
-    true,
-    k,
-    m,
-  );
 };
 /* kinds: 0 wall 1 roof 2 doorway 3 metal 4 status light 5 dark fitting 6 bedding 7 lamp 10 carpet 11 frame 12 white fitting 13 exit sign 14 extinguisher 15 soft lining 16 timber */
 /* white tensile roof: two swept peaks over a rectangular hall */
@@ -514,7 +411,7 @@ var FS_P =
   HD +
   LIB +
   'in vec3 vW;in vec2 vQ;flat in vec2 vH;flat in vec4 vM;uniform float uSel,uAny;out vec4 o;void main(){vec2 d=abs(vQ)-vH+1.6;float sd=length(max(d,0.))+min(max(d.x,d.y),0.)-1.6;float aw=max(fwidth(sd),.02);float in_=1.-smoothstep(-aw,aw,sd);float sel=1.-step(.5,abs(vM.x-uSel));float D=length(uCam-vW);' +
-  'float n=ns(vW.xz*.7)*.5+ns(vW.xz*3.)*.5;vec3 a=mix(vec3(.110,.102,.088),vec3(.140,.126,.104),n);float lane=1.-smoothstep(.75,1.15,abs(vQ.x));a*=1.-.16*max(lane,1.-smoothstep(.8,1.2,abs(vQ.y)));float s=shadow(vW,vec3(0.,1.,0.),.10);vec3 c=light(a,vec3(0.,1.,0.),s,.95)*.80;float ln=1.-smoothstep(aw*.4,aw*1.5+.05,abs(sd+.25));vec2 cr=vH-abs(vQ);float co=step(max(cr.x,cr.y),6.);vec3 ac=vec3(.12,.50,.86);c+=ac*ln*(sel*(.10+.75*co));c+=c*sel*.25;c*=1.-uAny*(1.-sel)*.34;o=vec4(tone(fogc(c,vW)),in_);}';
+  'float n=ns(vW.xz*.7)*.5+ns(vW.xz*3.)*.5;vec3 a=mix(vec3(.110,.102,.088),vec3(.140,.126,.104),n);float lane=1.-smoothstep(.75,1.15,abs(vQ.x));a*=1.-.16*max(lane,1.-smoothstep(.8,1.2,abs(vQ.y)));float s=shadow(vW,vec3(0.,1.,0.),.10);vec3 c=light(a,vec3(0.,1.,0.),s,.95)*.80;if(vM.z>.5&&vM.z<1.5){vec3 r=vec3(.052,.054,.058)*(.85+.3*n);float z=abs(vQ.y),x=vW.x;float W=max(fwidth(vQ.y),.02);float edge=1.-smoothstep(.07,.10+W,min(abs(z-12.4),abs(z-21.6)));float dash=(1.-smoothstep(.07,.10+W,abs(z-17.)))*step(.5,fract(x/6.));float zeb=step(.5,fract(vQ.y/1.1))*step(abs(abs(vQ.x)-0.),0.)+step(.5,fract(vQ.y/1.2))*step(abs(abs(vQ.x)-8.5),1.8);r=mix(r,vec3(.42),clamp(edge*step(8.,abs(vQ.x))+dash*step(12.,abs(vQ.x))+zeb*step(12.,z),0.,1.)*.75);c=light(r,vec3(0.,1.,0.),s,.95)*.95;}else if(vM.z>1.5){vec2 g=abs(fract(vW.xz/1.6)-.5)*1.6;float j=smoothstep(.76-aw,.785,max(g.x,g.y))*(1.-smoothstep(60.,200.,D));vec3 r=(vM.z>2.5?vec3(.165,.160,.152):vec3(.150,.140,.122))*(.88+.24*n)*(1.-.25*j);c=light(r,vec3(0.,1.,0.),s,.95)*.80;}float ln=1.-smoothstep(aw*.4,aw*1.5+.05,abs(sd+.25));vec2 cr=vH-abs(vQ);float co=step(max(cr.x,cr.y),6.);vec3 ac=vec3(.12,.50,.86);c+=ac*ln*(sel*(.10+.75*co));c+=c*sel*.25;c*=1.-uAny*(1.-sel)*.34;o=vec4(tone(fogc(c,vW)),in_);}';
 var VS_F =
   HD +
   'layout(location=0) in vec2 aC;layout(location=1) in vec4 aA;layout(location=2) in vec4 aB;uniform mat4 uVP;uniform vec3 uCam;out vec2 vU;flat out vec4 vB;void main(){vU=aC*2.;vB=aB;vec3 p=aA.xyz;if(aB.x<1.5||aB.x>2.5){p+=vec3(aC.x,0.,aC.y)*2.*aA.w;}else{vec2 d=normalize(uCam.xz-p.xz);p+=vec3(d.y,0.,-d.x)*aC.x*2.*aA.w+vec3(0.,(aC.y+.5)*aB.z,0.);}gl_Position=uVP*vec4(p,1.);}';
@@ -548,7 +445,36 @@ var FS_H =
 var FS_HG =
   HD +
   LIB +
-  'in vec3 vN,vW;out vec4 o;uniform vec4 uItems[3];uniform int uN;uniform float uOpen;void main(){vec2 q=vW.xz;float n=ns(q*.6)*.5+ns(q*2.7)*.3+ns(q*11.)*.2;float e=.12;vec2 g=vec2(ns(q*2.7+vec2(e,0.))-ns(q*2.7-vec2(e,0.)),ns(q*2.7+vec2(0.,e))-ns(q*2.7-vec2(0.,e)));vec3 N=normalize(vec3(-g.x*.35,1.,-g.y*.35));vec3 a=mix(vec3(.080,.074,.066),vec3(.122,.110,.093),n);float s=shadow(vW,vec3(0.,1.,0.),.05);vec3 c=light(a,N,s,1.)*.82;float r=1e3;for(int i=0;i<uN;i++){vec2 p=q-uItems[i].xy;float S=uItems[i].z;r=min(r,length(p*vec2(1.,.82)));vec2 b=max(abs(p)-vec2(3.75,6.35),0.);float ao=exp(-dot(b,b)*1.2);c*=1.-.45*ao;vec2 dp=p-vec2(0.,6.3);float dg=exp(-dot(dp*vec2(.62,.34),dp*vec2(.62,.34)))*step(0.,dp.y+.4);c+=a*vec3(2.2,1.35,.62)*dg*(S>1.5?.12:S>.5?.5:1.);if(S>1.5)c+=vec3(1.,.22,.26)*.055*exp(-length(b)*.35)*(.72+.28*sin(uT*1.5));}float F=smoothstep(6.5,17.,r);c=mix(c,uFog,F);o=vec4(tone(c),1.);}';
+  'in vec3 vN,vW;out vec4 o;uniform vec4 uItems[3];uniform vec4 uG;uniform int uN;uniform float uOpen;void main(){vec2 q=vW.xz;float n=ns(q*.6)*.5+ns(q*2.7)*.3+ns(q*11.)*.2;float e=.12;vec2 g=vec2(ns(q*2.7+vec2(e,0.))-ns(q*2.7-vec2(e,0.)),ns(q*2.7+vec2(0.,e))-ns(q*2.7-vec2(0.,e)));vec3 N=normalize(vec3(-g.x*.35,1.,-g.y*.35));vec3 a=mix(vec3(.080,.074,.066),vec3(.122,.110,.093),n);float s=shadow(vW,vec3(0.,1.,0.),.05);vec3 c=light(a,N,s,1.)*.82;float r=1e3;for(int i=0;i<uN;i++){vec2 p=q-uItems[i].xy;float S=uItems[i].z;r=min(r,length(p*vec2(1.,.82)));vec2 b=max(abs(p)-uG.xy,0.);float ao=exp(-dot(b,b)*1.2);c*=1.-.45*ao;vec2 dp=p-vec2(0.,uG.y-.05);float dg=exp(-dot(dp*vec2(.62,.34),dp*vec2(.62,.34)))*step(0.,dp.y+.4);c+=a*vec3(2.2,1.35,.62)*dg*(S>1.5?.12:S>.5?.5:1.);if(S>1.5)c+=vec3(1.,.22,.26)*.055*exp(-length(b)*.35)*(.72+.28*sin(uT*1.5));}float F=smoothstep(uG.z,uG.w,r);c=mix(c,uFog,F);o=vec4(tone(c),1.);}';
+
+var VS_X =
+  HD +
+  'layout(location=0) in vec3 aP;layout(location=1) in vec3 aN;layout(location=2) in vec3 aC;layout(location=3) in vec2 aK;layout(location=4) in vec4 aI;uniform mat4 uVP;out vec3 vN,vL,vW,vC;flat out ivec2 vK;void main(){vec2 r=aI.zw;vL=aP;vC=aC;vK=ivec2(aK+.5);vN=vec3(aN.x*r.x+aN.z*r.y,aN.y,-aN.x*r.y+aN.z*r.x);vW=vec3(aP.x*r.x+aP.z*r.y+aI.x,aP.y,-aP.x*r.y+aP.z*r.x+aI.y);gl_Position=uVP*vec4(vW,1.);}';
+var FS_XD =
+  HD +
+  'uniform float uOpen,uCut;in vec3 vN,vL,vW,vC;flat in ivec2 vK;void main(){if(vK.y<2&&vL.y>mix(14.,.95,uOpen))discard;if(vK.y==2&&uOpen>.5&&vL.y>uCut)discard;}';
+var FS_X =
+  HD +
+  LIB +
+  'uniform sampler2D uAtl,uAo;uniform vec2 uSize;uniform float uOpen,uCut,uMap,uCool;uniform vec4 uL[8];uniform int uLn;in vec3 vN,vL,vW,vC;flat in ivec2 vK;out vec4 o;' +
+  'void main(){int p=vK.x,l=vK.y;if(l<2&&vL.y>mix(14.,.95,uOpen))discard;if(l==2&&uOpen>.5&&vL.y>uCut)discard;' +
+  'vec3 N=normalize(vN),V=normalize(uCam-vW);bool back=dot(N,V)<0.;if(back)N=-N;bool sheet=p==1||p==2;bool ins=l==2||(sheet&&back);vec3 a=vC,e=vec3(0.);float ao=1.,gl=0.;float D=length(uCam-vW);float w=fwidth(vL.x)+fwidth(vL.z)+.001;float nr=1.-smoothstep(.05,.4,w);' +
+  'if(p==1){float t=abs(vN.x)>.5&&uMap<.5?vL.z:vL.x+vL.z;if(back){float f=sin(t*26.);a*=.86+.08*f*nr;}else{float g=abs(fract(t/2.+.5)-.5)*2.;a*=1.-.14*(1.-smoothstep(.01,.03+w,g));}ao=mix(.62,1.,smoothstep(0.,1.4,vL.y));}' +
+  'else if(p==2){vec2 g=abs(fract(vL.xz/vec2(2.5,2.5)+.5)-.5)*2.5;float sm=1.-smoothstep(.012,.03+w,min(g.x,g.y));a*=1.-.16*sm*nr;a*=.965+.05*ns(vL.xz*1.7);}' +
+  'else if(p==3){vec2 q=vec2(vL.x/.62,vL.z/1.25);vec2 c=fract(q)-.5;float n=ns(vL.xz*24.);vec2 h=vec2(c.x*.62,c.y*1.25);float arch=max(abs(h.x)-.2,abs(h.y+.05)-.44);float tip=length(vec2(h.x,max(0.,-h.y-.22))*vec2(1.,.75))-.2;float d=h.y<-.22?tip:arch;float ln=1.-smoothstep(.008,.018+w,abs(d));float bar=1.-smoothstep(.02,.035+w,.625-abs(h.y));a=mix(a,vec3(.42,.33,.16),(ln*.75+bar*.9)*nr);a*=mix(1.,.72,step(d,0.)*nr);a*=.8+.4*n;}' +
+  'else if(p==4){a*=.80+.26*ns(vec2(vL.x*2.+vL.z*17.,vL.y*13.+vL.z*2.))+.08*ns(vL.xz*40.);}' +
+  'else if(p==5){e=a;a=vec3(.05);}' +
+  'else if(p==6){vec2 g=abs(fract(vL.xz/.9)-.5)*.9;a*=.92+.1*ns(vL.xz*3.);a*=1.-.22*smoothstep(.43-w*.5,.445,max(g.x,g.y))*nr;gl=.25;}' +
+  'else if(p==7){gl=.5;}' +
+  'else if(p==8||p==9){vec3 x=pow(texture(uAtl,vC.xy).rgb,vec3(2.2));a=x*.8;if(p==9){e=x*1.05;a=x*.25;}}' +
+  'else if(p==10){float n=ns(vL.xz*30.)*.6+ns(vL.xz*9.)*.4;vec2 g=abs(fract(vL.xz*.8)-.5);float d=abs(g.x+g.y-.34);a=a*(.72+.5*n);a=mix(a,a*1.8+.03,(1.-smoothstep(.01,.03+w,d))*.5*nr);}' +
+  'else if(p==11){vec3 q=vL*vec3(14.,1.,14.);float f=.5+.5*cos(q.x*6.2832/1.)*cos(q.z*6.2832);a=mix(vec3(.30,.50,.62),vec3(.72,.82,.88),mix(.5,f,nr));float cap=step(.4,N.y);a=mix(a,mix(vec3(.55,.70,.78),vec3(.05,.22,.55),smoothstep(.62,.85,f)*nr),cap);gl=.35;}' +
+  'if(uMap<.5&&l==2){vec2 q=texture(uAo,vL.xz/uSize+.5).rg;if(vL.y<.12&&N.y>.5)ao=(1.-.62*q.r)*(1.-.5*q.g);else{ao=mix(.62,1.,smoothstep(.05,1.,vL.y));if(vN.y<-.5)ao*=.45;}vec2 b=uSize*.5-1.-abs(vL.xz);ao*=.72+.28*smoothstep(0.,1.1,min(b.x,b.y));}else if(uMap<.5&&ins&&p==1)ao*=.80+.20*smoothstep(0.,1.6,vL.y);' +
+  'float s=shadow(vW,N,.05);if(back&&sheet)s=0.;vec3 c=light(a,N,s*(ins&&uOpen<.5?.55:1.),ao);' +
+  'if(sheet&&!back){float f=pow(1.-abs(dot(N,V)),3.);c+=vec3(.10,.15,.22)*f*.5;c+=a*vec3(.60,.42,.22)*(p==2?.13:.20)*(1.-uOpen);}' +
+  'vec3 wc=mix(vec3(1.36,1.08,.76),vec3(1.12,1.10,1.04),uCool);if(ins){if(uMap>.5)c+=a*wc*.75;else{vec3 q=vec3(0.);for(int i=0;i<uLn;i++){vec3 d=uL[i].xyz-vL;float k=length(d);q+=wc*(.16+.84*max(dot(N,d/k),0.))/(1.+k*k*.085);}q=q/(1.+q*.35);c=c*mix(.55,1.,uOpen)+a*q*mix(.80,.55,uOpen)*ao;c+=a*wc*(.09+.05*N.y)*ao;if(sheet)c+=a*wc*.14;}}' +
+  'if(gl>0.){vec3 h=normalize(V+vec3(-.3,.8,.35));c+=vec3(.9,.95,1.)*pow(max(dot(N,h),0.),46.)*gl*.5+a*pow(1.-abs(dot(N,V)),3.)*gl;}' +
+  'c+=e*(uMap>.5?.8:1.);if(uMap>.5)c=fogc(c*1.05,vW);o=vec4(tone(c*.97),1.);}';
 /* ---------- gl helpers ---------- */
 function ctx(cv) {
   var gl = cv.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' });
@@ -778,6 +704,99 @@ function size(cv) {
   }
   return [w, h];
 }
+
+/* one buffer of a shared tent or a piece of street furniture, drawn at every place in `at` (x, z, cos, sin) */
+function part(G, mesh, at) {
+  var gl = G.gl;
+  return {
+    n: mesh.length / 11,
+    m: at.length / 4,
+    v: G.vao(function () {
+      G.buf(mesh);
+      G.at(0, 3, 44, 0);
+      G.at(1, 3, 44, 12);
+      G.at(2, 3, 44, 24);
+      G.at(3, 2, 44, 36);
+      G.buf(new Float32Array(at));
+      G.at(4, 4, 16, 0, 1);
+    }),
+  };
+}
+/* where furniture stands: r right at the floor, g a wide soft shade, for contact shadows on the floor */
+function shade(G, mesh, W, L) {
+  var gl = G.gl,
+    n = 512,
+    mk = function () {
+      var c = document.createElement('canvas');
+      c.width = c.height = n;
+      return c;
+    };
+  var soft = function (lo, hi, rad) {
+    var a = mk(),
+      x = a.getContext('2d'),
+      b = mk(),
+      y = b.getContext('2d'),
+      i,
+      k;
+    x.fillStyle = x.strokeStyle = '#fff';
+    x.lineWidth = 1.5;
+    /* In small batches: one path with every triangle takes the browser many seconds to fill. */
+    var some = 0;
+    var flush = function () {
+      x.fill();
+      x.stroke();
+      x.beginPath();
+      some = 0;
+    };
+    x.beginPath();
+    for (i = 0; i < mesh.length; i += 33) {
+      if (mesh[i + 10] !== 2) continue;
+      var h = Math.min(mesh[i + 1], mesh[i + 12], mesh[i + 23]);
+      if (h < lo || h > hi) continue;
+      for (k = 0; k < 3; k++) x[k ? 'lineTo' : 'moveTo']((mesh[i + k * 11] / W + 0.5) * n, (mesh[i + k * 11 + 2] / L + 0.5) * n);
+      x.closePath();
+      if (++some === 60) flush();
+    }
+    flush();
+    y.fillStyle = '#000';
+    y.fillRect(0, 0, n, n);
+    var N = 40;
+    for (i = 0; i < N; i++) {
+      var q = Math.sqrt((i + 0.5) / N) * rad;
+      y.globalAlpha = 1 / (i + 1);
+      y.fillStyle = '#000';
+      y.fillRect(0, 0, n, n);
+      y.drawImage(a, ((Math.cos(i * 2.4) * q) / W) * n, ((Math.sin(i * 2.4) * q) / L) * n);
+    }
+    return y.getImageData(0, 0, n, n).data;
+  };
+  var p = soft(0.095, 0.4, 0.16),
+    q = soft(0.35, 1.05, 0.55),
+    d = new Uint8Array(n * n * 2),
+    i;
+  for (i = 0; i < n * n; i++) {
+    d[i * 2] = p[i * 4];
+    d[i * 2 + 1] = q[i * 4];
+  }
+  G.ao = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE3);
+  gl.bindTexture(gl.TEXTURE_2D, G.ao);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, n, n, 0, gl.RG, gl.UNSIGNED_BYTE, d);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.activeTexture(gl.TEXTURE0);
+}
+function turned(x, z, deg) {
+  var a = (deg * Math.PI) / 180;
+  return [x, z, Math.cos(a), Math.sin(a)];
+}
+function sheet(G, u) {
+  var gl = G.gl;
+  gl.activeTexture(gl.TEXTURE2);
+  gl.bindTexture(gl.TEXTURE_2D, G.atlas);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.uniform1i(u.uAtl, 2);
+}
 /* ---------- the map ---------- */
 function Field(cv, opt) {
   var self = this,
@@ -793,6 +812,47 @@ function Field(cv, opt) {
     pF = G.prog(VS_F, FS_F),
     pD = G.prog(VS_D, HD + 'void main(){}'),
     pDG = G.prog(VS_G, HD + 'in vec3 vN,vW;void main(){}');
+  var pX = G.prog(VS_X, FS_X),
+    pXD = G.prog(VS_X, FS_XD),
+    pub = [];
+  signs(G, function () {
+    self.kick && self.kick();
+  });
+  SHARED_TYPES.forEach(function (ty, i) {
+    var at = [];
+    SHARED.forEach(function (p) {
+      if (p.type === i) at = at.concat(turned(p.x, p.z, p.deg));
+    });
+    /* closed tents go without their furniture on the map */
+    var open = i === 0 || i === 2 || i === 4;
+    pub.push(
+      part(
+        G,
+        build(
+          ty,
+          open
+            ? null
+            : function (l, v, k) {
+                return l !== 2 || (v[k + 4] > 0.9 && v[k + 1] < 0.25);
+              },
+          true,
+        ),
+        at,
+      ),
+    );
+  });
+  street().forEach(function (k) {
+    pub.push(
+      part(
+        G,
+        k.mesh,
+        k.at.reduce(function (a, q) {
+          return a.concat(turned(q[0], q[1], q[2]));
+        }, []),
+      ),
+    );
+  });
+  self.pub = pub;
   var m = fieldTent(),
     nT = m.length / 8,
     inst = new Float32Array(TENT_COUNT * 4);
@@ -810,12 +870,12 @@ function Field(cv, opt) {
       gl.bindBuffer(gl.ARRAY_BUFFER, bI);
       G.at(3, 4, 16, 0, 1);
     });
-  var NX = 260,
-    NZ = 250,
-    X0 = -400,
-    Z0 = -470,
-    W = 840,
-    D = 740,
+  var NX = 300,
+    NZ = 270,
+    X0 = -500,
+    Z0 = -680,
+    W = 1060,
+    D = 960,
     hs = new Float32Array((NX + 1) * (NZ + 1)),
     g = new Float32Array((NX + 1) * (NZ + 1) * 6),
     ix = new Uint32Array(NX * NZ * 6),
@@ -847,8 +907,14 @@ function Field(cv, opt) {
   REGIONS.forEach(function (r, ri) {
     for (var c = 0; c < 3; c++) {
       var o = campAt(ri, c);
-      pads.push(o[0], o[1], 21.9, 26.6, ri, c, 0, 0.06);
+      pads.push(o[0], o[1], 25.8, 26.6, ri, c, 0, 0.06);
+      pads.push(o[0], o[1] + (ri % 4 > 1 ? -43.1 : 43.1), 25.8, 16.3, ri, c, 2, 0.06);
     }
+  });
+  SECTOR_AT.forEach(function (s) {
+    pads.push(s[0], s[1], 168, 24.5, -9, 0, 1, 0.03);
+    pads.push(s[0] - 84, s[1], 78, 11.4, -9, 0, 3, 0.09);
+    pads.push(s[0] + 84, s[1], 78, 11.4, -9, 0, 3, 0.09);
   });
   var vP = G.vao(function () {
     gl.bindBuffer(gl.ARRAY_BUFFER, quad);
@@ -885,8 +951,8 @@ function Field(cv, opt) {
   });
   /* the sun does not move, so shadows are drawn once */
   var S = G.shadow(4096),
-    ce = [15, 0, -119],
-    LP = mul(ortho(235, 192, 10, 900), look([ce[0] + LD[0] * 450, LD[1] * 450, ce[2] + LD[2] * 450], ce));
+    ce = [15, 0, -165],
+    LP = mul(ortho(330, 275, 10, 1100), look([ce[0] + LD[0] * 550, LD[1] * 550, ce[2] + LD[2] * 550], ce));
   gl.bindFramebuffer(gl.FRAMEBUFFER, S.f);
   gl.viewport(0, 0, S.n, S.n);
   gl.clear(gl.DEPTH_BUFFER_BIT);
@@ -895,6 +961,14 @@ function Field(cv, opt) {
   gl.uniformMatrix4fv(pD.u.uVP, false, LP);
   gl.bindVertexArray(vT);
   gl.drawArraysInstanced(gl.TRIANGLES, 0, nT, TENT_COUNT);
+  gl.useProgram(pXD.p);
+  gl.uniformMatrix4fv(pXD.u.uVP, false, LP);
+  gl.uniform1f(pXD.u.uOpen, 0);
+  gl.uniform1f(pXD.u.uCut, 99);
+  pub.forEach(function (q) {
+    gl.bindVertexArray(q.v);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, q.n, q.m);
+  });
   gl.useProgram(pDG.p);
   gl.uniformMatrix4fv(pDG.u.uVP, false, LP);
   gl.bindVertexArray(vG);
@@ -905,9 +979,10 @@ function Field(cv, opt) {
     off = { th: 0, ph: 0, z: 1, x: 0, y: 0 };
   self.focus = { sec: 0, reg: -1 };
   self.mode = 'overview';
+  self.at = 0;
   self.hov = -1;
   /* ----- the drone: a loop of shots, each a path for the eye and for the point it looks at ----- */
-  var BLEND = 6,
+  var BLEND = 8.5,
     shot = null,
     prev = null,
     next = 0,
@@ -993,8 +1068,8 @@ function Field(cv, opt) {
           wide: true,
           dur: 21,
           path: function (k) {
-            var a = [c[0] + 2, 0, c[1] - (z ? 4 : 40)];
-            return { e: orbit(a, z ? mix(215, 150, k) : mix(420, 300, k), mix(1.02, 0.92, k), 0.3 + flip * mix(-0.55, 0.65, k)), a: a, f: 0.52 };
+            var a = [c[0] + 2, 0, c[1] - (z ? -16 : 40)];
+            return { e: orbit(a, z ? mix(290, 210, k) : mix(560, 410, k), mix(1.02, 0.92, k), 0.3 + flip * mix(-0.55, 0.65, k)), a: a, f: 0.52 };
           },
         };
       case 1 /* dive to the avenue and glide along a row of tents */:
@@ -1004,14 +1079,14 @@ function Field(cv, opt) {
           0.78,
           spread(
             [
-              [-128, 40, 24],
-              [-92, 13, 0],
-              [-60, 3.6, -7],
-              [-22, 2.5, -8],
-              [16, 2.5, -8],
-              [54, 4, -7],
-              [88, 22, 0],
-              [104, 40, 10],
+              [-160, 40, 30],
+              [-115, 13, -6],
+              [-75, 3.6, -16],
+              [-27, 2.5, -16.5],
+              [20, 2.5, -16.5],
+              [67, 4, -16],
+              [110, 22, -6],
+              [130, 40, 10],
             ],
             c[0],
             v,
@@ -1020,14 +1095,14 @@ function Field(cv, opt) {
           ),
           spread(
             [
-              [-70, 0, -8],
-              [-50, 2, -12],
-              [-24, 2.6, -13],
-              [14, 2.8, -14],
-              [52, 3, -14],
-              [90, 3, -16],
-              [116, 2, -26],
-              [120, 0, -40],
+              [-87, 0, -16.5],
+              [-62, 2, -17],
+              [-30, 2.6, -17.5],
+              [17, 2.8, -18],
+              [65, 3, -18],
+              [112, 3, -20],
+              [145, 2, -34],
+              [150, 0, -60],
             ],
             c[0],
             v,
@@ -1055,7 +1130,7 @@ function Field(cv, opt) {
               [0, 20, -34],
               [0, 32, -38],
             ],
-            v[0] + 23,
+            v[0] + 27,
             v[1],
             1,
             ahead,
@@ -1072,7 +1147,7 @@ function Field(cv, opt) {
               [-10, 1, -76],
               [-14, 0, -84],
             ],
-            v[0] + 23,
+            v[0] + 27,
             v[1],
             1,
             ahead,
@@ -1085,23 +1160,47 @@ function Field(cv, opt) {
           dur: 18,
           path: function (k) {
             var a = [c[0], 0, c[1]];
-            return { e: orbit(a, z ? mix(190, 120, k) : mix(330, 210, k), 0.1, flip * mix(-0.5, 0.7, k)), a: a, f: 0.52 };
+            return { e: orbit(a, z ? mix(270, 180, k) : mix(480, 300, k), 0.1, flip * mix(-0.5, 0.7, k)), a: a, f: 0.52 };
           },
         };
       case 5:
-        return round(lap * 2 + 1, -4.4 * flip);
+        /* around one of the shared tents: a different one on every lap */
+        v = SHARED.map(function (q, i) {
+          return i;
+        }).filter(function (i) {
+          var q = SHARED[i];
+          return f.reg >= 0 ? q.region === f.reg && q.camp === 1 : q.sector === f.sec && (q.region < 0 || q.camp === 1);
+        });
+        v = v[(lap * 5 + (f.reg >= 0 ? 0 : 5)) % v.length];
+        ahead = Math.max(SHARED_TYPES[SHARED[v].type].o.W, SHARED_TYPES[SHARED[v].type].o.L);
+        return {
+          tent: -1,
+          shared: v,
+          wide: false,
+          dur: 21,
+          path: function (k) {
+            var q = SHARED[v],
+              a = [q.x, 2, q.z],
+              w = Math.cos(k * 6.2832) * 0.5 + 0.5;
+            return {
+              e: orbit(a, mix(ahead * 1.25 + 14, ahead * 2.2 + 20, w * w), mix(1.14, 0.9, w), (q.deg * Math.PI) / 180 + 0.3 - (k - 0.5) * 3.4 * flip),
+              a: a,
+              f: 0.56,
+            };
+          },
+        };
       case 6 /* low over the roofs, looking across them */:
         return along(
           20,
           0.66,
           spread(
             [
-              [92, 30, 46],
-              [62, 15, 34],
-              [20, 11.5, 28],
-              [-24, 11.5, 26],
-              [-66, 15, 26],
-              [-92, 30, 30],
+              [115, 32.0, 46],
+              [77, 17.0, 34],
+              [25, 13.5, 28],
+              [-30, 13.5, 26],
+              [-82, 17.0, 26],
+              [-115, 32.0, 30],
             ],
             c[0],
             c[1],
@@ -1110,12 +1209,12 @@ function Field(cv, opt) {
           ),
           spread(
             [
-              [56, 0, -8],
-              [30, 2, -14],
-              [-8, 3, -20],
-              [-50, 3, -22],
-              [-84, 3, -20],
-              [-100, 0, -14],
+              [70, 0, -8],
+              [37, 2, -14],
+              [-10, 3, -20],
+              [-62, 3, -22],
+              [-105, 3, -20],
+              [-125, 0, -14],
             ],
             c[0],
             c[1],
@@ -1158,7 +1257,7 @@ function Field(cv, opt) {
     if (k < 1) {
       var o = prev.path(prev.t / prev.dur),
         w = k * k * k * (k * (k * 6 - 15) + 10),
-        lift = Math.sin(w * Math.PI) * Math.min(16, Math.hypot(g.e[0] - o.e[0], g.e[2] - o.e[2]) * 0.12),
+        lift = Math.pow(Math.max(0, Math.sin(w * Math.PI)), 0.55) * Math.min(20, Math.hypot(g.e[0] - o.e[0], g.e[2] - o.e[2]) * 0.15),
         m = function (v, q) {
           return mix(o.e[q], v, w);
         };
@@ -1174,7 +1273,7 @@ function Field(cv, opt) {
     if (k > 0.45 && told !== next + '') {
       told = next + '';
       if (shot.tent >= 0) self.act = shot.tent;
-      opt.onShot({ tent: shot.tent, wide: shot.wide });
+      opt.onShot({ tent: shot.tent, wide: shot.wide, shared: shot.shared === undefined ? -1 : shot.shared });
     }
     if (shot.t > shot.dur - BLEND) cut();
     var d = [g.e[0] - g.a[0], g.e[1] - g.a[1], g.e[2] - g.a[2]],
@@ -1198,7 +1297,7 @@ function Field(cv, opt) {
     cut();
   };
   /* ----- moving the view over the ground, along the directions of the screen ----- */
-  var RANGE = [170, 260],
+  var RANGE = [220, 400],
     way = [0, 0];
   self.panned = function () {
     var c = Math.cos(C ? C.th : 0),
@@ -1232,17 +1331,30 @@ function Field(cv, opt) {
       g,
       z = f.reg >= 0;
     if (hold) g = Object.assign({}, hold);
-    else if (self.mode === 'top') g = { x: c[0], y: 0, z: c[1] + 2, th: 0.0001, ph: 0.06, r: z ? 215 : 400, f: 0.5 };
+    else if (self.mode === 'top') g = { x: c[0], y: 0, z: c[1] + 2, th: 0.0001, ph: 0.06, r: z ? 300 : 560, f: 0.5 };
     else if (self.mode === 'street')
-      g = { x: c[0] + (z ? 0 : -REGION_DX), y: 2.2, z: c[1] + (z ? 0 : REGION_DZ), th: 0.1 + Math.sin(t * 0.05) * 0.05, ph: 1.4, r: 52, f: 0.72 };
+      g = {
+        x: c[0] + (z ? 0 : -REGION_DX),
+        y: 3.6,
+        z: c[1] + (z ? (f.reg % 4 > 1 ? -65 : 65) : 17),
+        th: 1.565 + Math.sin(t * 0.05) * 0.02,
+        ph: 1.52,
+        r: 46,
+        f: 0.8,
+      };
     else if (self.mode === 'target') {
       var p = tentAt(self.act);
       g = { x: p[0], y: 1.5, z: p[1], th: 0.62 + Math.sin(t * 0.06) * 0.12, ph: 1.12, r: 46, f: 0.55 };
-    } else if (self.mode === 'mountain') g = { x: s[0] + 10, y: 0, z: s[1] - 18, th: -0.95 + Math.sin(t * 0.04) * 0.05, ph: 1.24, r: 262, f: 0.56 };
+    } else if (self.mode === 'shared') {
+      var q = SHARED[self.at],
+        o = SHARED_TYPES[q.type].o,
+        big = Math.max(o.W, o.L);
+      g = { x: q.x, y: 2, z: q.z, th: (q.deg * Math.PI) / 180 + 0.55 + Math.sin(t * 0.06) * 0.12, ph: 1.12, r: big * 1.7 + 14, f: 0.55 };
+    } else if (self.mode === 'mountain') g = { x: s[0] + 10, y: 0, z: s[1] - 18, th: -0.95 + Math.sin(t * 0.04) * 0.05, ph: 1.24, r: 370, f: 0.56 };
     else
       g = z
-        ? { x: c[0], y: 0, z: c[1] - 2, th: 0.42 + Math.sin(t * 0.05) * 0.06, ph: 0.98, r: 204, f: 0.5 }
-        : { x: s[0] + 2, y: 0, z: s[1] - 52, th: 0.24 + Math.sin(t * 0.04) * 0.045, ph: 1.03, r: 440, f: 0.52 };
+        ? { x: c[0], y: 0, z: c[1] - 2, th: 0.42 + Math.sin(t * 0.05) * 0.06, ph: 0.98, r: 270, f: 0.5 }
+        : { x: s[0] + 2, y: 0, z: s[1] - 40, th: 0.24 + Math.sin(t * 0.04) * 0.045, ph: 1.0, r: 590, f: 0.52 };
     g.sx = opt.shift || 0;
     g.th += off.th;
     g.ph = Math.max(0.05, Math.min(Math.max(1.42, g.ph), g.ph + off.ph));
@@ -1301,6 +1413,15 @@ function Field(cv, opt) {
       var p = tentAt(i);
       if (Math.abs(x - p[0]) < 2.3 && Math.abs(z - p[1]) < 3.6) return i;
     }
+    t = (3 - pk.e[1]) / d[1];
+    x = pk.e[0] + d[0] * t;
+    z = pk.e[2] + d[2] * t;
+    for (i = 0; i < SHARED.length; i++) {
+      var q = SHARED[i],
+        o = SHARED_TYPES[q.type].o,
+        w = q.deg === -90 ? [o.L, o.W] : [o.W, o.L];
+      if (Math.abs(x - q.x) < w[0] / 2 && Math.abs(z - q.z) < w[1] / 2) return -2 - i;
+    }
     return -1;
   };
   self.project = function (x, y, z) {
@@ -1320,7 +1441,7 @@ function Field(cv, opt) {
       sp = Math.sin(C.ph),
       e = [C.x + C.r * sp * Math.sin(C.th), C.y + C.r * Math.cos(C.ph), C.z + C.r * sp * Math.cos(C.th)];
     e[1] = Math.max(e[1], H(e[0], e[2]) + 2.2);
-    var P = persp(C.f, s[0] / s[1], 1.5, 1500),
+    var P = persp(C.f, s[0] / s[1], 1.5, 1900),
       V = look(e, [C.x, C.y, C.z]);
     P[8] = -C.sx;
     var VP = mul(P, V);
@@ -1340,9 +1461,21 @@ function Field(cv, opt) {
     gl.uniform1f(u.uHov, self.hov);
     gl.bindVertexArray(vT);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, nT, TENT_COUNT);
+    u = common(G, pX, S, LP, e, t);
+    gl.uniformMatrix4fv(u.uVP, false, VP);
+    gl.uniform1f(u.uMap, 1);
+    gl.uniform1i(u.uAo, 3);
+    gl.uniform1f(u.uOpen, 0);
+    gl.uniform1f(u.uCut, 99);
+    gl.uniform1f(u.uCool, 0.3);
+    sheet(G, u);
+    pub.forEach(function (q) {
+      gl.bindVertexArray(q.v);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, q.n, q.m);
+    });
     u = common(G, pG, S, LP, e, t);
     gl.uniformMatrix4fv(u.uVP, false, VP);
-    gl.uniform4f(u.uBox, 15, -105, 390, 345);
+    gl.uniform4f(u.uBox, 15, -165, 500, 455);
     gl.bindVertexArray(vG);
     gl.drawElements(gl.TRIANGLES, ix.length, gl.UNSIGNED_INT, 0);
     gl.enable(gl.BLEND);
@@ -1353,7 +1486,7 @@ function Field(cv, opt) {
     gl.uniform1f(u.uSel, r);
     gl.uniform1f(u.uAny, r >= 0 ? 1 : 0);
     gl.bindVertexArray(vP);
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 24);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, pads.length / 8);
     gl.blendFunc(gl.ONE, gl.ONE);
     var ap = tentAt(self.act),
       framed = nF > 0 && (self.mode === 'target' || (shot && shot.tent >= 0));
@@ -1388,7 +1521,7 @@ function Field(cv, opt) {
       var h = pick(e);
       if (h !== self.hov) {
         self.hov = h;
-        cv.style.cursor = h >= 0 ? 'pointer' : 'grab';
+        cv.style.cursor = h !== -1 ? 'pointer' : 'grab';
         if (opt.onHover) opt.onHover(h);
         self.kick();
       }
@@ -1415,7 +1548,7 @@ function Field(cv, opt) {
   self.on(cv, 'pointerup', function (e) {
     if (drag && moved < 5) {
       var h = pick(e);
-      if (h >= 0 && opt.onPick) opt.onPick(h);
+      if (h !== -1 && opt.onPick) opt.onPick(h);
     }
     drag = null;
   });
@@ -1423,7 +1556,7 @@ function Field(cv, opt) {
     drag = null;
   });
   self.on(cv, 'pointerleave', function () {
-    if (self.hov >= 0) {
+    if (self.hov !== -1) {
       self.hov = -1;
       if (opt.onHover) opt.onHover(-1);
     }
@@ -1455,7 +1588,9 @@ var ANCH = [
   [-3.05, 1.4, 5.1],
 ];
 function Tent(cv, opt) {
-  var self = this,
+  var X = opt.shared >= 0 ? SHARED_TYPES[opt.shared] : null,
+    o = X && X.o,
+    self = this,
     G = ctx(cv),
     gl = G.gl;
   self.opt = opt;
@@ -1464,41 +1599,57 @@ function Tent(cv, opt) {
   self.comps = opt.comps || [0, 0, 0, 0, 0, 0, 0, 0];
   self.sel = -1;
   var items = opt.items || [[0, 0, 0, 3]];
-  var pH = G.prog(VS_H, FS_H),
+  if (X)
+    signs(G, function () {
+      self.kick && self.kick();
+    });
+  var pH = X ? G.prog(VS_X, FS_X) : G.prog(VS_H, FS_H),
     pG = G.prog(VS_G, FS_HG),
     pD = G.prog(
-      VS_H,
-      HD +
-        'uniform float uOpen;in vec3 vN,vL,vW;in float vK;flat in int vC;void main(){bool sh=vC==0&&(vK<1.5||(vK>2.5&&vK<4.5)||vK>14.5);if(sh&&vL.y>mix(6.2,.62,uOpen))discard;}',
+      X ? VS_X : VS_H,
+      X
+        ? FS_XD
+        : HD +
+            'uniform float uOpen;in vec3 vN,vL,vW;in float vK;flat in int vC;void main(){bool sh=vC==0&&(vK<1.5||(vK>2.5&&vK<4.5)||vK>14.5);if(sh&&vL.y>mix(6.2,.62,uOpen))discard;}',
     );
-  var m = heroTent(),
-    n = m.length / 8,
-    vH = G.vao(function () {
-      G.buf(m);
-      G.at(0, 3, 32, 0);
-      G.at(1, 3, 32, 12);
-      G.at(2, 2, 32, 24);
-    }),
-    R = 60,
+  var m = X ? build(X) : heroTent(),
+    xp = X && part(G, m, [0, 0, 1, 0]),
+    big = X ? Math.max(o.W, o.L) : 0,
+    n = X ? xp.n : m.length / 8,
+    vH = X
+      ? xp.v
+      : G.vao(function () {
+          G.buf(m);
+          G.at(0, 3, 32, 0);
+          G.at(1, 3, 32, 12);
+          G.at(2, 2, 32, 24);
+        }),
+    R = X ? 90 : 60,
+    dim = X ? [o.W + 2, o.L + 2] : null,
     vG = G.vao(function () {
       G.buf(new Float32Array([-R, 0, R, 0, 1, 0, R, 0, R, 0, 1, 0, -R, 0, -R, 0, 1, 0, R, 0, -R, 0, 1, 0]));
       G.at(0, 3, 24, 0);
       G.at(1, 3, 24, 12);
     });
-  var S = G.shadow(2048),
+  if (X) shade(G, m, dim[0], dim[1]);
+  var S = G.shadow(X ? 4096 : 2048),
     w = opt.wide || 11,
-    LP = mul(ortho(w, 9.5, 5, 80), look([LD[0] * 40, LD[1] * 40 + 1, LD[2] * 40], [0, 1, 0])),
+    LP = X
+      ? mul(ortho(big * 0.82 + 7, big * 0.7 + 6, 5, 160), look([LD[0] * 70, LD[1] * 70 + 1, LD[2] * 70], [0, 1, 0]))
+      : mul(ortho(w, 9.5, 5, 80), look([LD[0] * 40, LD[1] * 40 + 1, LD[2] * 40], [0, 1, 0])),
     it = new Float32Array(12);
   items.forEach(function (q, i) {
     it.set(q, i * 4);
   });
+  var reach = X ? big / 2 + 2 : 5;
   var C = null,
     open = self.mode === 'open' ? 1 : 0,
     HOME = { th: 0, ph: 0, z: 1, x: 0, y: 0, zz: 0 },
     off = Object.assign({}, HOME),
     /* where one stands inside, where one looks (yaw, pitch) and the lens */
     EYE = { x: 0, y: 1.8, z: 5.5, a: 0, b: 0.03, f: 1.12 },
-    eye = Object.assign({}, EYE),
+    LIM = X ? { x: o.W / 2 - 0.4, z: o.L / 2 - 0.4 } : null,
+    eye = Object.assign(EYE, X ? X.eye : null) && Object.assign({}, EYE),
     free = false,
     way = [0, 0],
     touched = 0,
@@ -1508,6 +1659,12 @@ function Tent(cv, opt) {
   };
   /* Stay between the walls, above the beds and under the roof. */
   var inside = function () {
+    if (X) {
+      eye.x = clamp(eye.x, -LIM.x, LIM.x);
+      eye.z = clamp(eye.z, -LIM.z, LIM.z);
+      eye.y = clamp(eye.y, 0.5, Math.max(2.4, X.roofY(eye.x, eye.z) - 0.6));
+      return;
+    }
     eye.x = clamp(eye.x, -2.95, 2.95);
     eye.z = clamp(eye.z, -5.7, 5.6);
     eye.y = clamp(eye.y, 0.3 + 0.5 * Math.min(1, Math.max(0, Math.abs(eye.x) - 1)), 2.35 + 0.8 * (1 - Math.abs(eye.x) / 2.95));
@@ -1541,7 +1698,7 @@ function Tent(cv, opt) {
       var th = 0.72 + off.th + Math.sin(t * 0.1) * 0.1,
         ph = clamp((self.mode === 'open' ? 0.86 : 1.16) + off.ph, 0.04, 1.53),
         r = opt.r * off.z,
-        y = 1.5 + off.y;
+        y = (X ? Math.min(3, o.eave * 0.75) : 1.5) + off.y;
       g = {
         x: off.x,
         y: y,
@@ -1601,9 +1758,9 @@ function Tent(cv, opt) {
       var z = clamp(off.z * Math.exp(-k * 0.18), 0.09, 1.5),
         m = (off.z - z) * opt.r;
       off.z = z;
-      off.x = clamp(off.x + (V[0][0] * sx + V[1][0] * sy) * m, -5, 5);
+      off.x = clamp(off.x + (V[0][0] * sx + V[1][0] * sy) * m, -reach, reach);
       off.y = clamp(off.y + (V[0][1] * sx + V[1][1] * sy) * m, -1.3, 3.5);
-      off.zz = clamp(off.zz + (V[0][2] * sx + V[1][2] * sy) * m, -8, 8);
+      off.zz = clamp(off.zz + (V[0][2] * sx + V[1][2] * sy) * m, -reach - 3, reach + 3);
     }
     self.kick();
   };
@@ -1620,13 +1777,15 @@ function Tent(cv, opt) {
     gl.useProgram(pD.p);
     gl.uniformMatrix4fv(pD.u.uVP, false, LP);
     gl.uniform1f(pD.u.uOpen, open);
+    if (X) gl.uniform1f(pD.u.uCut, X.cut || 2.75);
     for (i = 0; i < items.length; i++) {
-      gl.uniform4fv(pD.u.uItem, items[i]);
-      gl.drawArrays(gl.TRIANGLES, 0, n);
+      if (!X) gl.uniform4fv(pD.u.uItem, items[i]);
+      if (X) gl.drawArraysInstanced(gl.TRIANGLES, 0, n, 1);
+      else gl.drawArrays(gl.TRIANGLES, 0, n);
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     var e = [C.ex, C.ey, C.ez],
-      P = persp(C.f, s[0] / s[1], 0.1, 200),
+      P = persp(C.f, s[0] / s[1], 0.1, 260),
       V = look(e, [C.x, C.y, C.z]);
     P[8] = -(opt.shift || 0);
     var VP = mul(P, V);
@@ -1637,24 +1796,44 @@ function Tent(cv, opt) {
     u = common(G, pH, S, LP, e, self.t);
     gl.uniformMatrix4fv(u.uVP, false, VP);
     gl.uniform1f(u.uOpen, open);
-    gl.uniform1f(u.uSelC, self.sel);
-    gl.uniform1f(u.uNum, opt.num);
-    gl.uniform1fv(u.uC, self.comps);
+    if (X) {
+      sheet(G, u);
+      gl.uniform1f(u.uMap, 0);
+      gl.uniform1i(u.uAo, 3);
+      gl.uniform2fv(u.uSize, dim);
+      gl.uniform1f(u.uCut, X.cut || 2.75);
+      gl.uniform1f(u.uCool, X.cool || 0);
+      gl.uniform1i(u.uLn, X.lights.length);
+      gl.uniform4fv(
+        u.uL,
+        new Float32Array(
+          X.lights.reduce(function (a, q) {
+            return a.concat(q, 0);
+          }, []),
+        ),
+      );
+    } else {
+      gl.uniform1f(u.uSelC, self.sel);
+      gl.uniform1f(u.uNum, opt.num);
+      gl.uniform1fv(u.uC, self.comps);
+    }
     for (i = 0; i < items.length; i++) {
-      gl.uniform4fv(u.uItem, items[i]);
-      gl.drawArrays(gl.TRIANGLES, 0, n);
+      if (!X) gl.uniform4fv(u.uItem, items[i]);
+      if (X) gl.drawArraysInstanced(gl.TRIANGLES, 0, n, 1);
+      else gl.drawArrays(gl.TRIANGLES, 0, n);
     }
     u = common(G, pG, S, LP, e, self.t);
     gl.uniformMatrix4fv(u.uVP, false, VP);
     gl.uniform4fv(u.uItems, it);
     gl.uniform1i(u.uN, items.length);
+    gl.uniform4f(u.uG, X ? o.W / 2 + 0.5 : 3.75, X ? o.L / 2 + 0.5 : 6.35, X ? big * 0.75 + 5 : 6.5, X ? big * 1.5 + 14 : 17);
     gl.bindVertexArray(vG);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     gl.bindVertexArray(null);
     if (opt.onFrame) opt.onFrame(self);
   };
   self.anchor = function (i) {
-    var a = ANCH[i],
+    var a = X ? (self.mode !== 'interior' && X.parts[i][2]) || X.parts[i][1] : ANCH[i],
       V = self.VP,
       w = V[3] * a[0] + V[7] * a[1] + V[11] * a[2] + V[15];
     if (w < 0.2) return null;
@@ -1691,9 +1870,9 @@ function Tent(cv, opt) {
         });
       if (self.mode === 'interior') walk(v);
       else {
-        off.x = clamp(off.x + v[0], -5, 5);
+        off.x = clamp(off.x + v[0], -reach, reach);
         off.y = clamp(off.y + v[1], -1.3, 3.5);
-        off.zz = clamp(off.zz + v[2], -8, 8);
+        off.zz = clamp(off.zz + v[2], -reach - 3, reach + 3);
       }
     } else if (self.mode === 'interior') {
       if (!free) eye.a += Math.sin(self.t * 0.12) * 0.14;
@@ -1727,6 +1906,9 @@ function Tent(cv, opt) {
     { passive: false },
   );
 }
+
+/** The index into SHARED that a hover or pick value stands for, or -1. */
+export const sharedOf = (hit: number) => (hit < -1 ? -2 - hit : -1);
 
 /* Both throw when WebGL2 is not available. */
 export const TentField = Field as unknown as new (canvas: HTMLCanvasElement, opt: FieldScene['opt']) => FieldScene;
