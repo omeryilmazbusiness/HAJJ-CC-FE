@@ -1,6 +1,6 @@
 // @ts-nocheck
 /* eslint-disable */
-import { Fragment } from 'react';
+import { useEffect, useRef } from 'react';
 import './contractor.css';
 import { css } from '../../dashboard/css';
 import { Stage } from '../../dc/Stage';
@@ -9,53 +9,145 @@ import { useEngine } from '../../dc/useEngine';
 import type { ShellProps } from '../../dc/types';
 import { ContractorCommandEngine } from './engine';
 
+const PHONE = '+90 545 854 36 25';
+
+function Icon({ d, size = 18, width = 2 }: { d: string; size?: number; width?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={d} />
+    </svg>
+  );
+}
+
+/** Detail popup, same look as the Tasks screen. Closes on Escape, backdrop or X, and gives focus back. */
+function DetailPopup({ pop, t, onClose }: any) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const from = document.activeElement as HTMLElement | null;
+    box.current?.focus();
+    return () => from?.focus?.();
+  }, []);
+  const onKey = (e: any) => {
+    if (e.key === 'Escape') onClose();
+    // The close button is the only control inside, so Tab stays on it.
+    if (e.key === 'Tab') { e.preventDefault(); box.current?.querySelector('button')?.focus(); }
+  };
+  return (
+    <div className="cp" style={{ '--c': pop.col } as any} onKeyDown={onKey}>
+      <div className="cpbd" onClick={onClose} />
+      <div className="cpc" ref={box} role="dialog" aria-modal="true" aria-label={pop.t} tabIndex={-1}>
+        <i className="cpg" />
+        <div className="cph">
+          <span className="cpk"><i />{pop.kind}</span>
+          {pop.id && <span className="cpid">{pop.id}</span>}
+          <button type="button" className="cpx" aria-label={t.close} onClick={onClose}><Icon d="M6 6l12 12M18 6L6 18" /></button>
+        </div>
+        <h2 className="cpn">{pop.t}</h2>
+        {pop.st && <span className="cst" style={css(`color:${pop.col}`)}><i />{pop.st}</span>}
+        <dl className="cpd">
+          {pop.dl.map((d: any) => <div key={d[0]} className={d[2] ? 'wide' : ''}><dt>{d[0]}</dt><dd>{d[1]}</dd></div>)}
+        </dl>
+        {pop.chain && (
+          <div className="cpch">
+            <span className="clb">{t.chainT}</span>
+            <ol>{pop.chain.map((h: any) => <li key={h[0]}><i /><span>{h[0]}</span><b>{h[1]}</b></li>)}</ol>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Ticker({ label, col, items }: any) {
+  return (
+    <div className="cmp">
+      <span className="cml" style={css(`color:${col}`)}><i />{label}</span>
+      <div className="cmv"><div className="cmt">{items.map((m: any, i: number) => <span key={i} className="cmi"><b>{m.b}</b>{m.t}</span>)}</div></div>
+    </div>
+  );
+}
+
 export function ContractorCommand(shell: ShellProps) {
   const eng = useEngine(() => new ContractorCommandEngine({ lang: shell.lang, onToggleLang: () => shell.onToggleLang() }));
   if (eng.state.lang !== undefined && eng.state.lang !== shell.lang) eng.state.lang = shell.lang;
-  const v = eng.renderVals();
-  const { activeN, ann, ap, c, dir, fSecs, fSts, figMode, hold, listN, menuCls, menuExp, noRows, onQ, q, qaCur, qaPg, qaSeg, qas, qrD, rem, rootCls, rootSty, rows, selAp, setFig, t, toast, toggleMenu, unhold } = v;
+  const { activeN, activeT, ann, bust, c, closePop, dir, fSecs, fSts, menuOpen, noRows, onExport, onQ, openProfile, pop, q, qas, qrD, rem, rootSty, rows, t, toast, toggleMenu } = eng.renderVals();
   return (
     <Stage className="sc-contractor" onNavigate={shell.onNavigate}>
+      <div dir={dir} className={dir} style={css(rootSty)}>
+        <GpmHeader {...shell} active="contractor" />
+        <main className="cm">
+          <aside className="cl" aria-label={t.rail}>
+            <div className="cso">
+              <label className="cs"><Icon d="M11 18a7 7 0 100-14 7 7 0 000 14zM20 20l-4-4" /><input type="text" value={q} placeholder={t.search} aria-label={t.search} onChange={onQ} /></label>
+              <button type="button" className={`cfb${menuOpen ? ' on' : ''}`} aria-expanded={menuOpen} aria-label={t.filterT} title={t.filterT} onClick={toggleMenu}><Icon d="M4 5h16l-6 7.5V19l-4-2v-4.5L4 5z" size={20} />{activeN > 0 && <b>{activeT}</b>}</button>
+              <button type="button" className="cfb" aria-label={t.exportT} title={t.exportT} onClick={onExport}><Icon d="M12 4v11M7 10l5 5 5-5M5 20h14" size={20} /></button>
+            </div>
+            {menuOpen && (
+              <div className="cfp">
+                {[[t.fSt, fSts], [t.fSec, fSecs]].map(([l, fs]: any) => (
+                  <div key={l} role="group" aria-label={l}><span className="clb">{l}</span><div className="cfr">{fs.map((f: any) => <button key={f.t} type="button" className={`cq ${f.cls}`} aria-pressed={f.pr} onClick={f.on}>{f.t}</button>)}</div></div>
+                ))}
+              </div>
+            )}
+            <div className="cqs" role="group" aria-label={t.quick}>{qas.map((a: any) => <button key={a.t} type="button" className={a.cls} aria-pressed={a.pr} onClick={a.on}>{a.t}{a.n && <b>{a.n}</b>}</button>)}</div>
+            <div className="crs">
+              {rows.map((r: any) => (
+                <button key={r.name} type="button" className={r.cls} aria-pressed={r.pr} onClick={r.on}>
+                  <i className="cd" title={r.stT} style={css(`background:${r.col}`)} />
+                  <span className="crx"><b>{r.name}</b><small>{r.spec}</small></span>
+                  {r.ovd && <span className="cro" title={`${r.ovn} ${t.overdue}`} aria-label={`${r.ovn} ${t.overdue}`}><Icon d="M12 7v5l3 2M21 12a9 9 0 11-18 0 9 9 0 0118 0z" size={14} />{r.ovn}</span>}
+                </button>
+              ))}
+              {noRows && <p className="cem">{t.none}</p>}
+            </div>
+            <div className="cts" role="status">{toast}</div>
+          </aside>
 
-<div dir={dir} className={rootCls} style={css(rootSty)}>
-<GpmHeader {...shell} active="contractor" />
-<main className="kc" dir={dir}>
-<aside className="kl" aria-label={t.rail}>
-<div className="kso"><label className="ks2"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#64748B" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg><input type="text" className="kin" value={q} placeholder={t.search} aria-label={t.search} onChange={onQ} /></label><button type="button" className={`kfb ${menuCls}`} aria-expanded={menuExp} aria-label={t.filterT} title={t.filterT} onClick={toggleMenu}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 5h16l-6 7.5V19l-4-2v-4.5L4 5z"></path></svg><b className="kmc">{activeN}</b></button></div>
-<div className={`kfp ${menuCls}`}><div className="kfpi"><div className="kfg"><span className="kfl">{t.fSt}</span><div className="kfr">{fSts.map((f: any, _i: number) => (<Fragment key={_i}><button type="button" className={f.cls} aria-pressed={f.pr} onClick={f.on}>{f.t}</button></Fragment>))}</div></div>
-<div className="kfg"><span className="kfl">{t.fSec}</span><div className="kfr">{fSecs.map((f: any, _i: number) => (<Fragment key={_i}><button type="button" className={f.cls} aria-pressed={f.pr} onClick={f.on}>{f.t}</button></Fragment>))}</div></div></div></div>
-<span className="kh">{t.quick}<em>{qaPg}</em></span>
-<div className="kqc2" onMouseEnter={hold} onMouseLeave={unhold}><button type="button" className={`kqcard ${ap}`} onClick={qaCur.on} aria-label={qaCur.t}><i className="kbeam"></i><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#38BDF8" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={qaCur.d}></path></svg><span className="kqx"><span className="kqname">{qaCur.t}</span><span className="kqsub">{qaCur.sub}</span></span><b className="kqnum">{qaCur.n}</b><i className="kprog"></i></button><div className="kqseg">{qaSeg.map((s: any, _i: number) => (<Fragment key={_i}><button type="button" className={s.cls} aria-label={s.t} onClick={s.on}><i></i></button></Fragment>))}</div></div>
-<span className="kh">{t.others}<em>{listN}</em></span>
-<div className="kls">{rows.map((r: any, _i: number) => (<Fragment key={_i}><button type="button" className={r.cls} aria-pressed={r.pr} onClick={r.on}><i className="kb" style={css(`background:${r.col}`)}></i><span className="kx"><span className="kn">{r.name}</span><span className="ksp">{r.spec}</span></span><span className="kct"><span className="kc1">{r.cmp}<small>{t.cmpS}</small></span><span className="kc1">{r.qms}<small>QMS</small></span>{r.ovd && (<><span className="kov">{t.overdue} {r.ovn}</span></>)}</span></button></Fragment>))}{noRows && (<><div className="kem">{t.none}</div></>)}</div>
-<div className="kfoot"><span className="kts">{toast}</span></div>
-</aside>
-<section className="kst" aria-label={c.name}>
-<div className="kprof"><canvas ref={setFig} role="img" aria-label={t.figAria}></canvas><i className="kbk"></i>
-<a className="kqr" href="tel:+905458543625" aria-label={t.qrLabel} title={t.qrLabel}><svg viewBox="0 0 33 33" width="104" height="104" shapeRendering="crispEdges" aria-hidden="true"><rect width="33" height="33" rx="3" fill="#F8FAFC"></rect><path d={qrD} fill="#080C14" transform="translate(4 4)"></path></svg><span className="kqt2"><span className="kqa2">{t.qrScan}</span><span className="kqb2">{t.qrLabel}</span></span></a>
-<div className="kinf"><span className="kcap">{t.fig}</span><h1 className="kname2">{c.lead}</h1><div className="kt2">{c.title}</div><div className="kco2">{c.co}</div>
-<div className="kgd"><div className="kgi"><span className="kml">{t.idRole}</span><span className="kgv">{c.code}</span><span className="kgs">{c.rolePos}</span></div><div className="kgi"><span className="kml">{t.slaRate}</span><span className="kgv">{c.sla} <u>{c.slaRate}</u></span><i className="kbar"><i style={css(`width:${c.slaN}%;background:${c.slaCol}`)}></i></i></div><div className="kgi"><span className="kml">{t.statusT}</span><span className="kgv" style={css(`color:${c.stCol}`)}><i className="dot" style={css(`background:${c.stCol}`)}></i>{c.stT}</span></div><div className="kgi"><span className="kml">{t.license}</span><span className="kgv sm">{c.lic}</span></div></div></div></div>
-<div className="kro"><div className="kch"><span className="kh2">{t.respo}</span>{c.hasOvd && (<><span className="kov kovb">{t.overdue} · {c.ovd}</span></>)}</div><div className="krg"><div className="kmt"><span className="kml">{t.sites}</span><span className="kbig2">{c.sites}</span><i className="kbar"><i style={css("width:70%;background:#38BDF8")}></i></i></div><div className="kmt"><span className="kml">{t.openT}</span><span className="kbig2">{c.tasksA}</span><i className="kbar"><i style={css("width:55%;background:#F59E0B")}></i></i></div><div className="kmt"><span className="kml">{t.slaRemT}</span><span className="kbig2" style={css(`color:${c.slaRemCol}`)}>{c.slaRem}</span><i className="kbar"><i style={css(`width:${c.slaN}%;background:${c.slaRemCol}`)}></i></i></div></div></div>
-<div className="krc"><span className="kh2">{t.chainT}</span><div className="krl">{c.chain.map((h: any, _i: number) => (<Fragment key={_i}><div className="krn2"><i className="kdot" style={css(`background:${h.col}`)}></i><span className="krr">{h.role}</span><span className="krp">{h.name}</span></div></Fragment>))}</div></div>
-</section>
-<section className={`kr ${selAp}`} aria-label={t.details} onMouseEnter={hold} onMouseLeave={unhold}>
-<div className="krh2 kan"><span className="kh2">{t.details}</span><h2 className="kco">{c.co}</h2><div className="klead"><span className="kln">{c.lead}</span><span className="klt">{c.title}</span></div>
-<div className="kkd"><div><span className="kml">{t.contract}</span><b>{c.contract}</b></div><div><span className="kml">{t.license}</span><b>{c.lic}</b></div><div><span className="kml">{t.scope}</span><b>{c.tents}</b></div></div>
-<div className="kchs">{c.chips.map((p: any, _i: number) => (<Fragment key={_i}><span className="kchp"><i className="kdot" style={css(`background:${p.col}`)}></i>{p.name}</span></Fragment>))}</div></div>
-<div className="kmet kan"><div className="kmt"><span className="kml">{t.sla}</span><span className="kbig">{c.sla}</span><i className="kbar"><i style={css(`width:${c.slaN}%;background:${c.slaCol}`)}></i></i></div><div className="kmt"><span className="kml">{t.rspT}</span><span className="kbig">{c.rsp}</span><i className="kbar"><i style={css(`width:${c.rspN}%;background:#38BDF8`)}></i></i></div><div className="kmt"><span className="kml">{t.cmplT}</span><span className="kbig">{c.cmpl}</span><i className="kbar"><i style={css(`width:${c.cmplN}%;background:#34D399`)}></i></i></div></div>
-<div className="kgrid2">
-<div className="kcard kan"><div className="kch"><span className="kh2" style={css("color:#38BDF8")}>{t.curT}</span><span className="kpg">{c.curN}</span></div><div className="ktk">{c.cur.map((k: any, _i: number) => (<Fragment key={_i}><div className={k.cls}><span className="kqid">{k.id}</span><span className="kqt">{k.t}</span><span className="kdm"><span className="kst2" style={css("color:#38BDF8")}>{k.status}</span><span className="kdue2">{k.due}</span></span></div></Fragment>))}{c.noCur && (<><div className="kem">{t.noCur}</div></>)}</div></div>
-<div className="kcard kcov kan"><div className="kch"><span className="kh2" style={css("color:#FB7185")}>{t.ovdT}</span><span className="kpg" style={css("color:#FB7185")}>{c.ovN}</span></div><div className="ktk">{c.ovl.map((k: any, _i: number) => (<Fragment key={_i}><div className={k.cls}><span className="kqid">{k.id}</span><span className="kqt">{k.t}</span><span className="kdm"><span className="kov">{t.overdue}</span><span className="kdue2" style={css("color:#FB7185")}>{k.delay}</span></span></div></Fragment>))}{c.noOvl && (<><div className="kem" style={css("color:#34D399")}>{t.noOvl}</div></>)}</div></div>
-<div className="kcard kwide kan"><div className="kch"><span className="kh2">{t.campsT}</span><span className="kpg">{c.campN}</span></div><div className="kcmp">{c.camps.map((m: any, _i: number) => (<Fragment key={_i}><div className={m.cls}><span className="kcs" style={css(`color:${m.col}`)}>{m.sec}</span><span className="kcn">{m.camp}</span><span className="kcr">{m.region}</span><span className="kct2">{m.type}</span><span className="kci">{m.ids}</span></div></Fragment>))}</div></div>
-<div className="kcard kwide kan"><div className="kch"><span className="kh2">{t.qmsItems}</span><span className="kpg">{c.qPg}</span></div><div className="kq">{c.qmsL.map((q: any, _i: number) => (<Fragment key={_i}><div className={q.cls}><span className="kqid">{q.id}</span><span className="kqt">{q.t}</span>{q.ovd && (<><span className="kov">{t.overdue}</span></>)}</div></Fragment>))}</div></div>
-</div>
-</section>
-</main>
-<div className="mqw" role="region" aria-label={t.mqLbl}><div className="mqp"><span className="mql" style={css("color:#38BDF8")}><i className="dot" style={css("background:#38BDF8;width:7px;height:7px")}></i>{t.rem}</span><div className="mqv"><div className="mqt">{rem.map((m: any, _i: number) => (<Fragment key={_i}><span className="mqi"><b>{m.b}</b>{m.t}</span></Fragment>))}</div></div></div><i className="mqd"></i><div className="mqp"><span className="mql" style={css("color:#F59E0B")}><i className="dot" style={css("background:#F59E0B;width:7px;height:7px")}></i>{t.ann}</span><div className="mqv"><div className="mqt">{ann.map((m: any, _i: number) => (<Fragment key={_i}><span className="mqi"><b>{m.b}</b>{m.t}</span></Fragment>))}</div></div></div></div>
+          <section className="cv" key={c.key} aria-label={c.name}>
+            <div className="chh">
+              <button type="button" className="cav" aria-label={`${t.details} · ${c.lead}`} onClick={openProfile} style={{ '--c': c.stCol } as any}>
+                <svg viewBox="0 0 240 240" aria-hidden="true"><circle cx="120" cy="120" r="101" /><path className="arc" d="M224 120A104 104 0 0 1 120 224" /></svg>
+                <img src={bust} alt="" />
+              </button>
+              <div className="cid">
+                <span className="cst" style={css(`color:${c.stCol}`)}><i />{c.stT}</span>
+                <h1>{c.lead}</h1>
+                <p>{c.title}</p>
+                <button type="button" className="cco" onClick={openProfile}>{c.co}<Icon d="M9 6l6 6-6 6" size={16} /></button>
+              </div>
+              <a className="cqr" href="tel:+905458543625" aria-label={`${t.qrScan} ${PHONE}`}>
+                <svg className="cqk" viewBox="0 0 33 33" width="164" height="164" shapeRendering="crispEdges" aria-hidden="true"><rect width="33" height="33" fill="#0B1322" /><path d={qrD} fill="#7DD3FC" transform="translate(4 4)" /></svg>
+                <span className="cqa"><Icon d="M22 16.9v3a2 2 0 01-2.2 2 19.8 19.8 0 01-8.6-3.1 19.5 19.5 0 01-6-6A19.8 19.8 0 012.1 4.2 2 2 0 014.1 2h3a2 2 0 012 1.7c.1 1 .4 1.9.7 2.8a2 2 0 01-.5 2.1L8.1 9.9a16 16 0 006 6l1.3-1.3a2 2 0 012.1-.4c.9.3 1.8.6 2.8.7a2 2 0 011.7 2z" />{t.qrScan}</span>
+                <span className="cqb" dir="ltr">{PHONE}</span>
+              </a>
+            </div>
 
-</div>
+            <div className="cms">{c.mets.map((m: any) => <div key={m.l}><span className="clb">{m.l}</span><b style={css(m.col === '#FB7185' ? 'color:#FB7185' : '')}>{m.v}<small>{m.u}</small></b><i className="cbr"><i style={css(`width:${m.w}%;background:${m.col}`)} /></i></div>)}</div>
 
-
+            <div className="cls">
+              {c.lists.map((l: any) => (
+                <section key={l.t} aria-label={l.t} style={{ '--c': l.col } as any}>
+                  <h2>{l.t}<span>{l.n}</span></h2>
+                  <ul>
+                    {l.rows.map((r: any, i: number) => (
+                      <li key={i} style={css(`animation-delay:${80 + i * 45}ms`)}>
+                        <button type="button" className="cw" aria-haspopup="dialog" onClick={r.on}>
+                          <span className="cwx"><b>{r.t}</b><span className="cst" style={css(`color:${r.col}`)}><i />{r.st}</span></span>
+                          <span className={`cwe${r.ov ? ' ov' : ''}`}>{r.end}</span>
+                          <Icon d="M9 6l6 6-6 6" size={16} />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                  {l.rows.length === 0 && <p className="cem">{t.empty}</p>}
+                </section>
+              ))}
+            </div>
+          </section>
+        </main>
+        <div className="cmq" role="region" aria-label={t.mqLbl}><Ticker label={t.rem} col="#38BDF8" items={rem} /><Ticker label={t.ann} col="#F59E0B" items={ann} /></div>
+        {pop && <DetailPopup pop={pop} t={t} onClose={closePop} />}
+      </div>
     </Stage>
   );
 }
