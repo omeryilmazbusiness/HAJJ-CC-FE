@@ -1,15 +1,15 @@
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type RefObject } from 'react';
 import './camp.css';
 import { Stage } from '../../dc/Stage';
 import type { ShellProps } from '../../dc/types';
 import { GpmHeader } from '../../shell/GpmHeader';
+import { useIssues } from '../qms/issues';
+import { STATUS as ISSUE_STATUS } from '../qms/ui';
 import {
-  CRITICAL, PARTS, REGIONS, SECTORS, SECTOR_NAMES, STATES, TENTS_PER_REGION, TENTS_PER_SECTOR,
-  faultOf, locate, meanReadiness, regionAt, tally, tentAt, tentDetail, type Text,
+  PARTS, REGIONS, SECTORS, SECTOR_NAMES, TENTS_PER_REGION, TENTS_PER_SECTOR,
+  locate, meanReadiness, openIssues, regionAt, stateOf, tally, tentAt, tentDetail, type IssueMap, type Text,
 } from './camps';
-import { TentField, TentModel, type FieldScene, type MapMode, type TentScene, type TentView } from './tentscape';
-
-type Camera = 'auto' | MapMode;
+import { TentField, TentModel, type FieldScene, type MapMode, type Shot, type TentScene, type TentView } from './tentscape';
 
 const SKY = '#38BDF8';
 const OK = '#34D399';
@@ -17,15 +17,15 @@ const WARN = '#F59E0B';
 const BAD = '#FB7185';
 const SECTOR_COLORS = [SKY, WARN];
 const STATE_COLORS = [OK, WARN, BAD];
-const STATE_NAMES: Text[] = [['Ready', 'جاهزة'], ['At risk', 'معرّضة للخطر'], ['Critical', 'حرجة']];
+const STATE_NAMES: Text[] = [['Ready', 'جاهزة'], ['At risk', 'معرّضة للخطر'], ['QMS issue', 'مشكلة جودة']];
 const PART_COLORS = [OK, WARN, '#94A3B8', BAD];
 const PART_STATES: Text[] = [['Completed', 'مكتمل'], ['In progress', 'قيد التنفيذ'], ['Not started', 'لم يبدأ'], ['Issue', 'مشكلة']];
-const CAMERAS: { id: Camera; name: Text; d: string }[] = [
-  { id: 'auto', name: ['Auto', 'تلقائي'], d: 'M12 3a9 9 0 109 9M12 3l3 3M12 3l-3 3' },
+const CAMERAS: { id: MapMode; name: Text; d: string }[] = [
+  { id: 'drone', name: ['Auto', 'تلقائي'], d: 'M12 3a9 9 0 109 9M12 3l3 3M12 3l-3 3' },
   { id: 'overview', name: ['Overview', 'نظرة عامة'], d: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 15a3 3 0 100-6 3 3 0 000 6z' },
   { id: 'top', name: ['Top-down', 'علوي'], d: 'M3 3h18v18H3zM3 12h18M12 3v18' },
   { id: 'street', name: ['Street', 'الشارع'], d: 'M4 21L9 3M20 21L15 3M12 5v3M12 11v3M12 17v3' },
-  { id: 'target', name: ['Critical', 'الحرجة'], d: 'M12 2v4M12 18v4M2 12h4M18 12h4M12 8a4 4 0 100 8 4 4 0 000-8z' },
+  { id: 'target', name: ['QMS issues', 'مشكلات الجودة'], d: 'M12 2v4M12 18v4M2 12h4M18 12h4M12 8a4 4 0 100 8 4 4 0 000-8z' },
   { id: 'mountain', name: ['Mountain', 'الجبل'], d: 'M3 20l6-11 4 6 3-4 5 9H3z' },
 ];
 const VIEWS: { id: TentView; name: Text }[] = [
@@ -47,8 +47,8 @@ const NEWS: { name: Text; color: string; items: [Text, Text][] }[] = [
     [['Weather advisory · heat 41°C', 'تنبيه طقس · حرارة ٤١°'], ['Advisory', 'إرشاد']],
   ] },
 ];
-/** How long the Auto camera rests on each stop. */
-const AUTO_STOP_MS = 13_000;
+/** Arrow keys to [right, forward]. */
+const ARROWS: Record<string, readonly [number, number]> = { ArrowUp: [0, 1], ArrowDown: [0, -1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
 /** How far the 3D subject moves aside for the list on the map and for the panel in the popup. */
 const MAP_SHIFT = 0.15;
 const TENT_SHIFT = 0.25;
@@ -85,11 +85,83 @@ function Icon({ d, size = 18, width = 1.9 }: { d: string; size?: number; width?:
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>;
 }
 
+/** Holding arrow keys moves a scene. The listener is on the window, so it works without clicking the scene first. */
+function useArrows(scene: RefObject<{ steer(right: number, forward: number): void } | null>, on: boolean) {
+  useEffect(() => {
+    if (!on) return;
+    const held = new Set<string>();
+    const steer = () => {
+      let right = 0;
+      let forward = 0;
+      held.forEach((k) => { right += ARROWS[k][0]; forward += ARROWS[k][1]; });
+      scene.current?.steer(right, forward);
+    };
+    const down = (e: globalThis.KeyboardEvent) => {
+      if (!ARROWS[e.key] || e.altKey || e.ctrlKey || e.metaKey || (e.target as HTMLElement).closest?.('input,textarea,select,[role=menu]')) return;
+      e.preventDefault();
+      if (!held.has(e.key)) { held.add(e.key); steer(); }
+    };
+    const up = (e: globalThis.KeyboardEvent) => { if (held.delete(e.key)) steer(); };
+    const drop = () => { if (held.size) { held.clear(); steer(); } };
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    window.addEventListener('blur', drop);
+    return () => {
+      drop();
+      window.removeEventListener('keydown', down);
+      window.removeEventListener('keyup', up);
+      window.removeEventListener('blur', drop);
+    };
+  }, [scene, on]);
+}
+
+/** A thin line at the edge of the map; dragging its thumb moves the map. The scene places the thumb through `thumb`. */
+function PanLine({ upright, label, thumb, onMove }: { upright?: boolean; label: string; thumb: RefObject<HTMLDivElement | null>; onMove: (v: number) => void }) {
+  const grip = useRef<number | null>(null);
+  const at = (e: PointerEvent<HTMLDivElement>) => {
+    const b = e.currentTarget.getBoundingClientRect();
+    return upright ? 1 - ((e.clientY - b.top) / b.height) * 2 : ((e.clientX - b.left) / b.width) * 2 - 1;
+  };
+  const drop = () => { grip.current = null; };
+  return (
+    <div
+      ref={thumb}
+      className={`pan ${upright ? 'v' : 'h'}`}
+      role="slider"
+      tabIndex={0}
+      aria-label={label}
+      aria-orientation={upright ? 'vertical' : 'horizontal'}
+      aria-valuemin={-100}
+      aria-valuemax={100}
+      aria-valuenow={0}
+      onPointerDown={(e) => {
+        const now = Number(e.currentTarget.dataset.at ?? 0);
+        const v = at(e);
+        e.currentTarget.setPointerCapture(e.pointerId);
+        // Taking the thumb must not make it jump; a press elsewhere on the line brings it there.
+        grip.current = Math.abs(v - now) < 0.12 ? now - v : 0;
+        if (!grip.current) onMove(v);
+      }}
+      onPointerMove={(e) => { if (grip.current !== null) onMove(at(e) + grip.current); }}
+      onPointerUp={drop}
+      onPointerCancel={drop}
+    ><i /></div>
+  );
+}
+const setPan = (el: HTMLDivElement | null, v: number) => {
+  if (!el) return;
+  const at = Math.max(-1, Math.min(1, v)).toFixed(3);
+  if (el.dataset.at === at) return;
+  el.dataset.at = at;
+  el.style.setProperty('--at', at);
+  el.setAttribute('aria-valuenow', String(Math.round(Number(at) * 100)));
+};
+
 function NoScene({ w }: { w: Words }) {
   return <p className="nogl" role="status">{w.T('3D view is not available on this device', 'العرض ثلاثي الأبعاد غير متاح على هذا الجهاز')}</p>;
 }
 
-function TentPopup({ tent, w, onClose }: { tent: number; w: Words; onClose: () => void }) {
+function TentPopup({ tent, issues, w, onClose }: { tent: number; issues: IssueMap; w: Words; onClose: () => void }) {
   const [view, setView] = useState<TentView>('open');
   const [part, setPart] = useState(-1);
   const [build, setBuild] = useState(0);
@@ -100,7 +172,7 @@ function TentPopup({ tent, w, onClose }: { tent: number; w: Words; onClose: () =
   const scene = useRef<TentScene | null>(null);
   const { T, X, pct } = w;
   const at = locate(tent);
-  const d = tentDetail(tent);
+  const d = tentDetail(tent, issues);
   const shift = w.rtl ? TENT_SHIFT : -TENT_SHIFT;
 
   useEffect(() => {
@@ -113,7 +185,7 @@ function TentPopup({ tent, w, onClose }: { tent: number; w: Words; onClose: () =
     let s: TentScene;
     try {
       s = new TentModel(canvas.current!, {
-        mode: view, shift, r: 25, comps: tentDetail(tent).parts, items: [[0, 0, STATES[tent], (tent % 9) + 3]],
+        mode: view, shift, r: 25, comps: d.parts, items: [[0, 0, d.issue ? 2 : 0, (tent % 9) + 3]],
         onFrame: (t) => marks.current.forEach((el, i) => {
           // Not over the panel at the side.
           const p = t.anchor(i);
@@ -127,7 +199,7 @@ function TentPopup({ tent, w, onClose }: { tent: number; w: Words; onClose: () =
     }
     scene.current = s;
     return () => { s.destroy(); scene.current = null; };
-    // The view and the shift are passed on by the next effect, without a rebuild.
+    // The view and the shift are passed on by the next effect, without a rebuild. A tent's issue does not change while it is open.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tent, build]);
 
@@ -139,6 +211,8 @@ function TentPopup({ tent, w, onClose }: { tent: number; w: Words; onClose: () =
     if (s.mode !== view) s.set(view);
     s.kick();
   }, [view, part, shift, build]);
+
+  useArrows(scene, view === 'interior');
 
   const onKey = (e: KeyboardEvent) => {
     if (e.key === 'Escape') onClose();
@@ -158,7 +232,6 @@ function TentPopup({ tent, w, onClose }: { tent: number; w: Words; onClose: () =
     [T('Q & Q', 'الجودة والكمية'), d.quality, OK],
     [T('Imtithal', 'الامتثال'), d.imtithal, WARN],
   ];
-  const left = d.fault ? d.fault.sla - d.fault.elapsed : 0;
   return (
     <div className="pop" onKeyDown={onKey}>
       <div className="popbg" onClick={onClose} />
@@ -186,6 +259,7 @@ function TentPopup({ tent, w, onClose }: { tent: number; w: Words; onClose: () =
         {!failed && (
           <div className="tabs views" role="group" aria-label={T('View', 'العرض')}>
             {VIEWS.map((v) => <button key={v.id} type="button" aria-pressed={view === v.id} onClick={() => { setView(v.id); setPart(-1); }}>{X(v.name)}</button>)}
+            {view === 'interior' && <span className="hint">{T('Drag to look around, scroll to move closer, arrow keys to walk', 'اسحب للنظر حولك، ومرّر للاقتراب، واستخدم الأسهم للمشي')}</span>}
           </div>
         )}
 
@@ -195,10 +269,10 @@ function TentPopup({ tent, w, onClose }: { tent: number; w: Words; onClose: () =
           <div className="trk">
             {tracks.map(([name, v, c]) => <div key={name}><span>{name}<b>{pct(v)}</b></span><i className="bar" style={bar(c, v)} /></div>)}
           </div>
-          {d.fault && (
+          {d.issue && (
             <div className="flt">
-              <b>{X(d.fault.text)}</b>
-              <span>{left < 0 ? `${T('Overdue by', 'متأخر بمقدار')} ${w.span(-left)}` : `${T('SLA time left:', 'المتبقي من المهلة:')} ${w.span(left)}`}</span>
+              <b>{X(d.issue.title)}</b>
+              <span><bdi>{d.issue.id}</bdi> · {X(ISSUE_STATUS[d.issue.status].t)}</span>
             </div>
           )}
           <h3>{T('Components', 'المكونات')}</h3>
@@ -226,8 +300,8 @@ export function CampChecklist(shell: ShellProps) {
   const { T, N, X, pct, rtl } = w;
   const sector = Math.max(0, SECTORS.indexOf(shell.sector));
   const [region, setRegion] = useState(-1);
-  const [camera, setCamera] = useState<Camera>('auto');
-  const [stop, setStop] = useState(0);
+  const [camera, setCamera] = useState<MapMode>('drone');
+  const [shot, setShot] = useState<Shot>({ tent: -1, wide: true });
   const [target, setTarget] = useState(-1);
   /** Counts camera presses: pressing the camera in use brings a dragged view back. */
   const [presses, setPresses] = useState(0);
@@ -240,19 +314,22 @@ export function CampChecklist(shell: ShellProps) {
   const labels = useRef<(HTMLElement | null)[]>([]);
   const lock = useRef<HTMLButtonElement>(null);
   const tip = useRef<HTMLSpanElement>(null);
+  const across = useRef<HTMLDivElement>(null);
+  const ahead = useRef<HTMLDivElement>(null);
+  const all = useIssues();
+  const issues = useMemo(() => openIssues(all), [all]);
 
   // The header can change the sector too: a region of the other sector is then no longer selected.
   const reg = region >= 0 && locate(region * TENTS_PER_REGION).sector === sector ? region : -1;
   if (reg !== region) setRegion(-1);
-  const [shown, setShown] = useState(sector);
-  if (shown !== sector) { setShown(sector); setStop(0); }
 
-  // Auto alternates between the whole sector and one critical tent; "Critical" steps through them on each press.
-  const pool = CRITICAL.filter((t) => { const p = locate(t); return reg >= 0 ? p.region === reg : p.sector === sector; });
-  const touring = camera === 'auto' && stop % 2 === 1;
-  const spot = camera === 'target' || touring;
-  const act = touring ? pool[(stop >> 1) % pool.length] : pool.includes(target) ? target : pool[0];
-  const mode: MapMode = spot ? 'target' : camera === 'auto' ? 'overview' : camera;
+  // Auto is a drone flight, which reports the tent it is filming; "QMS issues" steps through the tents on each press.
+  const tour = useMemo(() => [...issues.keys()].filter((t) => { const p = locate(t); return reg >= 0 ? p.region === reg : p.sector === sector; }), [issues, reg, sector]);
+  const flying = camera === 'drone';
+  const act = flying ? shot.tent : tour.includes(target) ? target : tour[0] ?? -1;
+  const spot = (flying || camera === 'target') && act >= 0;
+  const mode: MapMode = camera === 'target' && !spot ? 'overview' : camera;
+  const aim = flying ? -1 : act;
 
   useEffect(() => {
     let s: FieldScene;
@@ -261,6 +338,7 @@ export function CampChecklist(shell: ShellProps) {
         shift: MAP_SHIFT,
         onHover: setHover,
         onPick: setOpen,
+        onShot: setShot,
         onRestore: () => setBuild((n) => n + 1),
         onFrame: (f) => {
           // Region names stay clear of the list, the title and the figures below.
@@ -270,6 +348,9 @@ export function CampChecklist(shell: ShellProps) {
             return x > 460 && x < 1880 && p[1] > 60 && p[1] < 900 ? p : null;
           };
           labels.current.forEach((el, i) => { const c = regionAt(i); put(el, inside(f.project(c[0], 0, c[1] - 27.5)), '-50%,-100%'); });
+          const [right, forward] = f.panned();
+          setPan(across.current, right);
+          setPan(ahead.current, forward);
           const a = tentAt(f.act);
           put(lock.current, f.project(a[0] + 2, 3, a[1]), '0,-130%');
           const h = f.hov >= 0 ? tentAt(f.hov) : null;
@@ -287,9 +368,17 @@ export function CampChecklist(shell: ShellProps) {
   useEffect(() => {
     const s = scene.current;
     if (!s) return;
-    s.act = act;
+    s.mark([...issues.keys()]);
+  }, [issues, build]);
+
+  useEffect(() => {
+    const s = scene.current;
+    if (!s) return;
+    if (aim >= 0) s.act = aim;
+    s.tour = tour;
     s.go({ sec: sector, reg }, mode);
-  }, [sector, reg, mode, act, presses, build]);
+    setShot({ tent: -1, wide: true });
+  }, [sector, reg, mode, aim, tour, presses, build]);
 
   useEffect(() => {
     const s = scene.current;
@@ -299,40 +388,34 @@ export function CampChecklist(shell: ShellProps) {
     s.kick();
   }, [rtl, open, build]);
 
-  useEffect(() => {
-    if (camera !== 'auto' || open >= 0) return;
-    const still = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const timer = setInterval(() => { if (!document.hidden && !still.matches) setStop((n) => n + 1); }, AUTO_STOP_MS);
-    return () => clearInterval(timer);
-  }, [camera, open, sector]);
+  useArrows(scene, open < 0);
 
-  const settle = () => { if (camera === 'auto' || camera === 'target') setCamera('overview'); };
+  const settle = () => { if (camera === 'drone' || camera === 'target') setCamera('overview'); };
   const pickSector = (s: number) => { shell.onSector(SECTORS[s]); setRegion(-1); settle(); };
   const pickRegion = (r: number) => { shell.onSector(SECTORS[r >> 2]); setRegion(reg === r ? -1 : r); settle(); };
-  const pickCamera = (id: Camera) => {
-    if (id === 'auto') setStop(0);
-    if (id === 'target') setTarget(camera === 'target' ? pool[(pool.indexOf(act) + 1) % pool.length] : act);
+  const pickCamera = (id: MapMode) => {
+    if (id === 'target') setTarget(camera === 'target' ? tour[(tour.indexOf(act) + 1) % tour.length] ?? -1 : act);
     setCamera(id);
     setPresses((n) => n + 1);
   };
 
-  const ready = SECTORS.map((_, s) => pct(Math.round((tally(s * TENTS_PER_SECTOR, (s + 1) * TENTS_PER_SECTOR).ready / TENTS_PER_SECTOR) * 100)));
+  const ready = SECTORS.map((_, s) => pct(Math.round((tally(s * TENTS_PER_SECTOR, (s + 1) * TENTS_PER_SECTOR, issues).ready / TENTS_PER_SECTOR) * 100)));
   const readyText = (s: number) => T(`${ready[s]} ready`, `${ready[s]} جاهزة`);
-  const c = reg >= 0 ? tally(reg * TENTS_PER_REGION, (reg + 1) * TENTS_PER_REGION) : tally(sector * TENTS_PER_SECTOR, (sector + 1) * TENTS_PER_SECTOR);
+  const c = reg >= 0 ? tally(reg * TENTS_PER_REGION, (reg + 1) * TENTS_PER_REGION, issues) : tally(sector * TENTS_PER_SECTOR, (sector + 1) * TENTS_PER_SECTOR, issues);
   const stats: [string, number, string][] = [
     [T('Ready', 'جاهزة'), c.ready, OK],
     [T('At risk', 'معرّضة للخطر'), c.risk, WARN],
-    [T('Critical', 'حرجة'), c.critical, BAD],
-    [T('Overdue', 'متأخرة'), c.overdue, '#FDA4AF'],
+    [T('QMS issues', 'مشكلات الجودة'), c.issue, BAD],
+    [T('Blocked', 'متعثرة'), c.blocked, '#FDA4AF'],
   ];
-  const place = locate(act);
+  const place = locate(Math.max(0, act));
   const head = spot
     ? { over: X(SECTOR_NAMES[sector]), name: `${X(REGIONS[place.region].name)}${T(', ', '، ')}${w.camp(place.camp)}`, c: SECTOR_COLORS[sector] }
     : reg >= 0
       ? { over: X(SECTOR_NAMES[sector]), name: X(REGIONS[reg].name), c: SECTOR_COLORS[sector] }
       : { over: readyText(sector), name: X(SECTOR_NAMES[sector]), c: OK };
   const labelOpacity = (r: number) => {
-    if (spot || camera === 'street') return 0;
+    if (spot || camera === 'street' || (flying && !shot.wide)) return 0;
     if (reg >= 0) return r === reg ? 1 : r >> 2 === sector ? 0.5 : 0;
     return r >> 2 === sector ? 1 : 0.82;
   };
@@ -364,10 +447,10 @@ export function CampChecklist(shell: ShellProps) {
                 );
               })}
               <button type="button" className={`lab lock${spot ? '' : ' off'}`} tabIndex={spot ? 0 : -1} aria-hidden={!spot} ref={lock} onClick={() => setOpen(act)}>
-                <span dir={inner}><b>{w.tent(act)}</b>{X(faultOf(act)!.text)}</span>
+                {spot && <span dir={inner}><b>{w.tent(act)}</b>{X(issues.get(act)!.title)}</span>}
               </button>
               <span className={`lab tip${hover < 0 || (spot && hover === act) ? ' off' : ''}`} ref={tip} aria-hidden="true">
-                {hover >= 0 && <span dir={inner}>{w.tent(hover)} <em style={color(STATE_COLORS[STATES[hover]])}>{X(STATE_NAMES[STATES[hover]])}</em></span>}
+                {hover >= 0 && <span dir={inner}>{w.tent(hover)} <em style={color(STATE_COLORS[stateOf(hover, issues)])}>{X(STATE_NAMES[stateOf(hover, issues)])}</em></span>}
               </span>
             </div>
           )}
@@ -379,13 +462,13 @@ export function CampChecklist(shell: ShellProps) {
                 {REGIONS.map((r, i) => {
                   if (i >> 2 !== si) return null;
                   const p = meanReadiness(r);
-                  const faults = r.faults.length;
+                  const count = [...issues.keys()].filter((t) => locate(t).region === i).length;
                   return (
                     <div key={r.name[0]}>
                       <button type="button" className="row" aria-pressed={reg === i} onClick={() => pickRegion(i)}>
                         <i className="dot" style={color(readinessColor(p))} />
                         <span className="nm">{X(r.name)}</span>
-                        <span className="crt" role="img" aria-label={T(`${faults} critical`, `${N(faults)} حرجة`)}><Icon d="M3 20L12 4l9 16H3zM12 10v4M12 17v.2" size={13} width={2.2} />{N(faults)}</span>
+                        {count > 0 && <span className="crt" role="img" aria-label={T(`${count} QMS issues`, `${N(count)} مشكلات جودة`)}><Icon d="M3 20L12 4l9 16H3zM12 10v4M12 17v.2" size={13} width={2.2} />{N(count)}</span>}
                         <span className="pc">{pct(p)}</span>
                       </button>
                       {reg === i && (
@@ -411,6 +494,13 @@ export function CampChecklist(shell: ShellProps) {
             )}
           </div>
 
+          {!failed && (
+            <>
+              <PanLine label={T('Move the map left and right', 'تحريك الخريطة يمينًا ويسارًا')} thumb={across} onMove={(v) => scene.current?.pan(v, null)} />
+              <PanLine upright label={T('Move the map forward and back', 'تحريك الخريطة للأمام والخلف')} thumb={ahead} onMove={(v) => scene.current?.pan(null, v)} />
+            </>
+          )}
+
           <div className="news">
             {NEWS.map((n) => (
               <div key={n.name[0]}>
@@ -420,7 +510,7 @@ export function CampChecklist(shell: ShellProps) {
             ))}
           </div>
         </main>
-        {open >= 0 && <TentPopup tent={open} w={w} onClose={() => setOpen(-1)} />}
+        {open >= 0 && <TentPopup tent={open} issues={issues} w={w} onClose={() => setOpen(-1)} />}
       </div>
     </Stage>
   );

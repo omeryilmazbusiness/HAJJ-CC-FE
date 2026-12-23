@@ -81,12 +81,25 @@
 .sc-camp .mq span{padding:0 22px;font-size:13px;color:#7C8BA1}
 .sc-camp .mq b{display:inline-block;margin-inline-end:8px;font-weight:500;color:#CBD5E1}
 
+/* thin lines that move the map: --at runs from -1 to 1 */
+.sc-camp .pan{position:absolute;outline:0;cursor:pointer;touch-action:none;opacity:.55;transition:opacity .25s}
+.sc-camp .pan:hover,.sc-camp .pan:active,.sc-camp .pan:focus-visible{opacity:1}
+.sc-camp .pan::before{content:'';position:absolute;border-radius:1px;background:rgba(226,232,240,.16)}
+.sc-camp .pan i{position:absolute;border-radius:2px;background:#CBD5E1;transition:background-color .25s}
+.sc-camp .pan:hover i,.sc-camp .pan:active i,.sc-camp .pan:focus-visible i{background:#38BDF8}
+.sc-camp .pan.h{inset-inline:396px 56px;bottom:42px;height:20px}
+.sc-camp .pan.h::before{inset:9.5px 0 auto;height:1px}
+.sc-camp .pan.h i{top:8.5px;left:calc((var(--at,0) + 1)*50%);width:64px;height:3px;transform:translateX(calc((var(--at,0) + 1)*-50%))}
+.sc-camp .pan.v{inset-inline-end:14px;top:96px;bottom:140px;width:20px}
+.sc-camp .pan.v::before{inset:0 auto 0 9.5px;width:1px}
+.sc-camp .pan.v i{left:8.5px;top:calc((1 - var(--at,0))*50%);width:3px;height:64px;transform:translateY(calc((1 - var(--at,0))*-50%))}
+
 /* tent popup */
 .sc-camp .pop{position:absolute;inset:0;z-index:60;display:flex;align-items:center;justify-content:center}
 .sc-camp .popbg{position:absolute;inset:0;background:rgba(4,8,16,.72);animation:camp-fade .25s ease-out}
 .sc-camp .popc{position:relative;width:1640px;height:900px;overflow:hidden;border-radius:22px;outline:0;background:#080C14;box-shadow:0 30px 80px rgba(0,0,0,.55);animation:camp-pop .45s var(--ez)}
-.sc-camp .popv{position:absolute;inset:0;pointer-events:none;background:linear-gradient(270deg,#0A101C 0,rgba(10,16,28,.96) 470px,rgba(10,16,28,0) 720px),radial-gradient(520px 300px at 0 0,rgba(var(--bg),.9),rgba(var(--bg),.7) 55%,rgba(var(--bg),0))}
-.sc-camp .rtl .popv{background:linear-gradient(90deg,#0A101C 0,rgba(10,16,28,.96) 470px,rgba(10,16,28,0) 720px),radial-gradient(520px 300px at 100% 0,rgba(var(--bg),.9),rgba(var(--bg),.7) 55%,rgba(var(--bg),0))}
+.sc-camp .popv{position:absolute;inset:0;pointer-events:none;background:linear-gradient(270deg,#0A101C 0,rgba(10,16,28,.96) 470px,rgba(10,16,28,0) 720px),linear-gradient(0deg,rgba(var(--bg),.82) 0,rgba(var(--bg),.55) 80px,rgba(var(--bg),0) 190px),radial-gradient(520px 300px at 0 0,rgba(var(--bg),.9),rgba(var(--bg),.7) 55%,rgba(var(--bg),0))}
+.sc-camp .rtl .popv{background:linear-gradient(90deg,#0A101C 0,rgba(10,16,28,.96) 470px,rgba(10,16,28,0) 720px),linear-gradient(0deg,rgba(var(--bg),.82) 0,rgba(var(--bg),.55) 80px,rgba(var(--bg),0) 190px),radial-gradient(520px 300px at 100% 0,rgba(var(--bg),.9),rgba(var(--bg),.7) 55%,rgba(var(--bg),0))}
 .sc-camp .mark{display:flex;align-items:center;gap:9px;font-size:15px}
 .sc-camp .mark i{width:13px;height:13px;border-radius:50%;border:2px solid #0A101C;background:var(--c);box-shadow:0 0 0 1.5px var(--c)}
 .sc-camp .poph{position:absolute;inset-inline-start:48px;top:40px;pointer-events:none}
@@ -95,6 +108,7 @@
 .sc-camp .poph p{margin-top:6px;font-size:15px;line-height:20px;color:#A3B1C6}
 .sc-camp .views{position:absolute;inset-inline-start:48px;bottom:34px;gap:34px}
 .sc-camp .views button{font-size:15px}
+.sc-camp .hint{align-self:center;font-size:13px;color:#CBD5E1;text-shadow:0 1px 8px rgba(4,8,14,.95);animation:camp-fade .6s ease-out}
 .sc-camp .pop .x{position:absolute;inset-inline-end:30px;top:30px;width:44px;height:44px;display:flex;align-items:center;justify-content:center;color:#94A3B8}
 .sc-camp .pop .x:hover{color:#E2E8F0}
 .sc-camp .side{position:absolute;inset-inline-end:48px;top:44px;bottom:34px;width:392px;display:flex;flex-direction:column}
