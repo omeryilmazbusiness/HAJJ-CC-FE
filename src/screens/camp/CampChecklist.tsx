@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject } from 'react';
 import './camp.css';
 import { Stage } from '../../dc/Stage';
 import type { ShellProps } from '../../dc/types';
@@ -6,10 +6,12 @@ import { GpmHeader } from '../../shell/GpmHeader';
 import { useIssues } from '../qms/issues';
 import { STATUS as ISSUE_STATUS } from '../qms/ui';
 import {
-  PARTS, REGIONS, SECTORS, SECTOR_NAMES, TENTS_PER_REGION, TENTS_PER_SECTOR,
-  locate, meanReadiness, openIssues, regionAt, stateOf, tally, tentAt, tentDetail, type IssueMap, type Text,
+  PARTS, REGIONS, SECTORS, SECTOR_NAMES, SHARED, TENTS_PER_REGION, TENTS_PER_SECTOR,
+  locate, meanReadiness, openIssues, regionAt, stateOf, tally, tentAt, tentDetail, type IssueMap, type SharedTent, type Text,
 } from './camps';
-import { TentField, TentModel, type FieldScene, type MapMode, type Shot, type TentScene, type TentView } from './tentscape';
+import { ROAD_TYPES, SHARED_INFO, SHARED_PARTS } from './sharedInfo';
+import { SHARED_TYPES } from './sharedTents';
+import { TentField, TentModel, sharedOf, type FieldScene, type MapMode, type Shot, type TentScene, type TentView } from './tentscape';
 
 const SKY = '#38BDF8';
 const OK = '#34D399';
@@ -68,6 +70,9 @@ const words = (lang: ShellProps['lang']) => {
     X: (t: Text) => t[ar ? 1 : 0],
     pct: (v: number) => N(`${v}%`),
     tent: (tent: number) => `${T('Tent', 'خيمة')} ${N(locate(tent).number)}`,
+    place: (t: SharedTent) => (t.region < 0
+      ? `${SECTOR_NAMES[t.sector][ar ? 1 : 0]}${T(', main road', '، الطريق الرئيسي')}`
+      : `${REGIONS[t.region].name[ar ? 1 : 0]}${T(', ', '، ')}${T('Camp', 'المخيم')} ${N(t.camp + 1)}`),
     camp: (camp: number) => `${T('Camp', 'المخيم')} ${N(camp + 1)}`,
     span: (min: number) => N(`${Math.floor(min / 60)}${T('h', 'س')} ${String(min % 60).padStart(2, '0')}${T('m', 'د')}`),
   };
@@ -161,12 +166,145 @@ function NoScene({ w }: { w: Words }) {
   return <p className="nogl" role="status">{w.T('3D view is not available on this device', 'العرض ثلاثي الأبعاد غير متاح على هذا الجهاز')}</p>;
 }
 
+/** The window over the map: takes the focus, keeps Tab inside, closes on Escape and gives the focus back. */
+function Popup({ label, w, onClose, children }: { label: string; w: Words; onClose: () => void; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const from = document.activeElement as HTMLElement | null;
+    box.current?.focus();
+    return () => from?.focus?.();
+  }, []);
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') onClose();
+    if (e.key !== 'Tab') return;
+    const all = [...box.current!.querySelectorAll<HTMLElement>('button:not([tabindex="-1"])')];
+    const i = all.indexOf(document.activeElement as HTMLElement);
+    e.preventDefault();
+    all[(i + (e.shiftKey ? (i < 0 ? 0 : -1) : 1) + all.length) % all.length].focus();
+  };
+  return (
+    <div className="pop" onKeyDown={onKey}>
+      <div className="popbg" onClick={onClose} />
+      <div className="popc" ref={box} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1}>
+        {children}
+        <button type="button" className="x" aria-label={w.T('Close', 'إغلاق')} onClick={onClose}><Icon d="M6 6l12 12M18 6L6 18" width={2} /></button>
+      </div>
+    </div>
+  );
+}
+
+function ViewTabs({ view, w, onView }: { view: TentView; w: Words; onView: (v: TentView) => void }) {
+  return (
+    <div className="tabs views" role="group" aria-label={w.T('View', 'العرض')}>
+      {VIEWS.map((v) => <button key={v.id} type="button" aria-pressed={view === v.id} onClick={() => onView(v.id)}>{w.X(v.name)}</button>)}
+      {view === 'interior' && <span className="hint">{w.T('Drag to look around, scroll to move closer, arrow keys to walk', 'اسحب للنظر حولك، ومرّر للاقتراب، واستخدم الأسهم للمشي')}</span>}
+    </div>
+  );
+}
+
+/** Puts the names of the parts at their places in the tent, but not over the panel at the side. */
+const putMarks = (scene: TentScene, marks: (HTMLElement | null)[]) => marks.forEach((el, i) => {
+  if (!el) return;
+  const p = scene.anchor(i);
+  put(el, p && (scene.opt.shift < 0 ? p[0] < 1060 : p[0] > 520) ? p : null, '-6px,-50%');
+});
+
+function SharedPopup({ type, w, onType, onClose }: { type: number; w: Words; onType: (type: number) => void; onClose: () => void }) {
+  const [view, setView] = useState<TentView>('open');
+  const [part, setPart] = useState(-1);
+  const [build, setBuild] = useState(0);
+  const [failed, setFailed] = useState(false);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const marks = useRef<(HTMLButtonElement | null)[]>([]);
+  const scene = useRef<TentScene | null>(null);
+  const { T, N, X } = w;
+  const info = SHARED_INFO[type];
+  const { o, parts } = SHARED_TYPES[type];
+  const shift = w.rtl ? TENT_SHIFT : -TENT_SHIFT;
+
+  useEffect(() => {
+    let s: TentScene;
+    try {
+      s = new TentModel(canvas.current!, {
+        shared: type, mode: view, shift, r: Math.max(o.W, o.L) * 1.75 + 8,
+        onFrame: (t) => putMarks(t, marks.current),
+        onRestore: () => setBuild((n) => n + 1),
+      });
+    } catch {
+      setFailed(true);
+      return;
+    }
+    scene.current = s;
+    return () => { s.destroy(); scene.current = null; };
+    // The view and the shift are passed on by the next effect, without a rebuild.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [type, build]);
+
+  useEffect(() => {
+    const s = scene.current;
+    if (!s) return;
+    s.opt.shift = shift;
+    if (s.mode !== view) s.set(view);
+    s.kick();
+  }, [view, shift, type, build]);
+
+  useArrows(scene, view === 'interior');
+
+  const show = (t: number) => { setPart(-1); onType((t + SHARED_INFO.length) % SHARED_INFO.length); };
+  const pickPart = (i: number) => {
+    setPart(part === i ? -1 : i);
+    if (view === 'exterior') setView('open');
+  };
+  const count = (sector: number) => SHARED.filter((t) => t.type === type && t.sector === sector).length;
+  const facts: [string, string][] = [
+    [T('Size', 'المساحة'), T(`${o.W} × ${o.L} m`, `${N(o.W)} × ${N(o.L)} م`)],
+    ...SECTOR_NAMES.map((name, i): [string, string] => [X(name), N(count(i))]),
+  ];
+  return (
+    <Popup label={X(info.name)} w={w} onClose={onClose}>
+      {failed ? <NoScene w={w} /> : <canvas key={`${type}-${build}`} ref={canvas} role="img" aria-label={T('3D view of the tent. Drag to turn, scroll to zoom.', 'عرض ثلاثي الأبعاد للخيمة. اسحب للتدوير ومرّر للتكبير.')} />}
+      <div className="popv" aria-hidden="true" />
+      {!failed && (
+        <div className="labs" dir="ltr">
+          {parts.map(([id], i) => {
+            const on = view !== 'exterior' && (part < 0 || part === i);
+            return (
+              <button key={`${type}-${id}`} type="button" className={`lab mark${on ? '' : ' off'}`} tabIndex={-1} aria-hidden="true" ref={(el) => { marks.current[i] = el; }} style={color(info.color)} onClick={() => pickPart(i)}>
+                <i /><span dir={w.rtl ? 'rtl' : 'ltr'}>{X(SHARED_PARTS[id])}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+      <div className="poph">
+        <span className="st" style={color(info.color)}><i />{type < ROAD_TYPES ? T('Outside the camps, open to all', 'خارج المخيمات، مفتوحة للجميع') : T('Inside every camp', 'داخل كل مخيم')}</span>
+        <h2>{X(info.name)}</h2>
+      </div>
+      {!failed && <ViewTabs view={view} w={w} onView={(v) => { setView(v); setPart(-1); }} />}
+      <div className="side" style={color(info.color)}>
+        <p className="about">{X(info.about)}</p>
+        <dl className="facts">{facts.map(([name, v]) => <div key={name}><dt>{name}</dt><dd>{v}</dd></div>)}</dl>
+        <h3>{T('What is inside', 'محتويات الخيمة')}</h3>
+        <div className="prt">
+          {parts.map(([id], i) => (
+            <button key={id} type="button" className="row" aria-pressed={part === i} onClick={() => pickPart(i)}><i className="dot" /><span className="nm">{X(SHARED_PARTS[id])}</span></button>
+          ))}
+        </div>
+        <div className="kinds" role="group" aria-label={T('Shared tents', 'الخيام المشتركة')}>
+          <button type="button" className="turn" aria-label={T('Previous tent type', 'النوع السابق')} onClick={() => show(type - 1)}><Icon d="M15 5l-7 7 7 7" size={20} width={2} /></button>
+          {SHARED_INFO.map((k, i) => <button key={k.name[0]} type="button" aria-pressed={i === type} aria-label={X(k.name)} title={X(k.name)} style={color(k.color)} onClick={() => show(i)}><Icon d={k.icon} size={19} /></button>)}
+          <button type="button" className="turn" aria-label={T('Next tent type', 'النوع التالي')} onClick={() => show(type + 1)}><Icon d="M9 5l7 7-7 7" size={20} width={2} /></button>
+        </div>
+      </div>
+    </Popup>
+  );
+}
+
 function TentPopup({ tent, issues, w, onClose }: { tent: number; issues: IssueMap; w: Words; onClose: () => void }) {
   const [view, setView] = useState<TentView>('open');
   const [part, setPart] = useState(-1);
   const [build, setBuild] = useState(0);
   const [failed, setFailed] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const marks = useRef<(HTMLButtonElement | null)[]>([]);
   const scene = useRef<TentScene | null>(null);
@@ -176,21 +314,11 @@ function TentPopup({ tent, issues, w, onClose }: { tent: number; issues: IssueMa
   const shift = w.rtl ? TENT_SHIFT : -TENT_SHIFT;
 
   useEffect(() => {
-    const from = document.activeElement as HTMLElement | null;
-    box.current?.focus();
-    return () => from?.focus?.();
-  }, []);
-
-  useEffect(() => {
     let s: TentScene;
     try {
       s = new TentModel(canvas.current!, {
         mode: view, num: at.number, shift, r: 25, comps: d.parts, items: [[0, 0, d.issue ? 2 : 0, (tent % 9) + 3]],
-        onFrame: (t) => marks.current.forEach((el, i) => {
-          // Not over the panel at the side.
-          const p = t.anchor(i);
-          put(el, p && (t.opt.shift < 0 ? p[0] < 1060 : p[0] > 520) ? p : null, '-6px,-50%');
-        }),
+        onFrame: (t) => putMarks(t, marks.current),
         onRestore: () => setBuild((n) => n + 1),
       });
     } catch {
@@ -215,14 +343,6 @@ function TentPopup({ tent, issues, w, onClose }: { tent: number; issues: IssueMa
 
   useArrows(scene, view === 'interior');
 
-  const onKey = (e: KeyboardEvent) => {
-    if (e.key === 'Escape') onClose();
-    if (e.key !== 'Tab') return;
-    const all = [...box.current!.querySelectorAll<HTMLElement>('button:not([tabindex="-1"])')];
-    const i = all.indexOf(document.activeElement as HTMLElement);
-    e.preventDefault();
-    all[(i + (e.shiftKey ? (i < 0 ? 0 : -1) : 1) + all.length) % all.length].focus();
-  };
   const pickPart = (i: number) => {
     setPart(part === i ? -1 : i);
     if (view === 'exterior') setView('open');
@@ -234,65 +354,56 @@ function TentPopup({ tent, issues, w, onClose }: { tent: number; issues: IssueMa
     [T('Imtithal', 'الامتثال'), d.imtithal, WARN],
   ];
   return (
-    <div className="pop" onKeyDown={onKey}>
-      <div className="popbg" onClick={onClose} />
-      <div className="popc" ref={box} role="dialog" aria-modal="true" aria-label={w.tent(tent)} tabIndex={-1}>
-        {failed ? <NoScene w={w} /> : <canvas key={build} ref={canvas} role="img" aria-label={T('3D view of the tent. Drag to turn, scroll to zoom.', 'عرض ثلاثي الأبعاد للخيمة. اسحب للتدوير ومرّر للتكبير.')} />}
-        <div className="popv" aria-hidden="true" />
-        {!failed && (
-          <div className="labs" dir="ltr">
-            {PARTS.map((p, i) => {
-              const on = view !== 'exterior' && (d.parts[i] > 0 || part === i);
-              return (
-                <button key={p.name[0]} type="button" className={`lab mark${on ? '' : ' off'}`} tabIndex={-1} aria-hidden="true" ref={(el) => { marks.current[i] = el; }} style={color(PART_COLORS[d.parts[i]])} onClick={() => pickPart(i)}>
-                  <i /><span dir={w.rtl ? 'rtl' : 'ltr'}>{X(p.name)}</span>
-                </button>
-              );
-            })}
-          </div>
-        )}
-
-        <div className="poph">
-          <span className="st" style={color(STATE_COLORS[d.state])}><i />{X(STATE_NAMES[d.state])}</span>
-          <h2>{w.tent(tent)}</h2>
-          <p>{X(REGIONS[at.region].name)} · {w.camp(at.camp)} · {X(SECTOR_NAMES[at.sector])}</p>
-        </div>
-        {!failed && (
-          <div className="tabs views" role="group" aria-label={T('View', 'العرض')}>
-            {VIEWS.map((v) => <button key={v.id} type="button" aria-pressed={view === v.id} onClick={() => { setView(v.id); setPart(-1); }}>{X(v.name)}</button>)}
-            {view === 'interior' && <span className="hint">{T('Drag to look around, scroll to move closer, arrow keys to walk', 'اسحب للنظر حولك، ومرّر للاقتراب، واستخدم الأسهم للمشي')}</span>}
-          </div>
-        )}
-
-        <div className="side">
-          <span className="cap">{T('Overall', 'الإجمالي')}</span>
-          <strong>{pct(d.overall)}</strong>
-          <div className="trk">
-            {tracks.map(([name, v, c]) => <div key={name}><span>{name}<b>{pct(v)}</b></span><i className="bar" style={bar(c, v)} /></div>)}
-          </div>
-          {d.issue && (
-            <div className="flt">
-              <b>{X(d.issue.title)}</b>
-              <span><bdi>{d.issue.id}</bdi> · {X(ISSUE_STATUS[d.issue.status].t)}</span>
-            </div>
-          )}
-          <h3>{T('Components', 'المكونات')}</h3>
-          <div className="prt">
-            {PARTS.map((p, i) => (
-              <button key={p.name[0]} type="button" className="row" aria-pressed={part === i} onClick={() => pickPart(i)}>
-                <span className="nm">{X(p.name)}{part === i && <small>{X(p.owner)}</small>}</span>
-                <span className={`st${d.parts[i] ? '' : ' calm'}`} style={color(PART_COLORS[d.parts[i]])}><i />{X(PART_STATES[d.parts[i]])}</span>
+    <Popup label={w.tent(tent)} w={w} onClose={onClose}>
+      {failed ? <NoScene w={w} /> : <canvas key={build} ref={canvas} role="img" aria-label={T('3D view of the tent. Drag to turn, scroll to zoom.', 'عرض ثلاثي الأبعاد للخيمة. اسحب للتدوير ومرّر للتكبير.')} />}
+      <div className="popv" aria-hidden="true" />
+      {!failed && (
+        <div className="labs" dir="ltr">
+          {PARTS.map((p, i) => {
+            const on = view !== 'exterior' && (d.parts[i] > 0 || part === i);
+            return (
+              <button key={p.name[0]} type="button" className={`lab mark${on ? '' : ' off'}`} tabIndex={-1} aria-hidden="true" ref={(el) => { marks.current[i] = el; }} style={color(PART_COLORS[d.parts[i]])} onClick={() => pickPart(i)}>
+                <i /><span dir={w.rtl ? 'rtl' : 'ltr'}>{X(p.name)}</span>
               </button>
-            ))}
-          </div>
-          <div className="act">
-            <button type="button" className="lnk">{T('Export report', 'تصدير التقرير')}</button>
-            <button type="button" className="go" onClick={onClose}>{T('Confirm review', 'تأكيد المراجعة')}</button>
-          </div>
+            );
+          })}
         </div>
-        <button type="button" className="x" aria-label={T('Close', 'إغلاق')} onClick={onClose}><Icon d="M6 6l12 12M18 6L6 18" width={2} /></button>
+      )}
+
+      <div className="poph">
+        <span className="st" style={color(STATE_COLORS[d.state])}><i />{X(STATE_NAMES[d.state])}</span>
+        <h2>{w.tent(tent)}</h2>
+        <p>{X(REGIONS[at.region].name)} · {w.camp(at.camp)} · {X(SECTOR_NAMES[at.sector])}</p>
       </div>
-    </div>
+      {!failed && <ViewTabs view={view} w={w} onView={(v) => { setView(v); setPart(-1); }} />}
+
+      <div className="side">
+        <span className="cap">{T('Overall', 'الإجمالي')}</span>
+        <strong>{pct(d.overall)}</strong>
+        <div className="trk">
+          {tracks.map(([name, v, c]) => <div key={name}><span>{name}<b>{pct(v)}</b></span><i className="bar" style={bar(c, v)} /></div>)}
+        </div>
+        {d.issue && (
+          <div className="flt">
+            <b>{X(d.issue.title)}</b>
+            <span><bdi>{d.issue.id}</bdi> · {X(ISSUE_STATUS[d.issue.status].t)}</span>
+          </div>
+        )}
+        <h3>{T('Components', 'المكونات')}</h3>
+        <div className="prt">
+          {PARTS.map((p, i) => (
+            <button key={p.name[0]} type="button" className="row" aria-pressed={part === i} onClick={() => pickPart(i)}>
+              <span className="nm">{X(p.name)}{part === i && <small>{X(p.owner)}</small>}</span>
+              <span className={`st${d.parts[i] ? '' : ' calm'}`} style={color(PART_COLORS[d.parts[i]])}><i />{X(PART_STATES[d.parts[i]])}</span>
+            </button>
+          ))}
+        </div>
+        <div className="act">
+          <button type="button" className="lnk">{T('Export report', 'تصدير التقرير')}</button>
+          <button type="button" className="go" onClick={onClose}>{T('Confirm review', 'تأكيد المراجعة')}</button>
+        </div>
+      </div>
+    </Popup>
   );
 }
 
@@ -302,17 +413,23 @@ export function CampChecklist(shell: ShellProps) {
   const sector = Math.max(0, SECTORS.indexOf(shell.sector));
   const [region, setRegion] = useState(-1);
   const [camera, setCamera] = useState<MapMode>('drone');
-  const [shot, setShot] = useState<Shot>({ tent: -1, wide: true });
+  const [shot, setShot] = useState<Shot>({ tent: -1, shared: -1, wide: true });
   const [target, setTarget] = useState(-1);
   /** Counts camera presses: pressing the camera in use brings a dragged view back. */
   const [presses, setPresses] = useState(0);
   const [hover, setHover] = useState(-1);
   const [open, setOpen] = useState(-1);
+  /** Shared tent in view (index into SHARED) and the kind picked in the list. */
+  const [focus, setFocus] = useState(-1);
+  const [kind, setKind] = useState(-1);
+  /** Kind of shared tent whose window is open. */
+  const [openKind, setOpenKind] = useState(-1);
   const [build, setBuild] = useState(0);
   const [failed, setFailed] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null);
   const scene = useRef<FieldScene | null>(null);
   const labels = useRef<(HTMLElement | null)[]>([]);
+  const pins = useRef(new Map<number, HTMLElement>());
   const lock = useRef<HTMLButtonElement>(null);
   const tip = useRef<HTMLSpanElement>(null);
   const across = useRef<HTMLDivElement>(null);
@@ -323,13 +440,17 @@ export function CampChecklist(shell: ShellProps) {
   // The header can change the sector too: a region of the other sector is then no longer selected.
   const reg = region >= 0 && locate(region * TENTS_PER_REGION).sector === sector ? region : -1;
   if (reg !== region) setRegion(-1);
+  const near = focus >= 0 && SHARED[focus].sector === sector ? focus : -1;
+  if (near !== focus) { setFocus(-1); setKind(-1); }
 
   // Auto is a drone flight, which reports the tent it is filming; "QMS issues" steps through the tents on each press.
   const tour = useMemo(() => [...issues.keys()].filter((t) => { const p = locate(t); return reg >= 0 ? p.region === reg : p.sector === sector; }), [issues, reg, sector]);
-  const flying = camera === 'drone';
+  const flying = camera === 'drone' && near < 0;
   const act = flying ? shot.tent : tour.includes(target) ? target : tour[0] ?? -1;
-  const spot = (flying || camera === 'target') && act >= 0;
-  const mode: MapMode = camera === 'target' && !spot ? 'overview' : camera;
+  const spot = near < 0 && (flying || camera === 'target') && act >= 0;
+  /** The shared tent that the camera shows, picked or filmed. */
+  const shown = near >= 0 ? near : flying ? shot.shared : -1;
+  const mode: MapMode = near >= 0 ? 'shared' : camera === 'target' && !spot ? 'overview' : camera;
   const aim = flying ? -1 : act;
 
   useEffect(() => {
@@ -338,7 +459,7 @@ export function CampChecklist(shell: ShellProps) {
       s = new TentField(canvas.current!, {
         shift: MAP_SHIFT,
         onHover: setHover,
-        onPick: setOpen,
+        onPick: (hit) => { if (sharedOf(hit) >= 0) setOpenKind(SHARED[sharedOf(hit)].type); else setOpen(hit); },
         onShot: setShot,
         onRestore: () => setBuild((n) => n + 1),
         onFrame: (f) => {
@@ -348,14 +469,18 @@ export function CampChecklist(shell: ShellProps) {
             const x = f.opt.shift < 0 ? 1920 - p[0] : p[0];
             return x > 460 && x < 1880 && p[1] > 60 && p[1] < 900 ? p : null;
           };
-          labels.current.forEach((el, i) => { const c = regionAt(i); put(el, inside(f.project(c[0], 0, c[1] - 27.5)), '-50%,-100%'); });
+          labels.current.forEach((el, i) => { const c = regionAt(i); put(el, inside(f.project(c[0], 0, c[1] + (i % 4 > 1 ? 33 : -30))), '-50%,-100%'); });
+          const top = (t: SharedTent) => { const { eave, rise } = SHARED_TYPES[t.type].o; return f.project(t.x, eave + rise + 0.9, t.z); };
+          pins.current.forEach((el, i) => put(el, inside(top(SHARED[i])), '-50%,-100%'));
           const [right, forward] = f.panned();
           setPan(across.current, right);
           setPan(ahead.current, forward);
           const a = tentAt(f.act);
-          put(lock.current, f.project(a[0] + 2, 3, a[1]), '0,-130%');
+          const s = Number(lock.current?.dataset.shared ?? -1);
+          put(lock.current, s >= 0 ? top(SHARED[s]) : f.project(a[0] + 2, 3, a[1]), s >= 0 ? '0,-90%' : '0,-130%');
           const h = f.hov >= 0 ? tentAt(f.hov) : null;
-          put(tip.current, h && f.project(h[0], 3.2, h[1]), '0,-120%');
+          const hs = sharedOf(f.hov);
+          put(tip.current, h ? f.project(h[0], 3.2, h[1]) : hs >= 0 ? top(SHARED[hs]) : null, '0,-120%');
         },
       });
     } catch {
@@ -377,29 +502,38 @@ export function CampChecklist(shell: ShellProps) {
     if (!s) return;
     if (aim >= 0) s.act = aim;
     s.tour = tour;
+    if (near >= 0) s.at = near;
     s.go({ sec: sector, reg }, mode);
-    setShot({ tent: -1, wide: true });
-  }, [sector, reg, mode, aim, tour, presses, build]);
+    setShot({ tent: -1, shared: -1, wide: true });
+  }, [sector, reg, mode, aim, near, tour, presses, build]);
 
   useEffect(() => {
     const s = scene.current;
     if (!s) return;
     s.opt.shift = rtl ? -MAP_SHIFT : MAP_SHIFT;
     s.arabic(rtl);
-    s.pause = open >= 0;
+    s.pause = open >= 0 || openKind >= 0;
     s.kick();
-  }, [rtl, open, build]);
+  }, [rtl, open, openKind, build]);
 
-  useArrows(scene, open < 0);
+  useArrows(scene, open < 0 && openKind < 0);
 
   const settle = () => { if (camera === 'drone' || camera === 'target') setCamera('overview'); };
-  const pickSector = (s: number) => { shell.onSector(SECTORS[s]); setRegion(-1); settle(); };
-  const pickRegion = (r: number) => { shell.onSector(SECTORS[r >> 2]); setRegion(reg === r ? -1 : r); settle(); };
+  const leave = () => { setFocus(-1); setKind(-1); };
+  const pickSector = (s: number) => { leave(); shell.onSector(SECTORS[s]); setRegion(-1); settle(); };
+  // With a shared tent in view, the region in use brings its own view back first.
+  const pickRegion = (r: number) => { leave(); shell.onSector(SECTORS[r >> 2]); setRegion(reg === r && near < 0 ? -1 : r); settle(); };
   const pickCamera = (id: MapMode) => {
-    if (id === 'target') setTarget(camera === 'target' ? tour[(tour.indexOf(act) + 1) % tour.length] ?? -1 : act);
+    leave();
+    if (id === 'target') setTarget(camera === 'target' && near < 0 ? tour[(tour.indexOf(act) + 1) % tour.length] ?? -1 : act);
     setCamera(id);
     setPresses((n) => n + 1);
   };
+
+  /** The shared tents of one kind in the sector, or in the region when one is selected. */
+  const ofKind = (k: number) => SHARED.flatMap((t, i) => (t.type === k && t.sector === sector && (reg < 0 || t.region < 0 || t.region === reg) ? [i] : []));
+  // Pressing a kind again goes on to its next tent.
+  const pickKind = (k: number) => { const list = ofKind(k); setKind(k); setFocus(list[(list.indexOf(near) + 1) % list.length]); };
 
   const ready = SECTORS.map((_, s) => pct(Math.round((tally(s * TENTS_PER_SECTOR, (s + 1) * TENTS_PER_SECTOR, issues).ready / TENTS_PER_SECTOR) * 100)));
   const readyText = (s: number) => T(`${ready[s]} ready`, `${ready[s]} جاهزة`);
@@ -409,18 +543,25 @@ export function CampChecklist(shell: ShellProps) {
     [T('At risk', 'معرّضة للخطر'), c.risk, WARN],
     [T('QMS issues', 'مشكلات الجودة'), c.issue, BAD],
     [T('Blocked', 'متعثرة'), c.blocked, '#FDA4AF'],
+    [T('Shared tents', 'خيام مشتركة'), SHARED.filter((t) => (reg >= 0 ? t.region === reg : t.sector === sector)).length, '#7DD3FC'],
   ];
   const place = locate(Math.max(0, act));
-  const head = spot
+  const head = near >= 0
+    ? { over: w.place(SHARED[near]), name: X(SHARED_INFO[SHARED[near].type].name), c: SHARED_INFO[SHARED[near].type].color }
+    : spot
     ? { over: X(SECTOR_NAMES[sector]), name: `${X(REGIONS[place.region].name)}${T(', ', '، ')}${w.camp(place.camp)}`, c: SECTOR_COLORS[sector] }
     : reg >= 0
       ? { over: X(SECTOR_NAMES[sector]), name: X(REGIONS[reg].name), c: SECTOR_COLORS[sector] }
       : { over: readyText(sector), name: X(SECTOR_NAMES[sector]), c: OK };
   const labelOpacity = (r: number) => {
-    if (spot || camera === 'street' || (flying && !shot.wide)) return 0;
+    if (near >= 0 || spot || camera === 'street' || (flying && !shot.wide)) return 0;
     if (reg >= 0) return r === reg ? 1 : r >> 2 === sector ? 0.5 : 0;
     return r >> 2 === sector ? 1 : 0.82;
   };
+  // Pins: the road tents by default, the camps' own tents once a region is selected, one kind once it is picked.
+  const calm = near >= 0 || !(spot || camera === 'street' || camera === 'target' || (flying && !shot.wide));
+  const pinned = SHARED.flatMap((t, i) => (t.sector === sector && i !== shown && (kind >= 0 ? t.type === kind : reg >= 0 ? t.region === reg : t.region < 0) ? [i] : []));
+  const hovered = sharedOf(hover);
   const inner = rtl ? 'rtl' : 'ltr';
 
   return (
@@ -448,21 +589,32 @@ export function CampChecklist(shell: ShellProps) {
                   </button>
                 );
               })}
-              <button type="button" className={`lab lock${spot ? '' : ' off'}`} tabIndex={spot ? 0 : -1} aria-hidden={!spot} ref={lock} onClick={() => setOpen(act)}>
-                {spot && <span dir={inner}><b>{w.tent(act)}</b>{X(issues.get(act)!.title)}</span>}
+              {pinned.map((i) => {
+                const { name, color: tint, icon } = SHARED_INFO[SHARED[i].type];
+                return (
+                  <button key={`pin-${i}`} type="button" className={`lab pin${calm ? '' : ' off'}`} tabIndex={-1} aria-hidden="true" ref={(el) => { if (el) pins.current.set(i, el); else pins.current.delete(i); }} style={color(tint)} onClick={() => { setKind(SHARED[i].type); setFocus(i); }}>
+                    <b dir={inner}>{X(name)}</b><span><Icon d={icon} size={18} width={2} /></span><i />
+                  </button>
+                );
+              })}
+              <button type="button" className={`lab lock${spot || shown >= 0 ? '' : ' off'}`} tabIndex={spot || shown >= 0 ? 0 : -1} aria-hidden={!spot && shown < 0} data-shared={shown} ref={lock} onClick={() => (shown >= 0 ? setOpenKind(SHARED[shown].type) : setOpen(act))}>
+                {shown >= 0
+                  ? <span dir={inner} style={color(SHARED_INFO[SHARED[shown].type].color)}><b>{X(SHARED_INFO[SHARED[shown].type].name)}</b>{w.place(SHARED[shown])}</span>
+                  : spot && <span dir={inner}><b>{w.tent(act)}</b>{X(issues.get(act)!.title)}</span>}
               </button>
-              <span className={`lab tip${hover < 0 || (spot && hover === act) ? ' off' : ''}`} ref={tip} aria-hidden="true">
+              <span className={`lab tip${hover === -1 || (spot && hover === act) || (shown >= 0 && hovered === shown) ? ' off' : ''}`} ref={tip} aria-hidden="true">
                 {hover >= 0 && <span dir={inner}>{w.tent(hover)} <em style={color(STATE_COLORS[stateOf(hover, issues)])}>{X(STATE_NAMES[stateOf(hover, issues)])}</em></span>}
+                {hovered >= 0 && <span dir={inner}>{X(SHARED_INFO[SHARED[hovered].type].name)}</span>}
               </span>
             </div>
           )}
 
-          <nav className="tree" aria-label={T('Regions', 'المناطق')}>
+          <nav className="tree" aria-label={T('Regions and shared tents', 'المناطق والخيام المشتركة')}>
             {SECTORS.map((s, si) => (
               <div key={s} className="grp">
                 <button type="button" className="sec" style={color(SECTOR_COLORS[si])} onClick={() => pickSector(si)}>{X(SECTOR_NAMES[si])}<span>{readyText(si)}</span></button>
                 {REGIONS.map((r, i) => {
-                  if (i >> 2 !== si) return null;
+                  if (i >> 2 !== si || si !== sector) return null;
                   const p = meanReadiness(r);
                   const count = [...issues.keys()].filter((t) => locate(t).region === i).length;
                   return (
@@ -483,6 +635,16 @@ export function CampChecklist(shell: ShellProps) {
                 })}
               </div>
             ))}
+            {[[0, ROAD_TYPES], [ROAD_TYPES, SHARED_INFO.length]].map(([from, to]) => (
+              <div key={from} className="grp sh">
+                <h2>{from ? T('Shared tents in every camp', 'الخيام المشتركة في كل مخيم') : T('Shared tents on the roads', 'الخيام المشتركة على الطرق')}</h2>
+                {SHARED_INFO.slice(from, to).map((k, i) => (
+                  <button key={k.name[0]} type="button" className="row" aria-pressed={kind === from + i} style={color(k.color)} onClick={() => pickKind(from + i)}>
+                    <Icon d={k.icon} size={19} /><span className="nm">{X(k.name)}</span><span className="pc">{N(ofKind(from + i).length)}</span>
+                  </button>
+                ))}
+              </div>
+            ))}
           </nav>
 
           <div className="head" style={color(head.c)}><p>{head.over}</p><h1>{head.name}</h1></div>
@@ -491,7 +653,7 @@ export function CampChecklist(shell: ShellProps) {
             <dl>{stats.map(([name, v, col]) => <div key={name}><dt style={color(col)}><i className="dot" />{name}</dt><dd>{N(v)}</dd></div>)}</dl>
             {!failed && (
               <div className="tabs" role="group" aria-label={T('Camera', 'الكاميرا')}>
-                {CAMERAS.map((m) => <button key={m.id} type="button" aria-pressed={camera === m.id} onClick={() => pickCamera(m.id)}><Icon d={m.d} />{X(m.name)}</button>)}
+                {CAMERAS.map((m) => <button key={m.id} type="button" aria-pressed={camera === m.id && near < 0} onClick={() => pickCamera(m.id)}><Icon d={m.d} />{X(m.name)}</button>)}
               </div>
             )}
           </div>
@@ -513,6 +675,7 @@ export function CampChecklist(shell: ShellProps) {
           </div>
         </main>
         {open >= 0 && <TentPopup tent={open} issues={issues} w={w} onClose={() => setOpen(-1)} />}
+        {openKind >= 0 && <SharedPopup type={openKind} w={w} onType={setOpenKind} onClose={() => setOpenKind(-1)} />}
       </div>
     </Stage>
   );

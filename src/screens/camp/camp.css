@@ -40,23 +40,37 @@
 .sc-camp .lab{visibility:hidden;position:absolute;left:0;top:0;white-space:nowrap;font-weight:600;color:#F8FAFC;text-shadow:0 1px 10px rgba(4,8,14,.95),0 0 3px rgba(4,8,14,.9);will-change:transform;transition:opacity .5s}
 .sc-camp button.lab{pointer-events:auto}
 .sc-camp .lab.off{opacity:0;pointer-events:none}
+.sc-camp .reg>span,.sc-camp .tip>span,.sc-camp .pin b,.sc-camp .mark span{padding:2px 9px;border-radius:8px;background:rgba(var(--bg),.66)}
 .sc-camp .reg{font-size:16px;line-height:22px}
 .sc-camp .reg small{margin-inline-start:4px;font-size:16px;font-weight:400;color:#CBD5E1}
 .sc-camp .reg i{display:block;width:1px;height:14px;margin:2px auto 0;background:linear-gradient(180deg,rgba(226,232,240,.6),rgba(226,232,240,0))}
-.sc-camp .lock>span{display:flex;flex-direction:column;gap:2px;padding:26px 60px 26px 34px;font-size:14px;line-height:20px;font-weight:500;color:#FDA4AF;background:radial-gradient(closest-side,rgba(var(--bg),.92),rgba(var(--bg),.7) 55%,rgba(var(--bg),0))}
+.sc-camp .lock>span{display:flex;flex-direction:column;gap:2px;padding:10px 16px;border-radius:10px;font-size:14px;line-height:20px;font-weight:500;color:#FDA4AF;background:rgba(var(--bg),.78)}
 .sc-camp .lock b{font-size:20px;line-height:26px;font-weight:600;color:#F8FAFC}
+.sc-camp .lock span[style]{color:var(--c)}
+.sc-camp .pin{display:flex;flex-direction:column;align-items:center}
+.sc-camp .pin:hover{z-index:2}
+.sc-camp .pin b{display:none;margin-bottom:4px;font-size:14px;line-height:20px;font-weight:600}
+.sc-camp .pin:hover b{display:block}
+.sc-camp .pin>span{display:flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:50%;background:rgba(var(--bg),.82);color:var(--c)}
+.sc-camp .pin>i{width:1px;height:12px;background:linear-gradient(180deg,rgba(226,232,240,.7),rgba(226,232,240,0))}
 .sc-camp .tip{padding-left:16px;font-size:14px;line-height:20px}
 .sc-camp .tip em{margin-inline-start:4px;font-style:normal;color:var(--c)}
 
 /* sector and region list */
 .sc-camp .tree{position:absolute;inset-inline-start:12px;top:22px;width:320px}
-.sc-camp .grp{margin-bottom:14px}
+.sc-camp .grp{margin-bottom:4px}
 .sc-camp .sec{display:flex;align-items:center;gap:8px;height:44px;padding:0 12px;font-size:14px;font-weight:600;color:var(--c)}
 .sc-camp .sec span{font-weight:500;color:#7C8BA1;transition:color .25s}
 .sc-camp .sec:hover span{color:#E2E8F0}
-.sc-camp .tree .row{height:50px;font-size:14px}
+.sc-camp .tree .row{height:44px;font-size:14px}
 .sc-camp .tree .nm{font-size:15px;font-weight:600}
 .sc-camp .tree .row[aria-pressed=true] .nm{color:#7DD3FC}
+.sc-camp .sh{margin:10px 0 0}
+.sc-camp .sh h2{display:flex;align-items:center;height:32px;padding:0 12px;font-size:13px;font-weight:600;color:#94A3B8}
+.sc-camp .sh .row{gap:12px}
+.sc-camp .sh .row svg{flex:none;color:var(--c)}
+.sc-camp .sh .row .nm{font-weight:500}
+.sc-camp .sh .row[aria-pressed=true] .nm{color:#F8FAFC}
 .sc-camp .crt{display:flex;align-items:center;gap:5px;font-size:13px;font-weight:600;color:#FB7185}
 .sc-camp .cps{display:flex;flex-direction:column;gap:12px;padding:10px 12px 14px;padding-inline-start:33px;animation:camp-fade .4s ease-out}
 .sc-camp .cps div{display:grid;grid-template-columns:64px minmax(0,1fr) 40px;align-items:center;font-size:13px;line-height:16px;color:#A3B1C6}
@@ -68,7 +82,7 @@
 .sc-camp .rtl h1,.sc-camp .rtl h2{letter-spacing:0}
 .sc-camp .foot{position:absolute;inset-inline:396px 56px;bottom:66px;display:flex;align-items:flex-end;justify-content:space-between;pointer-events:none}
 .sc-camp .foot .tabs{pointer-events:auto}
-.sc-camp .foot dl{display:flex;gap:52px}
+.sc-camp .foot dl{display:flex;gap:36px}
 .sc-camp .foot dt{display:flex;align-items:center;gap:8px;font-size:13px;line-height:18px;font-weight:500;color:#A3B1C6}
 .sc-camp .foot dd{margin-top:2px;font-size:42px;line-height:50px;font-weight:300;color:#F8FAFC}
 .sc-camp .news{position:absolute;inset-inline:0;bottom:0;height:48px;padding:0 24px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:40px;align-items:center}
@@ -100,7 +114,7 @@
 .sc-camp .popc{position:relative;width:1640px;height:900px;overflow:hidden;border-radius:22px;outline:0;background:#080C14;box-shadow:0 30px 80px rgba(0,0,0,.55);animation:camp-pop .45s var(--ez)}
 .sc-camp .popv{position:absolute;inset:0;pointer-events:none;background:linear-gradient(270deg,#0A101C 0,rgba(10,16,28,.96) 470px,rgba(10,16,28,0) 720px),linear-gradient(0deg,rgba(var(--bg),.82) 0,rgba(var(--bg),.55) 80px,rgba(var(--bg),0) 190px),radial-gradient(520px 300px at 0 0,rgba(var(--bg),.9),rgba(var(--bg),.7) 55%,rgba(var(--bg),0))}
 .sc-camp .rtl .popv{background:linear-gradient(90deg,#0A101C 0,rgba(10,16,28,.96) 470px,rgba(10,16,28,0) 720px),linear-gradient(0deg,rgba(var(--bg),.82) 0,rgba(var(--bg),.55) 80px,rgba(var(--bg),0) 190px),radial-gradient(520px 300px at 100% 0,rgba(var(--bg),.9),rgba(var(--bg),.7) 55%,rgba(var(--bg),0))}
-.sc-camp .mark{display:flex;align-items:center;gap:9px;font-size:15px}
+.sc-camp .mark{display:flex;align-items:center;gap:5px;font-size:15px}
 .sc-camp .mark i{width:13px;height:13px;border-radius:50%;border:2px solid #0A101C;background:var(--c);box-shadow:0 0 0 1.5px var(--c)}
 .sc-camp .poph{position:absolute;inset-inline-start:48px;top:40px;pointer-events:none}
 .sc-camp .poph .st{font-size:14px;line-height:18px}
@@ -126,6 +140,16 @@
 .sc-camp .prt .row{min-height:46px}
 .sc-camp .prt .nm{font-size:15px;line-height:20px;font-weight:500}
 .sc-camp .prt small{display:block;padding-bottom:6px;font-size:13px;line-height:18px;font-weight:400;color:#A3B1C6}
+.sc-camp .about{padding-inline-end:44px;font-size:17px;line-height:27px;color:#CBD5E1}
+.sc-camp .facts{display:flex;justify-content:space-between;margin-top:24px}
+.sc-camp .facts dt{font-size:13px;line-height:18px;color:#A3B1C6}
+.sc-camp .facts dd{margin-top:2px;font-size:24px;line-height:32px;font-weight:300;color:#F8FAFC}
+.sc-camp .kinds{display:flex;align-items:center;justify-content:space-between;margin-top:auto}
+.sc-camp .kinds button{display:flex;align-items:center;justify-content:center;width:33px;height:44px;color:#7C8BA1}
+.sc-camp .kinds button:hover{color:#E2E8F0}
+.sc-camp .kinds button[aria-pressed=true]{color:var(--c);box-shadow:inset 0 -2px var(--c)}
+.sc-camp .kinds .turn{color:#A3B1C6}
+.sc-camp .rtl .kinds .turn svg{transform:scaleX(-1)}
 .sc-camp .act{display:flex;align-items:center;justify-content:space-between;margin-top:auto}
 .sc-camp .act button{height:44px;font-size:14px}
 .sc-camp .act .lnk{font-weight:600;color:#7DD3FC}
