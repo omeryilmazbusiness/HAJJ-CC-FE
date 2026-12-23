@@ -1,7 +1,7 @@
 // @ts-nocheck
 /* The nine shared tents, in metres. Front (entrance) faces +z. Vertex: pos3 normal3 colour3 pattern layer.
    layers: 0 roof, 1 wall, 2 inside, 3 outside.  patterns: see FS_X in tentscape.ts */
-import { REGIONS, SECTOR_AT, campAt } from './camps';
+import { SECTOR_AT } from './camps';
 import { Mesh } from './mesh';
 import { SIGNS } from './signs';
 export interface SharedType {
@@ -12,7 +12,7 @@ export interface SharedType {
   parts: [string, number[], number[]?][];
 }
 const rgb = (h) => [16, 8, 0].map((s) => Math.pow(((h >> s) & 255) / 255, 2.2));
-const C = {
+export const C = {
   cloth: rgb(0xd9d6ce),
   white: rgb(0xe6e7e8),
   steel: rgb(0xaeb4ba),
@@ -29,6 +29,10 @@ const C = {
   gold: rgb(0xb98d3e),
   orange: rgb(0xc7752b),
   navy: rgb(0x2c3a56),
+  panel: rgb(0xc9d0d5),
+  concrete: rgb(0x9a9a94),
+  yellow: rgb(0xc9a227),
+  tile: rgb(0xb9c8cc),
   sand: rgb(0xb3a289),
   grey: rgb(0x767d85),
   pale: rgb(0xb4b9bf),
@@ -39,7 +43,7 @@ const C = {
   card: rgb(0xa9825a),
   ice: rgb(0xd9ecf5),
 };
-const LAMP = [2.6, 2.15, 1.5],
+export const LAMP = [2.6, 2.15, 1.5],
   COOL = [2.0, 2.25, 2.4];
 
 class P extends Mesh {
@@ -94,6 +98,7 @@ class P extends Mesh {
     });
   }
   b(x, y, z, w, h, d) {
+    if (this.lod && Math.max(w, h, d) < 0.2) return this;
     this.box([x, y, z], [w, h, d]);
     return this;
   }
@@ -102,11 +107,16 @@ class P extends Mesh {
     super.grid(f, Math.max(4, Math.round(nu * k)), Math.max(3, Math.round(nv * k)), s);
   }
   t(a, b, r, n = 10) {
+    if (this.lod && r < 0.016) return this;
     if (this.lod) n = Math.min(n, r > 0.3 ? 12 : 5);
     this.tube(a, b, r, n);
     return this;
   }
   cyl(x, y, z, r, h, n = 14) {
+    if (this.lod) {
+      if (r < 0.06 && h < 0.4) return this;
+      n = r > 1 ? 20 : r > 0.25 ? 10 : 6;
+    }
     this.tube([x, y, z], [x, y + h, z], r, n);
     this.disc(x, y + h, z, r, n);
     return this;
@@ -157,11 +167,13 @@ class P extends Mesh {
   }
 }
 /* atlas places */
-const sg = (n) => {
-  const i = SIGNS.indexOf(n);
-  return [0, i / 16, 0.5, (i + 1) / 16];
+export const sg = (n) => {
+  const i = SIGNS.indexOf(n),
+    u = i < 32 ? 0 : 0.5,
+    row = u ? i - 16 : i;
+  return [u, row / 32, u + 0.5, (row + 1) / 32];
 };
-const IMG = { map: [0.5, 0, 1, 0.25], board: [0.5, 0.25, 1, 0.5], slide: [0.5, 0.5, 1, 0.75], chart: [0.5, 0.75, 1, 1] };
+export const IMG = { map: [0.5, 0, 1, 0.125], board: [0.5, 0.125, 1, 0.25], slide: [0.5, 0.25, 1, 0.375], chart: [0.5, 0.375, 1, 0.5] };
 
 /* ---------- the shells ---------- */
 function shell(M, o) {
@@ -189,9 +201,30 @@ function shell(M, o) {
       r = Math.min(1, Math.pow(Math.pow(du, 3.2) + Math.pow(dv, 3.2), 1 / 3.2));
     return E + R * (0.42 * (1 - r) + 0.58 * Math.pow(1 - r, 2.3));
   };
-  o.y = y;
-  M.lay(0).mat('cloth', 2);
-  M.grid(
+  o.y = o.kind === 'flat' ? () => E : o.kind === 'yard' ? () => 14 : y;
+  if (o.kind === 'yard') {
+    if (!(o.painted && M.lod)) M.lay(3).mat('concrete').b(0, -0.03, 0, W + 0.4, 0.2, L + 0.4);
+    if (!(o.painted && M.lod)) M.lay(2).mat(o.floor[0], o.floor[1]).b(0, 0.075, 0, W, 0.03, L);
+    if (o.sign) {
+      const sw = o.signW || 3,
+        [sx, sz] = o.signAt || [0, L / 2 - 0.1];
+      M.lay(3).mat('grey', 7);
+      [-1, 1].forEach((s) => M.t([sx + s * sw * 0.42, 0, sz - 0.06], [sx + s * sw * 0.42, o.signY + 0.3, sz - 0.06], 0.045, 8));
+      M.mat('dark').b(sx, o.signY, sz - 0.02, sw + 0.1, sw / 8 + 0.1, 0.04);
+      M.pic(sx, o.signY, sz + 0.01, sw, sw / 8, sg(o.sign), 1);
+    }
+    return;
+  }
+  M.lay(0);
+  if (o.kind === 'flat') {
+    M.mat('panel').b(0, E + 0.12, 0, X * 2, 0.24, Z * 2);
+    M.mat('white');
+    [-1, 1].forEach((s) => M.b(s * (X - 0.06), E + 0.34, 0, 0.12, 0.22, Z * 2).b(0, E + 0.34, s * (Z - 0.06), X * 2, 0.22, 0.12));
+    /* ceiling with lamps */
+    M.lay(2).mat('white', 6).b(0, E - 0.03, 0, W - 0.1, 0.03, L - 0.1).mat(COOL, 5);
+    for (let i = 0; i < Math.round(W / 3); i++) M.b(-W / 2 + ((i + 0.5) * W) / Math.round(W / 3), E - 0.06, 0, 0.16, 0.03, L * 0.6);
+    M.lay(0);
+  } else M.mat('cloth', 2).grid(
     (u, v) => {
       const x = (u * 2 - 1) * X,
         z = (v * 2 - 1) * Z;
@@ -262,7 +295,7 @@ function shell(M, o) {
     M.lay(0).mat('steel', 7);
     for (let j = 1; j < nzP; j++) {
       const z = -L / 2 + (j * L) / nzP;
-      if (o.kind === 'peaks') M.t([-W / 2, E - 0.14, z], [W / 2, E - 0.14, z], 0.05);
+      if (o.kind === 'peaks' || o.kind === 'flat') M.t([-W / 2, E - 0.14, z], [W / 2, E - 0.14, z], 0.05);
       else
         for (let i = 0; i < 14; i++) {
           const a = (((i / 14) * 2 - 1) * W) / 2,
@@ -275,7 +308,7 @@ function shell(M, o) {
   const wall = (kind, len, put) => {
     if (kind === 'open') return;
     const seg = (a, b, y0, y1) => {
-      M.lay(1).mat('cloth', 1);
+      M.lay(1).mat(o.skin || 'cloth', 1);
       put(a, b, y0, y1);
     };
     if (kind === 'solid') seg(0, len, 0, E);
@@ -299,10 +332,10 @@ function shell(M, o) {
   if (w[3] !== 'open') {
     wall(w[3], side, fr(-W / 2));
     wall(w[3], side, fr(D / 2));
-    M.lay(1).mat('cloth', 1);
+    M.lay(1).mat(o.skin || 'cloth', 1);
     if (D && E > 2.7) M.quad([-D / 2, 2.6, L / 2], [D / 2, 2.6, L / 2], [D / 2, E, L / 2], [-D / 2, E, L / 2], [0, 0, 1]);
     /* tied curtains */
-    if (D)
+    if (D && !o.skin)
       [-1, 1].forEach((s) => {
         M.lay(1).mat('cloth', 0);
         M.grid(
@@ -332,8 +365,8 @@ function shell(M, o) {
     .b(0, 0.075, 0, W - 0.1, 0.03, L - 0.1);
   /* name board over the entrance */
   if (o.sign) {
-    const s = o.signY || (o.kind === 'peaks' || o.kind === 'sail' ? E - 0.42 : E + 0.55),
-      z = o.kind === 'peaks' || o.kind === 'sail' ? Z + 0.14 : L / 2 + 0.16,
+    const s = o.signY || (o.kind === 'peaks' || o.kind === 'sail' || o.kind === 'flat' ? E - 0.42 : E + 0.55),
+      z = o.kind === 'peaks' || o.kind === 'sail' || o.kind === 'flat' ? Z + 0.14 : L / 2 + 0.16,
       sw = o.signW || 4.4;
     M.lay(o.kind === 'sail' ? 3 : 0)
       .mat('dark')
@@ -343,7 +376,7 @@ function shell(M, o) {
 }
 /* ---------- things ---------- */
 const f = 0.09; /* floor height */
-const T = {
+export const T = {
   chair:
     (c = 'navy') =>
     (M) => {
@@ -760,7 +793,7 @@ const T = {
     M.mat([0.2, 0.5, 2.4], 5).b(0.45, 2.42, 2.2, 0.7, 0.14, 0.25);
   },
 };
-function crescent(M, x, y, z, r) {
+export function crescent(M, x, y, z, r) {
   M.mat('red');
   const N = 26;
   for (let i = 0; i < N; i++) {
@@ -778,8 +811,8 @@ function crescent(M, x, y, z, r) {
     M.tri(a[0], b[1], a[1], n, n, n);
   }
 }
-const acs = (M, o, zs, y) => zs.forEach((z) => [-1, 1].forEach((s) => M.lay(1).at(s * (o.W / 2 - 0.2), z, -s * 90, T.ac, y || o.eave - 0.45)));
-const cond = (M, o, zs) =>
+export const acs = (M, o, zs, y) => zs.forEach((z) => [-1, 1].forEach((s) => M.lay(1).at(s * (o.W / 2 - 0.2), z, -s * 90, T.ac, y || o.eave - 0.45)));
+export const cond = (M, o, zs) =>
   zs.forEach((z) =>
     [-1, 1].forEach((s) =>
       M.lay(3).at(s * (o.W / 2 + 0.7), z, s * 90, (Q) => {
@@ -792,7 +825,7 @@ const cond = (M, o, zs) =>
   );
 
 /* ---------- the nine tents ---------- */
-export const SHARED_TYPES: readonly SharedType[] = [
+export const TENTS: readonly SharedType[] = [
   {
     id: 'prayer',
     cut: 3.7,
@@ -1502,20 +1535,12 @@ export function street() {
     fn(M);
     return new Float32Array(M.v);
   };
-  const gates = [],
-    lamps = [],
+  const lamps = [],
     buses = [],
     trees = [];
-  REGIONS.forEach((_, r) => {
-    for (let c = 0; c < 3; c++) {
-      const o = campAt(r, c),
-        v = r % 4 > 1 ? -1 : 1;
-      gates.push([o[0] - 4.15, o[1] + v * 58.6, v > 0 ? 0 : 180]);
-    }
-  });
   SECTOR_AT.forEach((s, i) => {
-    for (let k = 0; k < 14; k++) {
-      const x = -154 + k * 23.7;
+    for (let k = 0; k < 16; k++) {
+      const x = -178 + k * 23.7;
       if (Math.abs(x) < 8) continue;
       [-1, 1].forEach((v) => lamps.push([s[0] + x, s[1] + v * 23.4, v > 0 ? 180 : 0]));
     }
@@ -1530,16 +1555,6 @@ export function street() {
     [-94, -71, -9.5, 8.5, 62, 118, 158, -166].forEach((x) => [-9.5, 9.5].forEach((z) => trees.push([s[0] + x, s[1] + z, x * 7])));
   });
   return [
-    {
-      at: gates,
-      mesh: mesh((M) => {
-        M.mat('white', 7);
-        [-1, 1].forEach((s) => M.b(s * 1.95, 2, 0, 0.3, 4, 0.4));
-        M.mat('white').b(0, 4.15, 0, 4.6, 0.62, 0.5);
-        M.mat('green').b(0, 4.5, 0, 4.7, 0.1, 0.6);
-        M.mat(LAMP, 5).b(0, 3.82, 0, 3.6, 0.04, 0.3);
-      }),
-    },
     {
       at: lamps,
       mesh: mesh((M) => {

@@ -132,10 +132,10 @@ export function tentDetail(tent: number, issues: IssueMap) {
 
 /* ---------- ground plan, in metres ---------- */
 export type Point = readonly [x: number, z: number];
-export const SECTOR_AT: readonly Point[] = [[0, 0], [30, -330]];
-export const REGION_DX = 86;
-export const REGION_DZ = 81.6;
-const CAMP_DX = 54;
+export const SECTOR_AT: readonly Point[] = [[0, 0], [30, -405]];
+export const REGION_DX = 94;
+export const REGION_DZ = 107;
+const CAMP_DX = 58;
 
 export const regionAt = (region: number): Point => {
   const s = SECTOR_AT[region >> 2];
@@ -159,11 +159,11 @@ export const tentAt = (tent: number): Point => {
 /* ---------- tents that pilgrims share ---------- */
 /** A shared tent on the map. Those on the main road belong to no camp: region and camp are -1. */
 export interface SharedTent {
-  /** Index into SHARED_TYPES (sharedTents.ts): 0-4 stand on the main road, 5-8 at the entrance of a camp. */
+  /** Index into SHARED_TYPES (areas.ts). */
   type: number;
   x: number;
   z: number;
-  /** Turn around the vertical axis in degrees; at 0 the entrance faces +z. */
+  /** Turn around the vertical axis in degrees, a multiple of 90; at 0 the entrance faces +z. */
   deg: number;
   sector: number;
   region: number;
@@ -171,14 +171,21 @@ export interface SharedTent {
 }
 /** [type, metres from the junction] along the middle of the main road, the same in both sectors. */
 const ON_ROAD: readonly (readonly [type: number, x: number])[] = [[4, -152], [2, -128], [1, -106], [3, -84], [4, -62], [0, -30], [1, 22], [2, 50], [3, 72], [0, 100], [4, 138]];
+/** [type, x, z, deg] around the junction: the two ends of the main road and the shaded walk along the cross street. */
+const OFF_ROAD: readonly (readonly [type: number, x: number, z: number, deg: number])[] = [
+  [27, -205, 0, 90], [29, 203, 0, -90], [26, -198, -42, 90], [26, -198, 42, 90], [26, 198, 42, -90],
+  ...[-141, -101, -61, 61, 101, 141].map((z) => [28, 5.6, z, 0] as const),
+];
+/** Metres from the middle of a camp towards the main road. */
+export const ROWS = { frontLane: 28.5, service: 37.5, court: 58.2, gate: 75, backLane: -28.5, wet: -37.2, road: -46.5, yard: -56.5 };
 export const SHARED: readonly SharedTent[] = SECTOR_AT.flatMap((s, sector) => [
-  ...ON_ROAD.map(([type, x]) => ({ type, x: s[0] + x, z: s[1], deg: 0, sector, region: -1, camp: -1 })),
+  ...[...ON_ROAD.map(([type, x]) => [type, x, 0, 0]), ...OFF_ROAD].map(([type, x, z, deg]) => ({ type, x: s[0] + x, z: s[1] + z, deg, sector, region: -1, camp: -1 })),
   ...[0, 1, 2, 3].flatMap((k) => [0, 1, 2].flatMap((camp) => {
     const region = sector * 4 + k;
     const o = campAt(region, camp);
     // The court lies between the camp and the road, so it is on the other side for the southern regions.
     const v = k > 1 ? -1 : 1;
-    const z = o[1] + v * 43.1;
+    const z = o[1] + v * ROWS.court;
     const deg = k > 1 ? 180 : 0;
     const at = { sector, region, camp };
     return [
@@ -187,6 +194,13 @@ export const SHARED: readonly SharedTent[] = SECTOR_AT.flatMap((s, sector) => [
       { type: 8, x: o[0] + 4.2, z: z + v * 9, deg, ...at },
       { type: 7, x: o[0] + 18, z: z + v * 10, deg, ...at },
       { type: 5, x: o[0] + 12.8, z: z - v * 6.6, deg: -90, ...at },
+      { type: 19, x: o[0] - 4.15, z: o[1] + v * ROWS.gate, deg, ...at },
+      // Between the tents and the court, facing the tents.
+      ...([[17, -18.4], [16, -7.4], [20, 8.2], [21, 16.7], [18, 23]] as const).map(([type, x]) => ({ type, x: o[0] + x, z: o[1] + v * ROWS.service, deg: 180 - deg, ...at })),
+      // Behind the tents: wet areas against the service road, then the yards.
+      ...([[9, -17], [10, -1.6], [11, 10.8], [12, 21.2]] as const).map(([type, x]) => ({ type, x: o[0] + x, z: o[1] + v * ROWS.wet, deg, ...at })),
+      ...([[14, -18], [15, -3], [camp === 1 ? 22 : 23, 11.6], [13, 21.8]] as const).map(([type, x]) => ({ type, x: o[0] + x, z: o[1] + v * ROWS.yard, deg, ...at })),
+      ...(camp < 2 ? [{ type: 24, x: o[0] + CAMP_DX / 2, z: o[1], deg, ...at }] : [{ type: 25, x: o[0] - 33, z: s[1] - v * 27.6, deg, ...at }]),
     ];
   })),
 ]);

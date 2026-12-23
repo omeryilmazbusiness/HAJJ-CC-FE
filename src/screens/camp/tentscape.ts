@@ -1,8 +1,9 @@
 // @ts-nocheck
 /** WebGL2 drawing for the Arafat / Mina tent map (TentField) and for one tent seen up close (TentModel). No library. */
-import { SHARED, REGIONS, REGION_DX, REGION_DZ, SECTOR_AT, TENT_COUNT, campAt, regionAt, tentAt } from './camps';
+import { ROWS, SHARED, REGIONS, REGION_DX, REGION_DZ, SECTOR_AT, TENT_COUNT, campAt, regionAt, tentAt } from './camps';
 import { Mesh } from './mesh';
-import { SHARED_TYPES, build, street } from './sharedTents';
+import { SHARED_TYPES } from './areas';
+import { build, street } from './sharedTents';
 import { signs } from './signs';
 
 export type MapMode = 'overview' | 'top' | 'street' | 'target' | 'mountain' | 'drone' | 'shared';
@@ -33,11 +34,13 @@ interface SceneOptions<S> {
 }
 
 export interface FieldScene extends Scene {
-  opt: SceneOptions<FieldScene> & { onHover(tent: number): void; onPick(tent: number): void; onShot(shot: Shot): void };
+  opt: SceneOptions<FieldScene> & { onHover(tent: number): void; onPick(tent: number): void; onShot(shot: Shot): void; /** The layer of every kind of area and the colour of every layer. */ layers: readonly number[]; tints: readonly (readonly number[])[] };
   /** Tent the "target" camera looks at. */
   act: number;
   /** Shared tent the "shared" camera looks at: index into SHARED. */
   at: number;
+  /** The layer shown on its own, 1 to 4 (see LAYERS in sharedInfo.ts), or 0. */
+  layer: number;
   /** Tent under the pointer, or -1. A shared tent is -2 minus its index; see sharedOf. */
   hov: number;
   pause: boolean;
@@ -160,11 +163,11 @@ var ridge = function (x, y) {
 var H = function (x, z) {
   var d = 1e9;
   for (var i = 0; i < 2; i++) {
-    var dx = Math.max(Math.abs(x - SECTOR_AT[i][0]) - 176, 0),
-      dz = Math.max(Math.abs(z - SECTOR_AT[i][1]) - 118, 0);
+    var dx = Math.max(Math.abs(x - SECTOR_AT[i][0]) - 226, 0),
+      dz = Math.max(Math.abs(z - SECTOR_AT[i][1]) - 182, 0);
     d = Math.min(d, Math.hypot(dx, dz));
   }
-  var south = sm(100, 240, z),
+  var south = sm(160, 300, z),
     k = sm(2, 95, d) * (1 - south * 0.85);
   return k * (6 + 58 * ridge(x * 0.0095 + 4, z * 0.0095)) + sm(0, 12, d) * vn(x * 0.09, z * 0.09) * 0.9;
 };
@@ -359,7 +362,7 @@ var LIB =
   'float shadow(vec3 w,vec3 n,float b){vec4 q=uLP*vec4(w+n*b,1.);vec3 p=q.xyz*.5+.5;if(any(lessThan(p,vec3(0.)))||any(greaterThan(p,vec3(1.))))return 1.;float s=0.,t=1./float(textureSize(uSh,0).x);for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++)s+=texture(uSh,vec3(p.xy+vec2(x,y)*t*1.1,p.z-.0006));return s/9.;}\n' +
   'vec3 light(vec3 a,vec3 N,float s,float ao){float d=max(dot(N,L),0.)*s;vec3 sky=mix(vec3(.050,.050,.056),vec3(.098,.142,.225),N.y*.5+.5);return a*(vec3(1.42,1.02,.68)*d+sky*ao*1.5+vec3(.12,.16,.22)*max(dot(N,normalize(vec3(.6,.3,.5))),0.));}\n' +
   'vec3 tone(vec3 c){c=c*(2.51*c+.03)/(c*(2.43*c+.59)+.14);return pow(clamp(c,0.,1.),vec3(.4545));}\n' +
-  'vec3 fogc(vec3 c,vec3 w){float d=length(w-uCam);return mix(c,uFog,clamp(1.-exp(-d*d*2.4e-6),0.,1.));}\n';
+  'vec3 fogc(vec3 c,vec3 w){float d=length(w-uCam);return mix(c,uFog,clamp(1.-exp(-d*d*1.5e-6),0.,1.));}\n';
 /* white membrane, shared by the field tents and the close-up */
 var CLOTH =
   'vec3 cloth(vec3 p,vec3 N,float id,float roof){vec3 a=mix(vec3(.52,.505,.475),vec3(.60,.595,.58),roof);return a*(.965+.07*h2(vec2(id,3.7)));}\n' +
@@ -387,7 +390,7 @@ var VS_T =
 var FS_T =
   HD +
   LIB +
-  'uniform float uHov,uAct;' +
+  'uniform float uHov,uAct,uDim;' +
   CLOTH +
   NUMBER +
   INK +
@@ -396,7 +399,7 @@ var FS_T =
   'if(vK<1.5){vec3 a=cloth(vL,N,vI,vK);a=mix(a,vS>1.5?vec3(.62,.17,.17):vec3(.66,.44,.17),on*(vS>1.5?.86:.42)*step(.5,vK));if(vS>1.5)e+=vec3(.10,.012,.014)*br*step(.5,vK);float w=max(fwidth(vL.x)+fwidth(vL.z),.001);if(vK>.5)a*=1.-seams(vL,vec2(2.12,3.4),.025+w)*.20*near;a=mix(a,ink(step(1.5,vS)*step(.5,vK)),number(vL,N,vK,101.+mod(vI,48.))*.92);float ao=mix(.45,1.,smoothstep(0.,1.1,vL.y));c=light(a,N,s,ao);float f=pow(1.-abs(dot(N,V)),3.);c+=vec3(.10,.15,.22)*f*.6;}' +
   'else if(vK<2.5){float g=1.-smoothstep(.0,1.5,length(vec2(vL.x*1.5,vL.y-.35)));c=vec3(.02);e=(vS>1.5?vec3(.5,.06,.07):vS>.5?vec3(.55,.30,.09):vec3(1.7,.98,.40))*(.30+1.*g);}' +
   'else if(vK<3.5){c=light(vec3(.38,.39,.40),N,s,.9);}else{c=vec3(.05);e=vS>1.5?vec3(1.9,.14,.17)*br:on>.5?vec3(1.3,.55,.07):vec3(.75,.50,.26);}' +
-  'float bd=exp(-pow((vW.x+vW.z*.35-mix(-330.,330.,fract(uT/16.)))*.045,2.));c+=c*bd*.55;float hv=1.-step(.5,abs(vI-uHov));c+=c*hv*.8+vec3(.01,.03,.045)*hv;c+=e;o=vec4(tone(fogc(c*1.05,vW)),1.);}';
+  'float bd=exp(-pow((vW.x+vW.z*.35-mix(-330.,330.,fract(uT/16.)))*.045,2.));c+=c*bd*.55;float hv=1.-step(.5,abs(vI-uHov));c+=c*hv*.8+vec3(.01,.03,.045)*hv;c+=e;c*=uDim;o=vec4(tone(fogc(c*1.05,vW)),1.);}';
 var VS_G =
   HD + 'layout(location=0) in vec3 aP;layout(location=1) in vec3 aN;uniform mat4 uVP;out vec3 vN,vW;void main(){vN=aN;vW=aP;gl_Position=uVP*vec4(aP,1.);}';
 var FS_G =
@@ -410,8 +413,8 @@ var VS_P =
 var FS_P =
   HD +
   LIB +
-  'in vec3 vW;in vec2 vQ;flat in vec2 vH;flat in vec4 vM;uniform float uSel,uAny;out vec4 o;void main(){vec2 d=abs(vQ)-vH+1.6;float sd=length(max(d,0.))+min(max(d.x,d.y),0.)-1.6;float aw=max(fwidth(sd),.02);float in_=1.-smoothstep(-aw,aw,sd);float sel=1.-step(.5,abs(vM.x-uSel));float D=length(uCam-vW);' +
-  'float n=ns(vW.xz*.7)*.5+ns(vW.xz*3.)*.5;vec3 a=mix(vec3(.110,.102,.088),vec3(.140,.126,.104),n);float lane=1.-smoothstep(.75,1.15,abs(vQ.x));a*=1.-.16*max(lane,1.-smoothstep(.8,1.2,abs(vQ.y)));float s=shadow(vW,vec3(0.,1.,0.),.10);vec3 c=light(a,vec3(0.,1.,0.),s,.95)*.80;if(vM.z>.5&&vM.z<1.5){vec3 r=vec3(.052,.054,.058)*(.85+.3*n);float z=abs(vQ.y),x=vW.x;float W=max(fwidth(vQ.y),.02);float edge=1.-smoothstep(.07,.10+W,min(abs(z-12.4),abs(z-21.6)));float dash=(1.-smoothstep(.07,.10+W,abs(z-17.)))*step(.5,fract(x/6.));float zeb=step(.5,fract(vQ.y/1.1))*step(abs(abs(vQ.x)-0.),0.)+step(.5,fract(vQ.y/1.2))*step(abs(abs(vQ.x)-8.5),1.8);r=mix(r,vec3(.42),clamp(edge*step(8.,abs(vQ.x))+dash*step(12.,abs(vQ.x))+zeb*step(12.,z),0.,1.)*.75);c=light(r,vec3(0.,1.,0.),s,.95)*.95;}else if(vM.z>1.5){vec2 g=abs(fract(vW.xz/1.6)-.5)*1.6;float j=smoothstep(.76-aw,.785,max(g.x,g.y))*(1.-smoothstep(60.,200.,D));vec3 r=(vM.z>2.5?vec3(.165,.160,.152):vec3(.150,.140,.122))*(.88+.24*n)*(1.-.25*j);c=light(r,vec3(0.,1.,0.),s,.95)*.80;}float ln=1.-smoothstep(aw*.4,aw*1.5+.05,abs(sd+.25));vec2 cr=vH-abs(vQ);float co=step(max(cr.x,cr.y),6.);vec3 ac=vec3(.12,.50,.86);c+=ac*ln*(sel*(.10+.75*co));c+=c*sel*.25;c*=1.-uAny*(1.-sel)*.34;o=vec4(tone(fogc(c,vW)),in_);}';
+  'in vec3 vW;in vec2 vQ;flat in vec2 vH;flat in vec4 vM;uniform float uSel,uAny,uLay;out vec4 o;void main(){vec2 d=abs(vQ)-vH+1.6;float sd=length(max(d,0.))+min(max(d.x,d.y),0.)-1.6;float aw=max(fwidth(sd),.02);float in_=1.-smoothstep(-aw,aw,sd);float sel=1.-step(.5,abs(vM.x-uSel));float D=length(uCam-vW);' +
+  'float n=ns(vW.xz*.7)*.5+ns(vW.xz*3.)*.5;vec3 a=mix(vec3(.110,.102,.088),vec3(.140,.126,.104),n);float lane=1.-smoothstep(.75,1.15,abs(vQ.x));a*=1.-.16*max(lane,1.-smoothstep(.8,1.2,abs(vQ.y)));float s=shadow(vW,vec3(0.,1.,0.),.10);vec3 c=light(a,vec3(0.,1.,0.),s,.95)*.80;if(vM.z>.5&&vM.z<1.5){vec3 r=vec3(.052,.054,.058)*(.85+.3*n);float z=abs(vQ.y),x=vW.x;float W=max(fwidth(vQ.y),.02);float edge=1.-smoothstep(.07,.10+W,min(abs(z-12.4),abs(z-21.6)));float dash=(1.-smoothstep(.07,.10+W,abs(z-17.)))*step(.5,fract(x/6.));float zeb=step(.5,fract(vQ.y/1.1))*step(abs(abs(vQ.x)-0.),0.)+step(.5,fract(vQ.y/1.2))*step(abs(abs(vQ.x)-8.5),1.8);r=mix(r,vec3(.42),clamp(edge*step(8.,abs(vQ.x))+dash*step(12.,abs(vQ.x))+zeb*step(12.,z),0.,1.)*.75);c=light(r,vec3(0.,1.,0.),s,.95)*.95;}else if(vM.z>5.5){vec3 r=vec3(.056,.058,.062)*(.85+.3*n);bool al=vH.x>vH.y;float t=al?vQ.y:vQ.x,l=al?vQ.x:vQ.y,W=max(fwidth(t),.02);float ds=(1.-smoothstep(.06,.09+W,abs(t)))*step(.5,fract(l/5.));r=mix(r,vec3(.40),ds*.6);c=light(r,vec3(0.,1.,0.),s,.95)*.95;}else if(vM.z>3.5&&vM.z<4.5){bool al=vH.x>vH.y;float t=al?vQ.y:vQ.x,l=al?vQ.x:vQ.y;float h=al?vH.y:vH.x,W=max(fwidth(t),.02);float hz=fract((l+t)/3.2),hw=fwidth((l+t)/3.2);float ht=(1.-smoothstep(.05,.05+hw*1.5,abs(hz-.5)))*(1.-smoothstep(.15,.5,hw))*step(abs(t),h-.55);float ed=1.-smoothstep(.10,.13+W,abs(abs(t)-h+.35));vec3 r=vec3(.060,.060,.062)*(.85+.3*n);float mk=uLay>3.5&&uLay<4.5?1.:0.;r=mix(r,vec3(.36,.24,.86),clamp(ht*.55+ed*.8,0.,1.)*mk);c=light(r,vec3(0.,1.,0.),s,.95)*.95;c+=mk*(vec3(.060,.040,.150)*(.6+.8*ht)+vec3(.20,.13,.48)*ed);}else if(vM.z>1.5){vec2 g=abs(fract(vW.xz/1.6)-.5)*1.6;float j=smoothstep(.76-aw,.785,max(g.x,g.y))*(1.-smoothstep(60.,200.,D));vec3 r=(vM.z>4.5?vec3(.128,.134,.140):vM.z>2.5?vec3(.165,.160,.152):vec3(.150,.140,.122))*(.88+.24*n)*(1.-.25*j);c=light(r,vec3(0.,1.,0.),s,.95)*.80;}float ln=1.-smoothstep(aw*.4,aw*1.5+.05,abs(sd+.25));vec2 cr=vH-abs(vQ);float co=step(max(cr.x,cr.y),6.);vec3 ac=vec3(.12,.50,.86);c+=ac*ln*(sel*(.10+.75*co));c+=c*sel*.25;c*=1.-uAny*(1.-sel)*.34;if(uLay>.5&&!(uLay>3.5&&uLay<4.5&&vM.z>3.5&&vM.z<4.5))c*=.55;o=vec4(tone(fogc(c,vW)),in_);}';
 var VS_F =
   HD +
   'layout(location=0) in vec2 aC;layout(location=1) in vec4 aA;layout(location=2) in vec4 aB;uniform mat4 uVP;uniform vec3 uCam;out vec2 vU;flat out vec4 vB;void main(){vU=aC*2.;vB=aB;vec3 p=aA.xyz;if(aB.x<1.5||aB.x>2.5){p+=vec3(aC.x,0.,aC.y)*2.*aA.w;}else{vec2 d=normalize(uCam.xz-p.xz);p+=vec3(d.y,0.,-d.x)*aC.x*2.*aA.w+vec3(0.,(aC.y+.5)*aB.z,0.);}gl_Position=uVP*vec4(p,1.);}';
@@ -456,7 +459,7 @@ var FS_XD =
 var FS_X =
   HD +
   LIB +
-  'uniform sampler2D uAtl,uAo;uniform vec2 uSize;uniform float uOpen,uCut,uMap,uCool;uniform vec4 uL[8];uniform int uLn;in vec3 vN,vL,vW,vC;flat in ivec2 vK;out vec4 o;' +
+  'uniform sampler2D uAtl,uAo;uniform vec2 uSize;uniform float uOpen,uCut,uMap,uCool,uDim;uniform vec3 uTint;uniform vec4 uL[8];uniform int uLn;in vec3 vN,vL,vW,vC;flat in ivec2 vK;out vec4 o;' +
   'void main(){int p=vK.x,l=vK.y;if(l<2&&vL.y>mix(14.,.95,uOpen))discard;if(l==2&&uOpen>.5&&vL.y>uCut)discard;' +
   'vec3 N=normalize(vN),V=normalize(uCam-vW);bool back=dot(N,V)<0.;if(back)N=-N;bool sheet=p==1||p==2;bool ins=l==2||(sheet&&back);vec3 a=vC,e=vec3(0.);float ao=1.,gl=0.;float D=length(uCam-vW);float w=fwidth(vL.x)+fwidth(vL.z)+.001;float nr=1.-smoothstep(.05,.4,w);' +
   'if(p==1){float t=abs(vN.x)>.5&&uMap<.5?vL.z:vL.x+vL.z;if(back){float f=sin(t*26.);a*=.86+.08*f*nr;}else{float g=abs(fract(t/2.+.5)-.5)*2.;a*=1.-.14*(1.-smoothstep(.01,.03+w,g));}ao=mix(.62,1.,smoothstep(0.,1.4,vL.y));}' +
@@ -474,7 +477,7 @@ var FS_X =
   'if(sheet&&!back){float f=pow(1.-abs(dot(N,V)),3.);c+=vec3(.10,.15,.22)*f*.5;c+=a*vec3(.60,.42,.22)*(p==2?.13:.20)*(1.-uOpen);}' +
   'vec3 wc=mix(vec3(1.36,1.08,.76),vec3(1.12,1.10,1.04),uCool);if(ins){if(uMap>.5)c+=a*wc*.75;else{vec3 q=vec3(0.);for(int i=0;i<uLn;i++){vec3 d=uL[i].xyz-vL;float k=length(d);q+=wc*(.16+.84*max(dot(N,d/k),0.))/(1.+k*k*.085);}q=q/(1.+q*.35);c=c*mix(.55,1.,uOpen)+a*q*mix(.80,.55,uOpen)*ao;c+=a*wc*(.09+.05*N.y)*ao;if(sheet)c+=a*wc*.14;}}' +
   'if(gl>0.){vec3 h=normalize(V+vec3(-.3,.8,.35));c+=vec3(.9,.95,1.)*pow(max(dot(N,h),0.),46.)*gl*.5+a*pow(1.-abs(dot(N,V)),3.)*gl;}' +
-  'c+=e*(uMap>.5?.8:1.);if(uMap>.5)c=fogc(c*1.05,vW);o=vec4(tone(c*.97),1.);}';
+  'c+=e*(uMap>.5?.8:1.);if(uMap>.5){c*=uDim;float tl=dot(uTint,vec3(1.));if(tl>0.)c=mix(c,uTint*(.03+1.5*dot(c,vec3(.3,.6,.1))),.72);c=fogc(c*1.05,vW);}o=vec4(tone(c*.97),1.);}';
 /* ---------- gl helpers ---------- */
 function ctx(cv) {
   var gl = cv.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' });
@@ -823,8 +826,10 @@ function Field(cv, opt) {
     SHARED.forEach(function (p) {
       if (p.type === i) at = at.concat(turned(p.x, p.z, p.deg));
     });
-    /* closed tents go without their furniture on the map */
-    var open = i === 0 || i === 2 || i === 4;
+    /* closed tents go without their furniture on the map; open tents and yards keep it */
+    var open = ty.o.kind === 'yard' || ty.o.walls.every(function (w) {
+      return w === 'open';
+    }) || i === 0 || i === 2;
     pub.push(
       part(
         G,
@@ -870,12 +875,12 @@ function Field(cv, opt) {
       gl.bindBuffer(gl.ARRAY_BUFFER, bI);
       G.at(3, 4, 16, 0, 1);
     });
-  var NX = 300,
-    NZ = 270,
-    X0 = -500,
-    Z0 = -680,
-    W = 1060,
-    D = 960,
+  var NX = 330,
+    NZ = 340,
+    X0 = -560,
+    Z0 = -860,
+    W = 1180,
+    D = 1240,
     hs = new Float32Array((NX + 1) * (NZ + 1)),
     g = new Float32Array((NX + 1) * (NZ + 1) * 6),
     ix = new Uint32Array(NX * NZ * 6),
@@ -904,17 +909,39 @@ function Field(cv, opt) {
   });
   var quad = G.buf(new Float32Array([-0.5, -0.5, 0.5, -0.5, -0.5, 0.5, 0.5, 0.5])),
     pads = [];
+  /* a pad: centre, half size, region, camp, kind and height. Kinds: 0 camp, 1 main road, 2 court, 3 plaza, 4 fire lane,
+     5 wet areas and yards, 6 service road and cross street */
+  var pad = function (x, z, w, l, reg, kind, y) {
+    pads.push(x, z, w, l, reg, 0, kind, y);
+  };
   REGIONS.forEach(function (r, ri) {
+    var v = ri % 4 > 1 ? -1 : 1,
+      m = regionAt(ri);
     for (var c = 0; c < 3; c++) {
       var o = campAt(ri, c);
-      pads.push(o[0], o[1], 25.8, 26.6, ri, c, 0, 0.06);
-      pads.push(o[0], o[1] + (ri % 4 > 1 ? -43.1 : 43.1), 25.8, 16.3, ri, c, 2, 0.06);
+      pad(o[0], o[1], 25.6, 25.2, ri, 0, 0.06);
+      pad(o[0], o[1] + v * 54.4, 25.8, 22.6, ri, 2, 0.06);
+      pad(o[0], o[1] + v * ROWS.wet, 25.8, 5.4, ri, 5, 0.06);
+      pad(o[0], o[1] + v * ROWS.yard, 25.8, 5.9, ri, 5, 0.06);
     }
+    [ROWS.frontLane, ROWS.backLane].forEach(function (z) {
+      pad(m[0], m[1] + v * z, 86, 2.9, -8, 4, 0.05);
+    });
+    [-29, 29].forEach(function (x) {
+      pad(m[0] + x, m[1] + v * 13, 2.9, 64, -8, 4, 0.055);
+    });
+    pad(m[0], m[1] + v * ROWS.road, 88, 3.4, -9, 6, 0.04);
+    pad(m[0] + 25, v * -27.4 + SECTOR_AT[ri >> 2][1], 14, 3, -9, 2, 0.05);
   });
   SECTOR_AT.forEach(function (s) {
-    pads.push(s[0], s[1], 168, 24.5, -9, 0, 1, 0.03);
-    pads.push(s[0] - 84, s[1], 78, 11.4, -9, 0, 3, 0.09);
-    pads.push(s[0] + 84, s[1], 78, 11.4, -9, 0, 3, 0.09);
+    pad(s[0], s[1], 190, 24.5, -9, 1, 0.03);
+    pad(s[0] - 88, s[1], 82, 11.4, -9, 3, 0.09);
+    pad(s[0] + 88, s[1], 82, 11.4, -9, 3, 0.09);
+    [-1, 1].forEach(function (v) {
+      pad(s[0] - 2.6, s[1] + v * 97, 4.6, 72, -9, 6, 0.035);
+      pad(s[0] + 5.6, s[1] + v * 101, 2.6, 58, -9, 3, 0.06);
+      pad(s[0] + v * 202, s[1] + (v < 0 ? 0 : 14), 15, v < 0 ? 58 : 44, -9, 3, 0.05);
+    });
   });
   var vP = G.vao(function () {
     gl.bindBuffer(gl.ARRAY_BUFFER, quad);
@@ -951,8 +978,8 @@ function Field(cv, opt) {
   });
   /* the sun does not move, so shadows are drawn once */
   var S = G.shadow(4096),
-    ce = [15, 0, -165],
-    LP = mul(ortho(330, 275, 10, 1100), look([ce[0] + LD[0] * 550, LD[1] * 550, ce[2] + LD[2] * 550], ce));
+    ce = [15, 0, -202],
+    LP = mul(ortho(400, 340, 10, 1300), look([ce[0] + LD[0] * 650, LD[1] * 650, ce[2] + LD[2] * 650], ce));
   gl.bindFramebuffer(gl.FRAMEBUFFER, S.f);
   gl.viewport(0, 0, S.n, S.n);
   gl.clear(gl.DEPTH_BUFFER_BIT);
@@ -980,6 +1007,8 @@ function Field(cv, opt) {
   self.focus = { sec: 0, reg: -1 };
   self.mode = 'overview';
   self.at = 0;
+  /* the layer shown on its own, 1 to 4, or 0 */
+  self.layer = 0;
   self.hov = -1;
   /* ----- the drone: a loop of shots, each a path for the eye and for the point it looks at ----- */
   var BLEND = 8.5,
@@ -1069,7 +1098,7 @@ function Field(cv, opt) {
           dur: 21,
           path: function (k) {
             var a = [c[0] + 2, 0, c[1] - (z ? -16 : 40)];
-            return { e: orbit(a, z ? mix(290, 210, k) : mix(560, 410, k), mix(1.02, 0.92, k), 0.3 + flip * mix(-0.55, 0.65, k)), a: a, f: 0.52 };
+            return { e: orbit(a, z ? mix(390, 290, k) : mix(740, 540, k), mix(1.02, 0.92, k), 0.3 + flip * mix(-0.55, 0.65, k)), a: a, f: 0.52 };
           },
         };
       case 1 /* dive to the avenue and glide along a row of tents */:
@@ -1120,9 +1149,9 @@ function Field(cv, opt) {
           0.8,
           spread(
             [
-              [0, 40, 66],
-              [0, 17, 46],
-              [0, 4, 31],
+              [0, 44, 92],
+              [0, 18, 66],
+              [0, 4, 44],
               [0, 2.5, 20],
               [0, 2.4, 4],
               [0, 2.6, -12],
@@ -1130,7 +1159,7 @@ function Field(cv, opt) {
               [0, 20, -34],
               [0, 32, -38],
             ],
-            v[0] + 27,
+            v[0] + 29,
             v[1],
             1,
             ahead,
@@ -1147,7 +1176,7 @@ function Field(cv, opt) {
               [-10, 1, -76],
               [-14, 0, -84],
             ],
-            v[0] + 27,
+            v[0] + 29,
             v[1],
             1,
             ahead,
@@ -1160,7 +1189,7 @@ function Field(cv, opt) {
           dur: 18,
           path: function (k) {
             var a = [c[0], 0, c[1]];
-            return { e: orbit(a, z ? mix(270, 180, k) : mix(480, 300, k), 0.1, flip * mix(-0.5, 0.7, k)), a: a, f: 0.52 };
+            return { e: orbit(a, z ? mix(380, 250, k) : mix(680, 420, k), 0.1, flip * mix(-0.5, 0.7, k)), a: a, f: 0.52 };
           },
         };
       case 5:
@@ -1297,7 +1326,7 @@ function Field(cv, opt) {
     cut();
   };
   /* ----- moving the view over the ground, along the directions of the screen ----- */
-  var RANGE = [220, 400],
+  var RANGE = [250, 480],
     way = [0, 0];
   self.panned = function () {
     var c = Math.cos(C ? C.th : 0),
@@ -1331,12 +1360,12 @@ function Field(cv, opt) {
       g,
       z = f.reg >= 0;
     if (hold) g = Object.assign({}, hold);
-    else if (self.mode === 'top') g = { x: c[0], y: 0, z: c[1] + 2, th: 0.0001, ph: 0.06, r: z ? 300 : 560, f: 0.5 };
+    else if (self.mode === 'top') g = { x: c[0], y: 0, z: c[1] + 2, th: 0.0001, ph: 0.06, r: z ? 400 : 820, f: 0.5 };
     else if (self.mode === 'street')
       g = {
         x: c[0] + (z ? 0 : -REGION_DX),
         y: 3.6,
-        z: c[1] + (z ? (f.reg % 4 > 1 ? -65 : 65) : 17),
+        z: c[1] + (z ? (f.reg % 4 > 1 ? -86 : 86) : 17),
         th: 1.565 + Math.sin(t * 0.05) * 0.02,
         ph: 1.52,
         r: 46,
@@ -1350,11 +1379,11 @@ function Field(cv, opt) {
         o = SHARED_TYPES[q.type].o,
         big = Math.max(o.W, o.L);
       g = { x: q.x, y: 2, z: q.z, th: (q.deg * Math.PI) / 180 + 0.55 + Math.sin(t * 0.06) * 0.12, ph: 1.12, r: big * 1.7 + 14, f: 0.55 };
-    } else if (self.mode === 'mountain') g = { x: s[0] + 10, y: 0, z: s[1] - 18, th: -0.95 + Math.sin(t * 0.04) * 0.05, ph: 1.24, r: 370, f: 0.56 };
+    } else if (self.mode === 'mountain') g = { x: s[0] + 10, y: 0, z: s[1] - 18, th: -0.95 + Math.sin(t * 0.04) * 0.05, ph: 1.24, r: 460, f: 0.56 };
     else
       g = z
-        ? { x: c[0], y: 0, z: c[1] - 2, th: 0.42 + Math.sin(t * 0.05) * 0.06, ph: 0.98, r: 270, f: 0.5 }
-        : { x: s[0] + 2, y: 0, z: s[1] - 40, th: 0.24 + Math.sin(t * 0.04) * 0.045, ph: 1.0, r: 590, f: 0.52 };
+        ? { x: c[0], y: 0, z: c[1] - 2, th: 0.42 + Math.sin(t * 0.05) * 0.06, ph: 0.94, r: 370, f: 0.5 }
+        : { x: s[0] + 2, y: 0, z: s[1] - 40, th: 0.24 + Math.sin(t * 0.04) * 0.045, ph: 0.96, r: 790, f: 0.52 };
     g.sx = opt.shift || 0;
     g.th += off.th;
     g.ph = Math.max(0.05, Math.min(Math.max(1.42, g.ph), g.ph + off.ph));
@@ -1419,7 +1448,7 @@ function Field(cv, opt) {
     for (i = 0; i < SHARED.length; i++) {
       var q = SHARED[i],
         o = SHARED_TYPES[q.type].o,
-        w = q.deg === -90 ? [o.L, o.W] : [o.W, o.L];
+        w = q.deg % 180 ? [o.L, o.W] : [o.W, o.L];
       if (Math.abs(x - q.x) < w[0] / 2 && Math.abs(z - q.z) < w[1] / 2) return -2 - i;
     }
     return -1;
@@ -1441,7 +1470,7 @@ function Field(cv, opt) {
       sp = Math.sin(C.ph),
       e = [C.x + C.r * sp * Math.sin(C.th), C.y + C.r * Math.cos(C.ph), C.z + C.r * sp * Math.cos(C.th)];
     e[1] = Math.max(e[1], H(e[0], e[2]) + 2.2);
-    var P = persp(C.f, s[0] / s[1], 1.5, 1900),
+    var P = persp(C.f, s[0] / s[1], 1.5, 2300),
       V = look(e, [C.x, C.y, C.z]);
     P[8] = -C.sx;
     var VP = mul(P, V);
@@ -1459,6 +1488,7 @@ function Field(cv, opt) {
     u = common(G, pT, S, LP, e, t);
     gl.uniformMatrix4fv(u.uVP, false, VP);
     gl.uniform1f(u.uHov, self.hov);
+    gl.uniform1f(u.uDim, self.layer ? 0.3 : 1);
     gl.bindVertexArray(vT);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, nT, TENT_COUNT);
     u = common(G, pX, S, LP, e, t);
@@ -1469,13 +1499,17 @@ function Field(cv, opt) {
     gl.uniform1f(u.uCut, 99);
     gl.uniform1f(u.uCool, 0.3);
     sheet(G, u);
-    pub.forEach(function (q) {
+    pub.forEach(function (q, i) {
+      var on = i < SHARED_TYPES.length && self.layer > 0 && opt.layers[i] === self.layer,
+        t = on ? opt.tints[self.layer - 1] : [0, 0, 0];
+      gl.uniform3f(u.uTint, t[0], t[1], t[2]);
+      gl.uniform1f(u.uDim, self.layer && !on ? 0.3 : 1);
       gl.bindVertexArray(q.v);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, q.n, q.m);
     });
     u = common(G, pG, S, LP, e, t);
     gl.uniformMatrix4fv(u.uVP, false, VP);
-    gl.uniform4f(u.uBox, 15, -165, 500, 455);
+    gl.uniform4f(u.uBox, 15, -202, 560, 590);
     gl.bindVertexArray(vG);
     gl.drawElements(gl.TRIANGLES, ix.length, gl.UNSIGNED_INT, 0);
     gl.enable(gl.BLEND);
@@ -1485,6 +1519,7 @@ function Field(cv, opt) {
     gl.uniformMatrix4fv(u.uVP, false, VP);
     gl.uniform1f(u.uSel, r);
     gl.uniform1f(u.uAny, r >= 0 ? 1 : 0);
+    gl.uniform1f(u.uLay, self.layer);
     gl.bindVertexArray(vP);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, pads.length / 8);
     gl.blendFunc(gl.ONE, gl.ONE);
