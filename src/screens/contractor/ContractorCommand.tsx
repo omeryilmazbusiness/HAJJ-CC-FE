@@ -111,7 +111,7 @@ function Ticker({ label, col, items }: any) {
 export function ContractorCommand(shell: ShellProps) {
   const eng = useEngine(() => new ContractorCommandEngine({ lang: shell.lang, onToggleLang: () => shell.onToggleLang() }));
   if (eng.state.lang !== undefined && eng.state.lang !== shell.lang) eng.state.lang = shell.lang;
-  const { ann, bust, c, closePop, dir, fSecs, groups, menuOpen, noRows, onExport, onQ, openCompany, openProfile, pop, q, qrD, rem, rootSty, roster, secOn, t, toast, toggleMenu } = eng.renderVals();
+  const { ann, bust, c, closePop, dir, fSecs, menuOpen, noRows, onExport, onQ, openCompany, openProfile, pop, q, qrD, rem, rootSty, roster, secOn, t, toast, toggleMenu } = eng.renderVals();
   return (
     <Stage className="sc-contractor" onNavigate={shell.onNavigate}>
       <div dir={dir} className={dir} style={css(rootSty)}>
@@ -128,11 +128,11 @@ export function ContractorCommand(shell: ShellProps) {
                 <div role="group" aria-label={t.fSec}><span className="clb">{t.fSec}</span><div className="cfr">{fSecs.map((f: any) => <button key={f.t} type="button" className={`cq ${f.cls}`} aria-pressed={f.pr} onClick={f.on}>{f.t}</button>)}</div></div>
               </div>
             )}
-            <div className="cqs" role="group" aria-label={t.quick}>{groups.map((g: any) => <button key={g.t} type="button" className={`cq${g.sel ? ' on' : ''}`} aria-pressed={g.sel} onClick={g.on} style={{ '--c': g.col } as any}>{g.t}</button>)}</div>
             <div className="crs">
               {roster.map((g: any) => (
                 <section key={g.t} aria-label={g.t} style={{ '--c': g.col } as any}>
-                  <h2 className="cgh">{g.t}<span>{g.n}</span></h2>
+                  <h2><button type="button" className="cgh" aria-expanded={g.open} onClick={g.on}>{g.t}<span>{g.n}</span><Icon d="M6 15l6-6 6 6" size={16} /></button></h2>
+                  <div className={`cgb${g.open ? ' open' : ''}`} inert={!g.open}><div>
                   {g.rows.map((r: any) => (
                     <button key={r.name} type="button" className={r.cls} aria-pressed={r.pr} onClick={r.on}>
                       <i className="cd" title={r.stT} style={css(`background:${r.col}`)} />
@@ -140,6 +140,7 @@ export function ContractorCommand(shell: ShellProps) {
                       {r.ovd && <span className="cro" title={`${r.ovn} ${t.overdue}`} aria-label={`${r.ovn} ${t.overdue}`}><Icon d="M12 7v5l3 2M21 12a9 9 0 11-18 0 9 9 0 0118 0z" size={14} />{r.ovn}</span>}
                     </button>
                   ))}
+                  </div></div>
                 </section>
               ))}
               {noRows && <p className="cem">{t.none}</p>}
