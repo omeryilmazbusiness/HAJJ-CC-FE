@@ -3,6 +3,10 @@
 /** TasksBoard engine — ported 1:1 from design artboard 06. All data in this module is MOCK data. */
 import { DCLogic } from '../../dc/DCLogic';
 
+/** Task type per task: c = Cahiziye, i = Imtithal, q = Quality & Quantity. */
+const TRK = { 'T-2032': 'c', 'T-2038': 'c', 'T-2039': 'c', 'T-2044': 'c', 'T-2036': 'i', 'T-2037': 'i', 'T-2040': 'i', 'T-2045': 'i', 'T-2050': 'i', 'T-2051': 'i', 'T-2041': 'q', 'T-2043': 'q', 'T-2046': 'q', 'T-2034': 'q', 'T-2035': 'q', 'T-2047': 'q', 'T-2033': 'c', 'T-2030': 'i', 'T-2029': 'q', 'T-2027': 'q' };
+const GT = { c: ['Cahiziye', 'الجاهزية', 'Site / tent readiness', '#38BDF8'], i: ['Imtithal', 'الامتثال', 'Ministry · Nusuk & Kidamah compliance', '#F59E0B'], q: ['Q&Q', 'الجودة والكمية', 'Quality & Quantity standards', '#34D399'] };
+
 export class TasksBoardEngine extends DCLogic {
 constructor(props) {
 super(props);
@@ -11,7 +15,7 @@ this.setSp = (el) => { if (el) { this.spStart(); } else { this.spStop(); } };
 this.kan = null; this._kraf = 0; this._hov = false; this._ke = 0;
 this.setKan = (el) => { this.kan = el || null; if (this._kraf) { cancelAnimationFrame(this._kraf); this._kraf = 0; } if (!el) return; el.onmouseenter = () => { this._hov = true; }; el.onmouseleave = () => { this._hov = false; }; el.addEventListener('wheel', (ev) => { const v = ev.target && ev.target.closest ? ev.target.closest('.spkview') : null; if (!v) return; const s = v.firstElementChild; if (!s) return; const max = Math.max(0, s.scrollHeight - v.clientHeight); if (max <= 0) return; ev.preventDefault(); const pp = Math.max(0, Math.min(1, (this._ke - 3000) / 17000)); const au = max * pp; const dy = ev.deltaMode === 1 ? ev.deltaY * 32 : ev.deltaY; v._mo = Math.max(-au, Math.min(max - au, (v._mo || 0) + dy)); }, { passive: false }); let last = 0; const tick = (ts) => { if (!this.kan) { this._kraf = 0; return; } const dt = last ? Math.min(64, ts - last) : 0; last = ts; try { this.spKanTick(dt); } catch (e) {} this._kraf = requestAnimationFrame(tick); }; this._kraf = requestAnimationFrame(tick); };
 this.state = {
-view: 'spot', pf: false, spIss: '', pfTab: 'ov', pfDraft: null, pfNew: { name: '', phone: '' }, pfDel: false, pfErr: '', pfNote: '', pfToast: '', spTf: 'all', spPop: '', spI: 0, spPlay: true, spPar: 0, spOpen: { 'Abdulaziz Al-Rashidi': true, 'Khalid Al-Mutairi': true }, spQ: '', spFo: false, spFs: 'all', spFr: 'all', spFt: 'all', spFi: 'all', menu: false, cmp: 'none', fPlan: { 'Ahead': 0, 'On track': 0, 'Slightly behind': 0, 'Behind': 0, 'Not started': 0, 'Completed': 0 }, tMenu: false, tF: { late: 0, prog: 0, done: 0, blk: 0, pend: 0 }, q: '', exp: {}, det: '', sec: 'overview', tentPop: '', imp: '', fileName: '', rows: [], flash: 0,
+view: 'spot', pf: false, spIss: '', pfTab: 'ov', pfDraft: null, pfNew: { name: '', phone: '' }, pfDel: false, pfErr: '', pfNote: '', pfToast: '', spTf: 'all', spPop: '', spI: 0, spPlay: true, spPar: 0, spOpen: { 'Abdulaziz Al-Rashidi': true, 'Khalid Al-Mutairi': true }, spQ: '', spFo: false, spFs: 'all', spFr: 'all', spFt: 'all', spFi: 'all', menu: false, cmp: '', fPlan: { 'Ahead': 0, 'On track': 0, 'Slightly behind': 0, 'Behind': 0, 'Not started': 0, 'Completed': 0 }, tF: '', byStatus: { c: false, i: false, q: false }, cmts: {}, q: '', det: '', sec: 'overview', tentPop: '', imp: '', fileName: '', rows: [], flash: 0,
 fSector: 'All',
 fStatus: { 'Opened': 0, 'In Progress': 0, 'Blocked': 0, 'Done': 0 },
 fRole: { Supervisor: 0, Manager: 0 },
@@ -73,12 +77,7 @@ else if (dl >= 5) { state = 'Ahead'; sc = '#34D399'; }
 else if (dl >= -5) { state = 'On track'; sc = '#34D399'; }
 else if (dl > -20) { state = 'Slightly behind'; sc = '#F59E0B'; }
 else { state = 'Behind'; sc = '#FB7185'; }
-return {
-pg: pg, state: state, sc: sc,
-elSty: 'height:4px;border-radius:2px;background:#818CF8;width:' + t.el + '%',
-prSty: 'height:4px;border-radius:2px;background:' + sc + ';width:' + pg + '%',
-tickSty: 'position:absolute;top:-3px;width:2px;height:10px;border-radius:1px;background:#E2E8F0;left:' + Math.min(t.el, 99) + '%'
-};
+return { pg: pg, state: state, sc: sc };
 }
 genRows() {
 const src = [
@@ -194,8 +193,6 @@ const SB = { 'In Progress': 'cy', Blocked: 'red', Opened: 'gry', Done: 'grn' };
 const TD = { 'T-2032': ['Install the spare AC unit once it arrives from the supplier.', 'Camp 1 · Tent 087', 'high'], 'T-2034': ['Verify anchor points and guy-line tension across the sector.', 'Camp 3 · All tents', 'med'], 'T-2035': ['Restock hygiene kits and log quantities per tent block.', 'Camp 2 · All tents', 'med'], 'T-2036': ['Complete and submit the Ministry Nusuk readiness checklist.', 'Camp 1 · All tents', 'med'], 'T-2037': ['Mount and test battery lighting along the main aisle.', 'Camp 5 · All tents', 'high'], 'T-2038': ['Move the stacked supply crates away from the rear fire exit.', 'Camp 5 · Tent 118', 'crit'], 'T-2039': ['Reseal the leaking joint and dry the floor near the sleeping area.', 'Camp 2 · Tent 064', 'high'], 'T-2040': ['Check pressure and tags on every extinguisher in the camp row.', 'Camp 3 · Tent 031', 'high'], 'T-2041': ['Swap the failed compressor and confirm cooling holds at 24 °C.', 'Camp 1 · Tent 104', 'crit'], 'T-2043': ['Replace unlit exit signs and test the battery backup.', 'Camp 4 · Tent 140', 'high'], 'T-2044': ['Isolate the circuit, then replace the damaged cable run at the tent entrance.', 'Camp 7 · Tent 212', 'crit'], 'T-2045': ['Audit fire exits and signage across the camp.', 'Camp 4 · All tents', 'high'], 'T-2046': ['Inspect water tank levels, seals and chlorination logs.', 'Camp 5 · Tent 190', 'med'], 'T-2047': ['Re-test cooling output after the compressor replacement.', 'Camp 2 · Tent 064', 'med'], 'T-2050': ['Review and sign off the Mina contingency and evacuation plan.', 'Mina · All camps', 'high'], 'T-2051': ['Walk through readiness status for every sector lead.', 'Arafat · All camps', 'med'] };
 const PRI = { crit: ['M12 4l9 16H3zM12 10v4M12 17h.01', '#FB7185'], high: ['M6 12l6-6 6 6M6 19l6-6 6 6', '#F59E0B'], med: ['M6 9h12M6 15h12', '#94A3B8'] };
 const tasks0 = cur0.tasks.map((t, ti) => { const blk = !!t.issue; const pc = t.ovd ? '#FB7185' : (t.pct >= 70 ? '#34D399' : (t.pct >= 35 ? '#38BDF8' : '#F59E0B')); const iss = cur0.issues.find((x) => x.id === t.issue); const td = TD[t.id] || (t.desc ? [t.desc, t.loc, t.pri] : ['Assigned field task.', cur0.scope, 'med']); const pr = PRI[td[2]]; return { priL: ({ crit: 'Critical', high: 'High', med: 'Medium' })[td[2]] || 'Medium', k0: t.trk, cls: 'spt' + (blk ? ' blk' : ''), dly: (ti * 1.3).toFixed(1), desc: td[0], loc: td[1], pd: pr[0], pcl: pr[1], id: t.id, title: t.title, status: t.status, sb: SB[t.status] || 'gry', ovd: t.ovd, sla: t.sla, left: t.left, slaCol: t.ovd ? '#FB7185' : (/m left/.test(t.left) ? '#F59E0B' : '#94A3B8'), pct: t.pct, pcol: pc, flag: blk, flagTxt: blk ? 'Tied to unresolved issue ' + t.issue + (iss ? ' · ' + iss.tag : '') : '' }; });
-const TRK = { 'T-2032': 'c', 'T-2038': 'c', 'T-2039': 'c', 'T-2044': 'c', 'T-2036': 'i', 'T-2037': 'i', 'T-2040': 'i', 'T-2045': 'i', 'T-2050': 'i', 'T-2051': 'i', 'T-2041': 'q', 'T-2043': 'q', 'T-2046': 'q', 'T-2034': 'q', 'T-2035': 'q', 'T-2047': 'q' };
-const GT = { c: ['Cahiziye', 'الجاهزية', 'Site / tent readiness', '#38BDF8'], i: ['Imtithal', 'الامتثال', 'Ministry · Nusuk & Kidamah compliance', '#F59E0B'], q: ['Q&Q', 'الجودة والكمية', 'Quality & Quantity standards', '#34D399'] };
 const tasks = tasks0; const KC = {}; ['c', 'i', 'q'].forEach((k) => { const g = tasks0.filter((t) => (t.k0 || TRK[t.id] || 'c') === k).filter((t) => st.spTf === 'all' || (st.spTf === 'prog' ? t.status === 'In Progress' : t.status === 'Blocked')).map((t) => Object.assign(t, { open: () => this.setState({ spPop: t.id }), cls: 'spkc' + (t.flag ? ' blk' : ''), trk: GT[k][0], trc: GT[k][3] })); KC[k] = { label: GT[k][0], ar: GT[k][1], sub: GT[k][2], col: GT[k][3], n: String(g.length), none: g.length === 0, tasks: g }; });
 const n = cur0.issues.length;
 const rep = P.find((x) => x.name === cur0.reports);
@@ -308,181 +305,94 @@ del: st.pfDel, delAsk: () => this.setState({ pfDel: true }), delNo: () => this.s
 renderVals() {
 const s = this.state;
 const PEOPLE = { 'Ahmet K.': 'Manager', 'Mahmoud S.': 'Manager', 'Omar F.': 'Manager', 'Ali H.': 'Supervisor', 'Sara M.': 'Supervisor' };
-const circ = 'M3 12a9 9 0 1018 0 9 9 0 10-18 0z';
-const PR = {
-Critical: { c: '#FB7185', d: 'M12 3l10 18H2L12 3zM12 10v5M12 18v.5' },
-High: { c: '#F59E0B', d: 'M7 11l5-5 5 5M7 18l5-5 5 5' },
-Medium: { c: '#94A3B8', d: 'M5 9h14M5 15h14' },
-Low: { c: '#64748B', d: circ + 'M8 12h8' }
-};
-const RK = { Manager: { c: '#38BDF8', d: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z' }, Supervisor: { c: '#F59E0B', d: 'M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5L3 8z' } };
+const PC = { Critical: '#FB7185', High: '#F59E0B', Medium: '#94A3B8', Low: '#64748B' };
+const PORD = Object.keys(PC);
+const SC = { 'Blocked': '#FB7185', 'In Progress': '#38BDF8', 'Opened': '#94A3B8', 'Done': '#34D399' };
+const SORD = Object.keys(SC);
+const TS = { late: ['Delayed', '#F59E0B'], blk: ['Blocked', '#FB7185'], prog: ['In progress', '#38BDF8'], pend: ['Pending', '#94A3B8'], done: ['Done', '#34D399'] };
+const nameOf = (k) => (k === 'q' ? 'Quality & Quantity' : GT[k][0]);
+const trkOf = (t) => t.trk || TRK[t.id] || 'c';
+const locOf = (t) => t.camp + (t.tent ? ' · Tent ' + t.tent : '');
 const anyOf = (o) => Object.keys(o).some((k) => o[k]);
-const q = (s.q || '').toLowerCase();
-const vis = (t) => {
+const q = s.q.trim().toLowerCase();
+const all = s.tasks.map((t) => { const st = this.statusOf(t); return { t: t, st: st, pg: this.progOf(t, st) }; });
+const vis = all.filter(({ t, st, pg }) => {
 if (s.fSector !== 'All' && t.sector !== s.fSector) return false;
-if (anyOf(s.fStatus) && !s.fStatus[this.statusOf(t)]) return false;
+if (anyOf(s.fStatus) && !s.fStatus[st]) return false;
 if (anyOf(s.fPrio) && !s.fPrio[t.prio]) return false;
-if (anyOf(s.fPlan) && !s.fPlan[this.progOf(t, this.statusOf(t)).state]) return false;
+if (anyOf(s.fPlan) && !s.fPlan[pg.state]) return false;
 if (anyOf(s.fWho) && !s.fWho[t.who]) return false;
 if (anyOf(s.fRole) && !(t.who && s.fRole[PEOPLE[t.who]])) return false;
-if (q && (t.title + ' ' + t.id + ' ' + t.desc).toLowerCase().indexOf(q) < 0) return false;
-return true;
-};
-const mk = (t) => {
-const pr = PR[t.prio];
-const role = PEOPLE[t.who] || '';
-const rk = RK[role] || RK.Manager;
-const st = this.statusOf(t);
-const pg = this.progOf(t, st);
-const state = pg.state, sc = pg.sc;
-const expd = !!s.exp[t.id];
-const crit = t.prio === 'Critical';
+return !q || (t.title + ' ' + t.id + ' ' + t.desc).toLowerCase().indexOf(q) >= 0;
+});
+const mk = ({ t, st, pg }) => ({
+id: t.id, title: t.title, st: st, col: SC[st], loc: locOf(t), crit: t.prio === 'Critical' && st !== 'Done', pr: pg.pg,
+left: st === 'Done' ? '' : t.left.replace(' left', ''), ovd: /^Overdue/.test(t.left),
+open: () => this.setState({ det: t.id, sec: 'overview', tentPop: '', tF: '' })
+});
+// Default order: open work by priority, finished work last. By status: one group per status, most urgent status first.
+const byPrio = (a, b) => (a.st === 'Done') - (b.st === 'Done') || PORD.indexOf(a.t.prio) - PORD.indexOf(b.t.prio);
+const cols = ['c', 'i', 'q'].map((k) => {
+const list = vis.filter((x) => trkOf(x.t) === k).sort(byPrio);
+const on = s.byStatus[k];
 return {
-id: t.id, title: t.title, desc: t.desc, sector: t.sector, loc: t.camp + (t.tent ? ' · Tent ' + t.tent : ' · All tents'),
-pc: pr.c, pd: pr.d, pl: t.prio + ' priority',
-has: !!t.who, none: !t.who, who: t.who, role: role, rc: rk.c, rd: rk.d,
-reason: !!t.reason, reasonTxt: t.reason || '',
-sla: t.sla, left: t.left, state: state, stc: sc, pcol: sc, el: t.el, pr: pg.pg, elSty: pg.elSty, prSty: pg.prSty, tickSty: pg.tickSty,
-open: () => this.setState({ det: t.id, sec: 'overview', tentPop: '', tMenu: false, tF: { late: 0, prog: 0, done: 0, blk: 0, pend: 0 } }),
-toggle: () => { const e = Object.assign({}, this.state.exp); e[t.id] = e[t.id] ? 0 : 1; this.setState({ exp: e }); },
-expStr: expd ? 'true' : 'false',
-chevSty: 'transition:transform .2s ease;transform:rotate(' + (expd ? '180' : '0') + 'deg)',
-barsSty: 'overflow:hidden;transition:max-height .25s ease,opacity .2s ease;max-height:' + (expd ? '100px' : '0') + ';opacity:' + (expd ? '1' : '0'),
-cardSty: 'display:block;text-decoration:none;color:inherit;padding:16px;border-radius:14px;margin-bottom:12px;background:rgba(255,255,255,0.04);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:' + (crit ? '0 0 0 1px rgba(251,113,133,0.2),0 0 22px rgba(251,113,133,0.2)' : '0 8px 24px rgba(0,0,0,0.35)') + ';border:1px solid ' + (crit ? 'rgba(251,113,133,0.7)' : 'rgba(255,255,255,0.08)'),
-aria: t.id + ', ' + t.title + ', ' + t.camp + (t.tent ? ', Tent ' + t.tent : '') + ', ' + t.prio + ' priority'
-};
-};
-const CHK = circ + 'M8 12.5l2.7 2.7L16 9.5';
-const CLK = circ + 'M12 7v5l3 2';
-const ALR = 'M12 3l10 18H2L12 3zM12 10v5M12 18v.5';
-const HRG = 'M6 3h12M6 21h12M7 3v3.5c0 2 2 3.2 5 5.5-3 2.3-5 3.5-5 5.5V21M17 3v3.5c0 2-2 3.2-5 5.5 3 2.3 5 3.5 5 5.5V21';
-const BLK = circ + 'M5.6 5.6l12.8 12.8';
-const TS = {
-done: { d: CHK, c: '#34D399', l: 'Done', bg: 'rgba(52,211,153,0.07)', bd: 'rgba(52,211,153,0.35)' },
-prog: { d: CLK, c: '#F59E0B', l: 'In progress', bg: 'rgba(245,158,11,0.08)', bd: 'rgba(245,158,11,0.4)' },
-late: { d: ALR, c: '#FB923C', l: 'Delayed', bg: 'rgba(251,146,60,0.08)', bd: 'rgba(251,146,60,0.55)' },
-blk: { d: BLK, c: '#FB7185', l: 'Blocked', bg: 'rgba(251,113,133,0.08)', bd: 'rgba(251,113,133,0.55)' },
-pend: { d: HRG, c: '#94A3B8', l: 'Pending', bg: 'rgba(255,255,255,0.03)', bd: 'rgba(255,255,255,0.1)' }
-};
-const SD = { 'Opened': { c: '#38BDF8', d: circ + 'M9.5 12a2.5 2.5 0 105 0 2.5 2.5 0 10-5 0z' }, 'In Progress': { c: '#F59E0B', d: CLK }, 'Blocked': { c: '#FB7185', d: BLK }, 'Done': { c: '#34D399', d: CHK } };
-const dt = s.det ? s.tasks.filter((x) => x.id === s.det)[0] : null;
-const dtn = dt ? this.tentsOf(dt) : [];
-const stNow = dt ? this.statusOf(dt) : 'Opened';
-const pgNow = dt ? this.progOf(dt, stNow) : { pg: 0, state: '', sc: '#94A3B8', elSty: '', prSty: '', tickSty: '' };
-const cc = (k) => dtn.filter((x) => x.k === k).length;
-const started = dtn.filter((x) => x.k === 'prog' || x.k === 'done' || x.k === 'late').length;
-const dRole = dt ? (PEOPLE[dt.who] || '') : '';
-const dRk = RK[dRole] || RK.Manager;
-const dPr = dt ? PR[dt.prio] : PR.Medium;
-const m = dt ? {
-id: dt.id, title: dt.title, desc: dt.desc, loc: dt.camp + (dt.tent ? ' · Tent ' + dt.tent : ' · All tents'), sector: dt.sector, camp: dt.camp, nTents: dtn.length, sla: dt.sla, left: dt.left,
-prio: dt.prio + ' priority', pc: dPr.c, pd: dPr.d, state: stNow, stc: SD[stNow].c, std: SD[stNow].d,
-has: !!dt.who, none: !dt.who, who: dt.who, role: dRole, rc: dRk.c, rd: dRk.d,
-el: dt.el, pr: pgNow.pg, elSty: pgNow.elSty, prSty: pgNow.prSty, tickSty: pgNow.tickSty, pcol: pgNow.sc, prState: pgNow.state,
-ruleTxt: 'In Progress as soon as one tent has started. Done only when all ' + dtn.length + ' tents are done. Blocked only when all ' + dtn.length + ' tents are blocked. Right now ' + started + ' of ' + dtn.length + ' tents have started, so the task is ' + stNow + '.',
-qms: 'QMS-0' + (parseInt(dt.id.slice(2), 10) - 1646) + ' · ' + dt.title
-} : { id: '', title: '', desc: '', loc: '', sector: '', camp: '', nTents: 0, sla: '', left: '', prio: '', pc: '#94A3B8', pd: '', state: '', stc: '#94A3B8', std: '', has: false, none: true, who: '', role: '', rc: '#38BDF8', rd: '', el: 0, pr: 0, elSty: '', prSty: '', tickSty: '', pcol: '#94A3B8', prState: '', ruleTxt: '', qms: '' };
-const tFcnt = (k) => dtn.filter((x) => x.k === k).length;
-const tAny = Object.keys(s.tF).some((k) => s.tF[k]);
-const dTents = dtn.filter((x) => !tAny || s.tF[x.k]).map((x) => {
-const z = TS[x.k];
-const open = x.k !== 'done';
-const on = s.tentPop === x.n;
-return {
-n: x.n, sla: dt.sla, timer: x.timer, col: z.c, d: z.d, stLabel: z.l,
-aria: 'Tent ' + x.n + ', ' + z.l + ', ' + x.pct + '% complete' + (open ? ', show reason' : ''),
-pressed: on ? 'true' : 'false',
-sty: 'position:relative;height:104px;border-radius:12px;padding:0;text-align:left;font-family:inherit;color:inherit;background:' + z.bg + ';border:1px solid ' + z.bd + ';cursor:' + (open ? 'pointer' : 'default') + ';box-shadow:' + (on ? '0 0 0 2px #38BDF8' : '0 1px 2px rgba(0,0,0,0.4)'),
-barSty: 'display:block;height:100%;border-radius:2px;width:' + x.pct + '%;background:' + z.c,
-pick: () => { if (open) this.setState({ tentPop: x.n }); }
+key: k, label: nameOf(k), col: GT[k][3], n: list.length, byStatus: on,
+toggle: () => this.setState({ byStatus: Object.assign({}, this.state.byStatus, { [k]: !this.state.byStatus[k] }) }),
+groups: on ? SORD.map((st) => ({ st: st, col: SC[st], rows: list.filter((x) => x.st === st).map(mk) })).filter((g) => g.rows.length) : [{ st: '', col: '', rows: list.map(mk) }]
 };
 });
-const pt = dtn.filter((x) => x.n === s.tentPop && x.k !== 'done')[0];
-const pz = pt ? TS[pt.k] : TS.pend;
-const RAIL = [['Overview', circ + 'M12 11v5M12 8v.5', 'overview'], ['Tents', 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z', 'tents'], ['Timeline', CLK, 'tl'], ['Activity', 'M4 5h16v11H9l-5 4V5z', 'act'], ['QMS ticket', 'M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1', 'qms']];
-const rail = RAIL.map((r) => ({ label: r[0], d: r[1], pressed: s.sec === r[2] ? 'true' : 'false', on: () => this.setState({ sec: r[2], tentPop: '' }), sty: 'width:48px;height:48px;border-radius:12px;border:0;cursor:pointer;display:flex;align-items:center;justify-content:center;' + (s.sec === r[2] ? 'color:#38BDF8;background:rgba(56,189,248,0.14)' : 'color:#64748B;background:transparent') }));
-const tline = dt ? [
-{ d: 'M12 5v14M5 12h14', col: '#38BDF8', t: 'Task created by General Manager', m: 'Today 07:12' },
-{ d: 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c0-4 3.6-6 8-6s8 2 8 6', col: '#38BDF8', t: dt.who ? 'Assigned to ' + dt.who : 'Waiting for assignment', m: 'Today 07:14' },
-{ d: CLK, col: '#F59E0B', t: started + ' of ' + dtn.length + ' tents started', m: 'Updated from tent states' },
-{ d: SD[stNow].d, col: SD[stNow].c, t: 'Task status derived: ' + stNow, m: 'Automatic' }
-] : [];
-const acts = dt ? [
-{ ini: dt.who ? dt.who.split(' ').map((w) => w[0]).join('') : '?', who: dt.who || 'Unassigned', time: '10:05', txt: 'Started with the first tents. I will update the tent states as each one is verified.' },
-{ ini: 'GM', who: 'General Manager', time: '10:20', txt: 'Please keep the delayed tents flagged with a clear reason.' }
-] : [];
-const L = { 'Opened': [], 'In Progress': [], 'Blocked': [], 'Done': [] };
-let shown = 0;
-s.tasks.forEach((t) => { if (vis(t)) { shown++; L[this.statusOf(t)].push(mk(t)); } });
+
+const cur = all.find((x) => x.t.id === s.det);
+let m = null;
+if (cur) {
+const { t, st, pg } = cur; const tents = this.tentsOf(t);
+const tent = tents.find((x) => x.n === s.tentPop);
+const started = tents.filter((x) => x.k === 'prog' || x.k === 'done' || x.k === 'late').length;
+m = {
+id: t.id, title: t.title, desc: t.desc, st: st, stc: SC[st], type: nameOf(trkOf(t)), typeCol: GT[trkOf(t)][3], reason: t.reason || '',
+pr: pg.pg, el: t.el, plan: pg.state, planCol: pg.sc, sec: s.sec,
+facts: [['Priority', t.prio, PC[t.prio]], ['Assignee', t.who || 'Unassigned'], ['Location', t.sector + ' · ' + locOf(t)], ['SLA', t.sla], [st === 'Done' ? 'Result' : 'Time left', t.left.replace(' left', ''), /^Overdue/.test(t.left) ? '#FB7185' : ''], ['Tents', String(tents.length)]],
+tabs: [['overview', 'Overview'], ['tents', 'Tents'], ['tl', 'Timeline'], ['act', 'Activity']].map((r) => ({ key: r[0], label: r[1], on: s.sec === r[0], go: () => this.setState({ sec: r[0], tentPop: '' }) })),
+counts: Object.keys(TS).map((k) => ({ key: k, label: TS[k][0], col: TS[k][1], n: tents.filter((x) => x.k === k).length, on: s.tF === k, go: () => this.setState({ tF: this.state.tF === k ? '' : k, tentPop: '' }) })).filter((c) => c.n),
+tents: tents.filter((x) => !s.tF || x.k === s.tF).map((x) => ({ n: x.n, col: TS[x.k][1], label: TS[x.k][0], timer: x.k === 'pend' ? 'Pending' : x.timer, pct: x.pct, on: s.tentPop === x.n, why: !!x.reason, pick: () => this.setState({ tentPop: this.state.tentPop === x.n ? '' : x.n }) })),
+tent: tent ? { n: tent.n, col: TS[tent.k][1], label: TS[tent.k][0], reason: tent.reason } : null,
+tline: [['Task created', 'Today 07:12'], [t.who ? 'Assigned to ' + t.who : 'Waiting for assignment', 'Today 07:14'], [started + ' of ' + tents.length + ' tents started', ''], [st, 'Now']],
+acts: [{ who: t.who || 'Unassigned', time: '10:05', txt: 'Started with the first tents. I will update the tent states as each one is verified.' }, { who: 'General Manager', time: '10:20', txt: 'Please keep the delayed tents flagged with a clear reason.' }].slice(started ? 0 : 2).concat(s.cmts[t.id] || []),
+comment: (txt) => { const c = this.state.cmts; const d = new Date(); this.setState({ cmts: Object.assign({}, c, { [t.id]: (c[t.id] || []).concat({ who: 'You', time: ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2), txt: txt }) }) }); },
+qms: 'QMS-0' + (parseInt(t.id.slice(2), 10) - 1646),
+close: () => this.setState({ det: '', tentPop: '' })
+};
+}
+
 const cmpList = [];
-if (s.cmp !== 'none') {
-const vt = s.tasks.filter((t) => vis(t));
-const sum = (arr, label) => { if (!arr.length) return; const ex = Math.round(arr.reduce((a, t) => a + t.el, 0) / arr.length); const ac = Math.round(arr.reduce((a, t) => a + this.progOf(t, this.statusOf(t)).pg, 0) / arr.length); const d = ac - ex; cmpList.push({ label: label, n: arr.length + (arr.length === 1 ? ' task' : ' tasks'), ex: ex, ac: ac, dTxt: (d >= 0 ? '+' : '') + d + '%', dc: d >= -5 ? '#34D399' : d > -20 ? '#F59E0B' : '#FB7185' }); };
-if (s.cmp === 'tasks') sum(vt, 'All tasks');
-else ['Ahmet K.', 'Mahmoud S.', 'Omar F.', 'Ali H.', 'Sara M.'].forEach((n) => sum(vt.filter((t) => t.who === n), n));
-}
-const mkOpt = (grp, key, label, type) => ({
-id: 'g-' + grp + '-' + key.replace(/[^A-Za-z]/g, '_'), name: 'g-' + grp, type: type, label: label,
-checked: type === 'radio' ? s.fSector === key : !!s[grp][key],
-toggle: () => {
-if (type === 'radio') { this.setState({ fSector: key }); return; }
-const g = Object.assign({}, this.state[grp]); g[key] = g[key] ? 0 : 1; const o = {}; o[grp] = g; this.setState(o);
-}
-});
-const mkAll = (grp, label) => ({ id: 'g-' + grp + '-all', name: 'g-' + grp + '-all', type: 'checkbox', label: label, checked: !anyOf(s[grp]), toggle: () => { const g = {}; Object.keys(this.state[grp]).forEach((k) => { g[k] = 0; }); const o = {}; o[grp] = g; this.setState(o); } });
-const cnt = (o) => Object.keys(o).filter((k) => o[k]).length;
-const fCount = (s.fSector !== 'All' ? 1 : 0) + cnt(s.fStatus) + cnt(s.fRole) + cnt(s.fPrio) + cnt(s.fWho) + cnt(s.fPlan) + (s.cmp !== 'none' ? 1 : 0);
-const setRow = (i, f) => (e) => { const r = this.state.rows.slice(); const n = Object.assign({}, r[i]); n[f] = e && e.target ? e.target.value : ''; if (f === 'camp') n.who = this.mgr(n.camp); r[i] = n; this.setState({ rows: r }); };
-const optsOf = (vals, cur) => vals.map((v) => ({ v: v, sel: v === cur }));
-const rows = s.rows.map((r, i) => ({
-n: i + 1, title: r.title, desc: r.desc, tent: r.tent,
-prioOpts: optsOf(['Critical', 'High', 'Medium', 'Low'], r.prio),
-campOpts: optsOf(['Camp 1', 'Camp 2', 'Camp 3', 'Camp 4', 'Camp 5', 'Camp 6', 'Camp 7'], r.camp),
-slaOpts: optsOf(['2h', '4h', '6h', '12h', '24h', '48h'], r.sla),
-whoOpts: optsOf(['Ahmet K.', 'Mahmoud S.', 'Omar F.'], r.who),
-onTitle: setRow(i, 'title'), onDesc: setRow(i, 'desc'), onTent: setRow(i, 'tent'), onPrio: setRow(i, 'prio'), onCamp: setRow(i, 'camp'), onSla: setRow(i, 'sla'), onWho: setRow(i, 'who'),
-remove: () => { const r2 = this.state.rows.slice(); r2.splice(i, 1); this.setState({ rows: r2 }); }
-}));
+const sum = (arr, label) => { if (!arr.length) return; const avg = (f) => Math.round(arr.reduce((a, x) => a + f(x), 0) / arr.length); const ex = avg((x) => x.t.el), ac = avg((x) => x.pg.pg), d = ac - ex; cmpList.push({ label: label, ex: ex, ac: ac, d: (d > 0 ? '+' : '') + d + '%', col: d >= -5 ? '#34D399' : d > -20 ? '#F59E0B' : '#FB7185' }); };
+if (s.cmp === 'tasks') sum(vis, 'All tasks');
+if (s.cmp === 'who') Object.keys(PEOPLE).forEach((n) => sum(vis.filter((x) => x.t.who === n), n));
+
+const zero = (o) => Object.keys(o).reduce((a, k) => { a[k] = 0; return a; }, {});
+const MULTI = ['fStatus', 'fPrio', 'fPlan', 'fRole', 'fWho'];
+const multi = (grp, label) => ({ label: label, opts: Object.keys(s[grp]).map((k) => ({ label: k, on: !!s[grp][k], go: () => this.setState({ [grp]: Object.assign({}, this.state[grp], { [k]: this.state[grp][k] ? 0 : 1 }) }) })) });
+const single = (key, off, label, opts) => ({ label: label, opts: opts.map((o) => ({ label: o[1], on: s[key] === o[0], go: () => this.setState({ [key]: this.state[key] === o[0] ? off : o[0] }) })) });
+const fCount = MULTI.reduce((n, g) => n + Object.keys(s[g]).filter((k) => s[g][k]).length, 0) + (s.fSector !== 'All' ? 1 : 0) + (s.cmp ? 1 : 0);
+const setRow = (i, f) => (e) => { const v = e.target.value; this.setState((st) => ({ rows: st.rows.map((r, j) => (j !== i ? r : Object.assign({}, r, { [f]: v }, f === 'camp' ? { who: this.mgr(v) } : {}))) })); };
 return {
 ...this.spVals(),
-detOpen: !!dt, m: m, tents: dTents, rail: rail, tline: tline, acts: acts,
-c: { done: cc('done'), prog: cc('prog'), late: cc('late'), blk: cc('blk'), pend: cc('pend') },
-secOv: s.sec === 'overview', secTents: s.sec === 'tents', secTl: s.sec === 'tl', secAct: s.sec === 'act', secQms: s.sec === 'qms',
-hasPop: !!pt, pop: pt ? { n: pt.n, stLabel: pz.l, col: pz.c, d: pz.d, border: pz.bd, reason: pt.reason, sla: dt.sla, timer: pt.timer, pct: pt.pct } : { n: '', stLabel: '', col: '#94A3B8', d: '', border: 'rgba(255,255,255,0.1)', reason: '', sla: '', timer: '', pct: 0 },
-closePop: () => this.setState({ tentPop: '' }), closeDet: () => this.setState({ det: '', tentPop: '' }),
-onDetKey: (e) => { if (e && e.key === 'Escape') { if (this.state.tMenu) this.setState({ tMenu: false }); else if (this.state.tentPop) this.setState({ tentPop: '' }); else this.setState({ det: '' }); } },
-tMenu: s.tMenu, tMenuStr: s.tMenu ? 'true' : 'false', tHas: tAny, tCount: Object.keys(s.tF).filter((k) => s.tF[k]).length, tShown: dTents.length,
-toggleTMenu: () => this.setState({ tMenu: !this.state.tMenu }), closeTMenu: () => this.setState({ tMenu: false }),
-tClear: () => this.setState({ tF: { late: 0, prog: 0, done: 0, blk: 0, pend: 0 } }),
-tOpts: [{ id: 'tf-all', label: 'All Tents', n: dtn.length, d: circ, col: '#38BDF8', checked: !tAny, toggle: () => this.setState({ tF: { late: 0, prog: 0, done: 0, blk: 0, pend: 0 } }) }].concat([['late', 'Delayed / Late', '#FB923C', ALR], ['prog', 'In Progress', '#F59E0B', CLK], ['done', 'Done', '#34D399', CHK], ['blk', 'Blocked', '#FB7185', BLK], ['pend', 'Pending', '#94A3B8', HRG]].map((k) => ({ id: 'tf-' + k[0], label: k[1], n: tFcnt(k[0]), d: k[3], col: k[2], checked: !!s.tF[k[0]], toggle: () => { const g = Object.assign({}, this.state.tF); g[k[0]] = g[k[0]] ? 0 : 1; this.setState({ tF: g }); } }))),
-lOpen: L['Opened'], lProg: L['In Progress'], lBlk: L['Blocked'], lDone: L['Done'],
-nOpen: L['Opened'].length, nProg: L['In Progress'].length, nBlk: L['Blocked'].length, nDone: L['Done'].length,
-total: s.tasks.length, shown: shown, hasFilter: fCount > 0, fCount: fCount,
-menuOpen: s.menu, menuStr: s.menu ? 'true' : 'false',
-toggleMenu: () => this.setState({ menu: !this.state.menu }), closeMenu: () => this.setState({ menu: false }),
-clearAll: () => this.setState({ cmp: 'none', fPlan: { 'Ahead': 0, 'On track': 0, 'Slightly behind': 0, 'Behind': 0, 'Not started': 0, 'Completed': 0 }, fSector: 'All', fStatus: { 'Opened': 0, 'In Progress': 0, 'Blocked': 0, 'Done': 0 }, fRole: { Supervisor: 0, Manager: 0 }, fPrio: { Critical: 0, High: 0, Medium: 0, Low: 0 }, fWho: { 'Ahmet K.': 0, 'Mahmoud S.': 0, 'Omar F.': 0, 'Ali H.': 0, 'Sara M.': 0 } }),
-statusOpts: [mkAll('fStatus', 'All Statuses')].concat(['Opened', 'In Progress', 'Blocked', 'Done'].map((k) => mkOpt('fStatus', k, k, 'checkbox'))),
-prioOpts: [mkAll('fPrio', 'All Priorities')].concat(['Critical', 'High', 'Medium', 'Low'].map((k) => mkOpt('fPrio', k, k, 'checkbox'))),
-roleOpts: [mkAll('fRole', 'All Roles')].concat(['Supervisor', 'Manager'].map((k) => mkOpt('fRole', k, k, 'checkbox'))),
-sectorOpts: ['All', 'Arafat', 'Mina'].map((k) => mkOpt('fSector', k, k === 'All' ? 'All Sectors' : k, 'radio')),
-whoOpts: [mkAll('fWho', 'All Assignees')].concat(['Ahmet K.', 'Mahmoud S.', 'Omar F.', 'Ali H.', 'Sara M.'].map((k) => mkOpt('fWho', k, k + ' · ' + PEOPLE[k], 'checkbox'))),
-planOpts: [mkAll('fPlan', 'All Schedule States')].concat([['Ahead', 'Ahead of plan'], ['On track', 'On track'], ['Slightly behind', 'Slightly behind'], ['Behind', 'Behind plan'], ['Not started', 'Not started'], ['Completed', 'Completed']].map((k) => mkOpt('fPlan', k[0], k[1], 'checkbox'))),
-cmpOpts: [['none', 'No comparison'], ['tasks', 'All tasks'], ['managers', 'All managers']].map((k) => ({ id: 'g-cmp-' + k[0], name: 'g-cmp', type: 'radio', label: k[1], checked: s.cmp === k[0], toggle: () => this.setState({ cmp: k[0] }) })),
-hasCmp: s.cmp !== 'none' && cmpList.length > 0, cmpList: cmpList,
-onQ: (e) => this.setState({ q: e && e.target ? e.target.value : '' }),
-flash: s.flash > 0, flashTxt: s.flash + ' tasks created and assigned to managers', dismissFlash: () => this.setState({ flash: 0 }),
-impOpen: !!s.imp, isUpload: s.imp === 'upload', isReview: s.imp === 'review',
-openImport: () => this.setState({ imp: 'upload' }), closeImport: () => this.setState({ imp: '' }), backUpload: () => this.setState({ imp: 'upload' }),
-onKey: (e) => { if (e && e.key === 'Escape') this.setState({ imp: '' }); },
-onFile: (e) => { const f = e && e.target && e.target.files && e.target.files[0]; this.setState({ imp: 'review', rows: this.genRows(), fileName: f ? f.name : 'Q&Q_Hajj_Requests.xlsx' }); },
+cols: cols, m: m, cmpList: cmpList, total: s.tasks.length, shown: vis.length, fCount: fCount, q: s.q,
+filters: [multi('fStatus', 'Status'), multi('fPrio', 'Priority'), multi('fPlan', 'Schedule'), multi('fWho', 'Assignee'), multi('fRole', 'Role'), single('fSector', 'All', 'Sector', [['Arafat', 'Arafat'], ['Mina', 'Mina']]), single('cmp', '', 'Expected vs actual', [['tasks', 'All tasks'], ['who', 'By assignee']])],
+menuOpen: s.menu, toggleMenu: () => this.setState({ menu: !this.state.menu }), closeMenu: () => this.setState({ menu: false }),
+clearAll: () => this.setState(MULTI.reduce((a, g) => { a[g] = zero(this.state[g]); return a; }, { cmp: '', fSector: 'All' })),
+onQ: (e) => this.setState({ q: e.target.value }),
+flashTxt: s.flash ? s.flash + (s.flash === 1 ? ' task' : ' tasks') + ' created' : '', dismissFlash: () => this.setState({ flash: 0 }),
+imp: s.imp, fileName: s.fileName, openImport: () => this.setState({ imp: 'upload' }), closeImport: () => this.setState({ imp: '' }), backUpload: () => this.setState({ imp: 'upload' }),
+onFile: (e) => { const f = e.target.files && e.target.files[0]; if (f) this.setState({ imp: 'review', rows: this.genRows(), fileName: f.name }); },
 useSample: () => this.setState({ imp: 'review', rows: this.genRows(), fileName: 'Q&Q_Hajj_Requests.xlsx' }),
-rows: rows, rowCount: s.rows.length, noRows: s.rows.length === 0 ? 'true' : 'false', fileName: s.fileName,
+rows: s.rows.map((r, i) => ({ ...r, set: (f) => setRow(i, f), remove: () => this.setState((st) => ({ rows: st.rows.filter((_, j) => j !== i) })) })),
 approve: () => {
-const cur = this.state;
-if (!cur.rows.length) return;
-const base = 2045 + (cur.tasks.length - 14);
-const add = cur.rows.map((r, i) => ({ id: 'T-' + (base + i), title: r.title, desc: r.desc, sector: r.sector, camp: r.camp, tent: r.tent, prio: r.prio, spec: 'NNNNNNNNNNNN', who: r.who, sla: r.sla, el: 0, left: r.sla + ' left' }));
-this.setState({ tasks: add.concat(cur.tasks), imp: '', rows: [], flash: add.length });
+const st = this.state;
+if (!st.rows.length) return;
+const base = 2045 + (st.tasks.length - 14);
+const add = st.rows.map((r, i) => ({ id: 'T-' + (base + i), trk: 'q', title: r.title, desc: r.desc, sector: r.sector, camp: r.camp, tent: r.tent, prio: r.prio, spec: 'NNNNNNNNNNNN', who: r.who, sla: r.sla, el: 0, left: r.sla + ' left' }));
+this.setState({ tasks: add.concat(st.tasks), imp: '', rows: [], flash: add.length });
 }
 };
 }
