@@ -34,16 +34,20 @@
 .sc-contractor .cs input::placeholder{color:#64748B}
 .sc-contractor .cfb{position:relative;display:flex;align-items:center;justify-content:center;width:40px;height:42px;border-radius:10px;color:#7C8BA1}
 .sc-contractor .cfb:hover,.sc-contractor .cfb.on{color:#38BDF8}
-.sc-contractor .cfb b{position:absolute;top:4px;inset-inline-end:3px;font-size:11px;color:#38BDF8}
+.sc-contractor .cfb i{position:absolute;top:9px;inset-inline-end:6px;width:6px;height:6px;border-radius:50%;background:#38BDF8}
 .sc-contractor .cfp{display:flex;flex-direction:column;gap:12px;padding-top:16px;animation:contractor-rise .3s var(--ez) both}
 .sc-contractor .cfr,.sc-contractor .cqs{display:flex;flex-wrap:wrap;gap:4px 16px}
-.sc-contractor .cqs{padding:16px 0 10px;flex-wrap:nowrap;justify-content:space-between}
+.sc-contractor .cqs{display:grid;grid-template-columns:auto auto;justify-content:space-between;gap:2px 12px;padding:14px 0 6px}
 .sc-contractor .cq{height:30px;font-size:13px;font-weight:600;color:#7C8BA1;white-space:nowrap}
-.sc-contractor .cq b{margin-inline-start:6px;font-weight:500;opacity:.7}
-.sc-contractor .cq:hover{color:#E2E8F0}
 .sc-contractor .cq.on{color:#38BDF8}
+.sc-contractor .cqs .cq{text-align:start}
+.sc-contractor .cqs .cq.on{color:var(--c)}
+.sc-contractor .cq:hover{color:#E2E8F0}
 .sc-contractor .crs{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:2px;margin-inline-start:-12px}
-.sc-contractor .cr{flex:none;display:flex;align-items:center;gap:14px;min-height:64px;padding:0 12px;border-radius:12px;text-align:start}
+.sc-contractor .crs section{display:flex;flex-direction:column}
+.sc-contractor .cgh{display:flex;align-items:baseline;gap:8px;padding:12px 12px 6px;font-size:12px;line-height:16px;font-weight:600;color:var(--c)}
+.sc-contractor .cgh span{font-weight:500;color:#64748B}
+.sc-contractor .cr{flex:none;display:flex;align-items:center;gap:14px;min-height:54px;padding:0 12px;border-radius:12px;text-align:start}
 .sc-contractor .cr:hover{background:rgba(255,255,255,.03)}
 .sc-contractor .cr.on{background:linear-gradient(90deg,rgba(56,189,248,.13),rgba(56,189,248,0))}
 .sc-contractor .rtl .cr.on{background:linear-gradient(270deg,rgba(56,189,248,.13),rgba(56,189,248,0))}
@@ -66,6 +70,8 @@
 .sc-contractor .cav{background:radial-gradient(circle,rgba(125,211,252,.1),transparent 62%)}
 .sc-contractor .cav .clg{inset:54px;width:84px;height:84px;stroke:none;transition:transform .5s var(--ez)}
 .sc-contractor .cav:hover .clg{transform:scale(1.04)}
+.sc-contractor .cgl{display:flex;align-items:center;gap:18px;font-size:14px;line-height:18px}
+.sc-contractor .cgl b{font-weight:600}
 .sc-contractor .cid h1{margin-top:8px;font-size:42px;line-height:48px;text-wrap:balance;font-weight:700;letter-spacing:-.02em;color:#F8FAFC}
 .sc-contractor .rtl .cid h1{letter-spacing:0}
 .sc-contractor .crp{display:inline-flex;align-items:center;gap:12px;margin-top:16px;text-align:start}

@@ -111,7 +111,7 @@ function Ticker({ label, col, items }: any) {
 export function ContractorCommand(shell: ShellProps) {
   const eng = useEngine(() => new ContractorCommandEngine({ lang: shell.lang, onToggleLang: () => shell.onToggleLang() }));
   if (eng.state.lang !== undefined && eng.state.lang !== shell.lang) eng.state.lang = shell.lang;
-  const { activeN, activeT, ann, bust, c, closePop, dir, fSecs, fSts, menuOpen, noRows, onExport, onQ, openCompany, openProfile, pop, q, qas, qrD, rem, rootSty, rows, t, toast, toggleMenu } = eng.renderVals();
+  const { ann, bust, c, closePop, dir, fSecs, groups, menuOpen, noRows, onExport, onQ, openCompany, openProfile, pop, q, qrD, rem, rootSty, roster, secOn, t, toast, toggleMenu } = eng.renderVals();
   return (
     <Stage className="sc-contractor" onNavigate={shell.onNavigate}>
       <div dir={dir} className={dir} style={css(rootSty)}>
@@ -120,24 +120,27 @@ export function ContractorCommand(shell: ShellProps) {
           <aside className="cl" aria-label={t.rail}>
             <div className="cso">
               <label className="cs"><Icon d="M11 18a7 7 0 100-14 7 7 0 000 14zM20 20l-4-4" /><input type="text" value={q} placeholder={t.search} aria-label={t.search} onChange={onQ} /></label>
-              <button type="button" className={`cfb${menuOpen ? ' on' : ''}`} aria-expanded={menuOpen} aria-label={t.filterT} title={t.filterT} onClick={toggleMenu}><Icon d="M4 5h16l-6 7.5V19l-4-2v-4.5L4 5z" size={20} />{activeN > 0 && <b>{activeT}</b>}</button>
+              <button type="button" className={`cfb${menuOpen ? ' on' : ''}`} aria-expanded={menuOpen} aria-label={t.filterT} title={t.filterT} onClick={toggleMenu}><Icon d="M4 5h16l-6 7.5V19l-4-2v-4.5L4 5z" size={20} />{secOn && <i />}</button>
               <button type="button" className="cfb" aria-label={t.exportT} title={t.exportT} onClick={onExport}><Icon d="M12 4v11M7 10l5 5 5-5M5 20h14" size={20} /></button>
             </div>
             {menuOpen && (
               <div className="cfp">
-                {[[t.fSt, fSts], [t.fSec, fSecs]].map(([l, fs]: any) => (
-                  <div key={l} role="group" aria-label={l}><span className="clb">{l}</span><div className="cfr">{fs.map((f: any) => <button key={f.t} type="button" className={`cq ${f.cls}`} aria-pressed={f.pr} onClick={f.on}>{f.t}</button>)}</div></div>
-                ))}
+                <div role="group" aria-label={t.fSec}><span className="clb">{t.fSec}</span><div className="cfr">{fSecs.map((f: any) => <button key={f.t} type="button" className={`cq ${f.cls}`} aria-pressed={f.pr} onClick={f.on}>{f.t}</button>)}</div></div>
               </div>
             )}
-            <div className="cqs" role="group" aria-label={t.quick}>{qas.map((a: any) => <button key={a.t} type="button" className={a.cls} aria-pressed={a.pr} onClick={a.on}>{a.t}{a.n && <b>{a.n}</b>}</button>)}</div>
+            <div className="cqs" role="group" aria-label={t.quick}>{groups.map((g: any) => <button key={g.t} type="button" className={`cq${g.sel ? ' on' : ''}`} aria-pressed={g.sel} onClick={g.on} style={{ '--c': g.col } as any}>{g.t}</button>)}</div>
             <div className="crs">
-              {rows.map((r: any) => (
-                <button key={r.name} type="button" className={r.cls} aria-pressed={r.pr} onClick={r.on}>
-                  <i className="cd" title={r.stT} style={css(`background:${r.col}`)} />
-                  <span className="crx"><b>{r.name}</b><small>{r.spec}</small></span>
-                  {r.ovd && <span className="cro" title={`${r.ovn} ${t.overdue}`} aria-label={`${r.ovn} ${t.overdue}`}><Icon d="M12 7v5l3 2M21 12a9 9 0 11-18 0 9 9 0 0118 0z" size={14} />{r.ovn}</span>}
-                </button>
+              {roster.map((g: any) => (
+                <section key={g.t} aria-label={g.t} style={{ '--c': g.col } as any}>
+                  <h2 className="cgh">{g.t}<span>{g.n}</span></h2>
+                  {g.rows.map((r: any) => (
+                    <button key={r.name} type="button" className={r.cls} aria-pressed={r.pr} onClick={r.on}>
+                      <i className="cd" title={r.stT} style={css(`background:${r.col}`)} />
+                      <span className="crx"><b>{r.name}</b><small>{r.spec}</small></span>
+                      {r.ovd && <span className="cro" title={`${r.ovn} ${t.overdue}`} aria-label={`${r.ovn} ${t.overdue}`}><Icon d="M12 7v5l3 2M21 12a9 9 0 11-18 0 9 9 0 0118 0z" size={14} />{r.ovn}</span>}
+                    </button>
+                  ))}
+                </section>
               ))}
               {noRows && <p className="cem">{t.none}</p>}
             </div>
@@ -151,7 +154,7 @@ export function ContractorCommand(shell: ShellProps) {
                 <CompanyLogo id={c.key} />
               </button>
               <div className="cid">
-                <span className="cst" style={css(`color:${c.stCol}`)}><i />{c.stT}</span>
+                <div className="cgl"><b style={css(`color:${c.grp.col}`)}>{c.grp.t}</b><span className="cst" style={css(`color:${c.stCol}`)}><i />{c.stT}</span></div>
                 <h1>{c.co}</h1>
                 <button type="button" className="crp" aria-haspopup="dialog" aria-label={`${t.repT} · ${c.lead}`} onClick={openProfile}>
                   <img src={bust} alt="" />

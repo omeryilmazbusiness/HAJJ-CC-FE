@@ -14,12 +14,15 @@ he: { y: 2007, ad: ['Ibrahim Al Khalil Road, Makkah 24241', 'طريق إبراه
 tl: { y: 2015, ad: ['Logistics Zone, Jeddah 22312', 'المنطقة اللوجستية، جدة 22312'], ab: ['Moves, stores and sets up camp equipment before each season.', 'نقل وتخزين وتجهيز معدات المخيمات قبل كل موسم.'], sv: [['Warehousing and transport', 'التخزين والنقل'], ['Bay set-up', 'تجهيز المواضع'], ['Post-season recovery', 'استرجاع المعدات بعد الموسم']], it: [[['Storage racks', 'أرفف تخزين'], 320, 1], [['Bedding kits', 'أطقم فرش'], 95, 24], [['Handling trolleys', 'عربات مناولة'], 640, .2]] },
 bl: { y: 1989, ad: ['Al Hamra District, Jeddah 23323', 'حي الحمراء، جدة 23323'], ab: ['Civil works and permanent camp structures at large scale.', 'الأعمال المدنية وهياكل المخيمات الدائمة على نطاق واسع.'], sv: [['Civil and foundation works', 'الأعمال المدنية والأساسات'], ['Aluminium structures', 'هياكل الألمنيوم'], ['Egress gates', 'بوابات الإخلاء']], it: [[['Aluminium frames', 'إطارات ألمنيوم'], 5100, 1], [['Foundation kits', 'أطقم أساسات'], 890, 1], [['Egress gates', 'بوابات إخلاء'], 2400, .3]] },
 se: { y: 2000, ad: ['Field Grid Office, Mina 24246', 'مكتب الشبكة الميدانية، منى 24246'], ab: ['Grid connection, metering and power continuity for both sectors.', 'الربط بالشبكة والقياس واستمرارية الطاقة في القطاعين.'], sv: [['Grid connection', 'الربط بالشبكة'], ['Metering', 'القياس'], ['Outage response', 'الاستجابة للانقطاع']], it: [[['Transformers', 'محولات'], 145000, .02], [['Meter panels', 'لوحات عدادات'], 2800, .25], [['Floodlights', 'كشافات'], 1900, .5]] },
+zd: { y: 2010, ad: ['Al Naseem District, Makkah 24245', 'حي النسيم، مكة المكرمة 24245'], ab: ['Cooks, packs and serves hot meals for pilgrim camps, three times a day.', 'طهي وتغليف وتقديم الوجبات الساخنة لمخيمات الحجاج ثلاث مرات يوميًا.'], sv: [['Hot meal service', 'خدمة الوجبات الساخنة'], ['Cold chain and storage', 'سلسلة التبريد والتخزين'], ['Food safety checks', 'فحوص سلامة الغذاء']], it: [[['Packed meals', 'وجبات مغلفة'], 18, 90], [['Food warmers', 'حافظات طعام'], 1450, .2], [['Water cartons', 'كراتين مياه'], 14, 40]] },
+wf: { y: 2016, ad: ['Al Khumrah District, Jeddah 22531', 'حي الخمرة، جدة 22531'], ab: ['Supplies single-use tableware and consumables and restocks camps daily.', 'توريد أدوات المائدة والمستهلكات أحادية الاستخدام وإعادة تزويد المخيمات يوميًا.'], sv: [['Tableware supply', 'توريد أدوات المائدة'], ['Consumables restocking', 'إعادة تزويد المستهلكات'], ['Stock tracking', 'متابعة المخزون']], it: [[['Cutlery packs', 'أطقم أدوات مائدة'], 22, 30], [['Food containers', 'عبوات طعام'], 35, 24], [['Waste bag rolls', 'لفات أكياس نفايات'], 28, 12]] },
 };
 const SEASONS = [[2027, 1], [2026, .8], [2025, .55]];
 const PAY = [[['Advance', 'دفعة مقدمة'], .3], [['On delivery', 'عند التسليم'], .4], [['On handover', 'عند الاستلام'], .2], [['Retention', 'محتجزات ضمان'], .1]];
 const GRN = '#34D399', CY = '#38BDF8', AMB = '#F59E0B', RED = '#FB7185', GRY = '#94A3B8';
 
-export function buildCompany(c, sel, { ar, T, N, D, open, openDoc }) {
+export function buildCompany(c, sel, { grp, ar, T, N, D, open, openDoc }) {
+const food = c.g === 2; // catering goods are delivered, not installed
 const F = FIRM[c.k];
 const day = (n) => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + n); return d; };
 const on = (y, m, d) => new Date(y, m - 1, d, 12);
@@ -42,9 +45,9 @@ const cur = seasons[0];
 // agreements
 const care = Math.round(c.tents * 450);
 const agr = seasons.map((s, i) => ({ id: 'AGR-' + s.y + '-' + no, n: ['Season ' + s.y + ' supply', 'توريد موسم ' + D(s.y)], val: s.total, from: on(s.y - 1, 9, 1), to: on(s.y, 8, 31), live: i === 0, paid: i === 0 ? .7 : 1, sc: F.sv.slice(0, 2), s: s }));
-agr.splice(1, 0, { id: 'SLA-' + cur.y + '-' + no, n: ['Season ' + cur.y + ' maintenance', 'صيانة موسم ' + D(cur.y)], val: care, from: on(cur.y - 1, 10, 1), to: on(cur.y, 9, 30), live: true, paid: .5, sc: [F.sv[2]] });
+agr.splice(1, 0, { id: 'SLA-' + cur.y + '-' + no, n: ['Season ' + cur.y + (food ? ' service' : ' maintenance'), (food ? 'خدمة موسم ' : 'صيانة موسم ') + D(cur.y)], val: care, from: on(cur.y - 1, 10, 1), to: on(cur.y, 9, 30), live: true, paid: .5, sc: [F.sv[2]] });
 agr.forEach((a) => doc(a.id, a.n, { title: a.n[0] + ' agreement', date: en(a.from), fields: [['Agreement value', sarEn(a.val)], ['Valid until', en(a.to)], ['Tent scope', String(c.tents)], ['Status', a.live ? 'Active' : 'Completed'], ['Contractor lead', c.lead[0]]],
-table: a.s ? { head: ['Item', 'Quantity', 'Unit price', 'Total'], widths: [190, 80, 100, 113], rows: a.s.items.map((x) => [x.n[0], num(x.qty, 'en-US'), sarEn(x.price), sarEn(x.total)]) } : { head: ['Service level', 'Target'], widths: [270, 213], rows: [['Critical fault response', '30 minutes'], ['Critical fault repair', '4 hours'], ['Planned maintenance', 'Weekly']] },
+table: a.s ? { head: ['Item', 'Quantity', 'Unit price', 'Total'], widths: [190, 80, 100, 113], rows: a.s.items.map((x) => [x.n[0], num(x.qty, 'en-US'), sarEn(x.price), sarEn(x.total)]) } : { head: ['Service level', 'Target'], widths: [270, 213], rows: food ? [['Late delivery response', '30 minutes'], ['Replacement delivery', '4 hours'], ['Quality checks', 'Daily']] : [['Critical fault response', '30 minutes'], ['Critical fault repair', '4 hours'], ['Planned maintenance', 'Weekly']] },
 notes: ['Scope: ' + a.sc.map((x) => x[0]).join(', ') + '.', a.s ? 'Payment: ' + PAY.map((p) => p[1] * 100 + '% ' + p[0][0].toLowerCase()).join(', ') + '.' : 'Payment: two equal instalments, at the start and at the end of the season.'] }));
 
 // company papers and their validity
@@ -53,7 +56,7 @@ const papers = [['INS', ['Liability insurance', 'تأمين المسؤولية']
 const warn = papers.filter((p) => p.exp !== null && p.exp <= 30).length;
 
 // delivery and handover papers
-const recs = []; seasons.forEach((s, i) => { recs.push({ id: doc('DN-' + s.y + '-' + no, ['Delivery note ' + s.y, 'إذن تسليم ' + D(s.y)], { date: en(on(s.y - 1, 11, 20)), fields: [['Agreement', agr.find((a) => a.s === s).id], ['Delivered to', c.sec.map((x) => (x ? 'Mina' : 'Arafat')).join(', ')]], table: { head: ['Item', 'Ordered', 'Installed'], widths: [250, 116, 117], rows: s.items.map((x) => [x.n[0], num(x.qty, 'en-US'), num(x.inst, 'en-US')]) } }), y: s.y, d: on(s.y - 1, 11, 20) });
+const recs = []; seasons.forEach((s, i) => { recs.push({ id: doc('DN-' + s.y + '-' + no, ['Delivery note ' + s.y, 'إذن تسليم ' + D(s.y)], { date: en(on(s.y - 1, 11, 20)), fields: [['Agreement', agr.find((a) => a.s === s).id], ['Delivered to', c.sec.map((x) => (x ? 'Mina' : 'Arafat')).join(', ')]], table: { head: ['Item', 'Ordered', food ? 'Delivered' : 'Installed'], widths: [250, 116, 117], rows: s.items.map((x) => [x.n[0], num(x.qty, 'en-US'), num(x.inst, 'en-US')]) } }), y: s.y, d: on(s.y - 1, 11, 20) });
 if (i > 0) recs.push({ id: doc('HC-' + s.y + '-' + no, ['Handover certificate ' + s.y, 'شهادة استلام ' + D(s.y)], { date: en(on(s.y, 4, 25)), fields: [['Agreement', agr.find((a) => a.s === s).id], ['Tents accepted', String(Math.round(c.tents * SEASONS[i][1]))], ['Result', 'Accepted']], notes: ['All items were inspected on site and accepted without open defects.'] }), y: s.y, d: on(s.y, 4, 25) }); });
 
 const link = (id) => ({ id: id, t: N(docs[id].name), on: () => openDoc(id) });
@@ -66,7 +69,7 @@ const tel = (s) => 'tel:' + s.replace(/\s/g, '');
 const mail = (u) => u + '@' + c.k + '-contracting.example';
 const site = c.ph.slice(0, -2) + '70', duty = c.ph.slice(0, -2) + '99';
 const company = { about: N(F.ab), services: F.sv.map(N),
-facts: [[T('Address', 'العنوان'), D(N(F.ad))], [T('Founded', 'سنة التأسيس'), D(F.y)], [T('Commercial registration', 'السجل التجاري'), '4030' + no + '27'], [T('VAT number', 'الرقم الضريبي'), '3000' + no + '1700003'], [T('License', 'الترخيص'), c.lic]],
+facts: [[T('Group', 'المجموعة'), grp], [T('Address', 'العنوان'), D(N(F.ad))], [T('Founded', 'سنة التأسيس'), D(F.y)], [T('Commercial registration', 'السجل التجاري'), '4030' + no + '27'], [T('VAT number', 'الرقم الضريبي'), '3000' + no + '1700003'], [T('License', 'الترخيص'), c.lic]],
 contacts: [[T('Duty desk · 24/7', 'مكتب المناوبة · ٢٤/٧'), duty, tel(duty)], [T('Head office', 'المكتب الرئيسي'), c.ph, tel(c.ph)], [T('Site office', 'مكتب الموقع'), site, tel(site)], [T('Email', 'البريد الإلكتروني'), mail('info'), 'mailto:' + mail('info')]] };
 
 const val = agr.filter((a) => a.live).reduce((x, a) => x + a.val, 0), paid = agr.filter((a) => a.live).reduce((x, a) => x + a.val * a.paid, 0);
@@ -78,14 +81,14 @@ const agRow = (a, i, col) => row('agreements', col, i, { t: N(a.n), st: a.live ?
 dl: [[T('Value', 'القيمة'), sar(a.val)], [T('Paid', 'المدفوع'), sar(Math.round(a.val * a.paid))], [T('Start', 'البداية'), fmt(a.from)], [T('End', 'النهاية'), fmt(a.to)], [T('Scope', 'النطاق'), a.sc.map(N).join(' · '), true]], docs: [link(a.id)] });
 const a0 = agr[0];
 const payRow = (p, i) => { const s = i < 2 ? 0 : i === 2 ? 1 : 2, amt = Math.round(a0.val * p[1]); return row('agreements', 2, i, { t: N(p[0]), st: [T('Paid', 'مدفوعة'), T('Next', 'التالية'), T('Upcoming', 'لاحقة')][s], col: [GRN, AMB, GRY][s], end: short(amt).join(' '), id: a0.id, kind: T('Payment', 'دفعة'), dl: [[T('Amount', 'المبلغ'), sar(amt)], [T('Share', 'النسبة'), D(Math.round(p[1] * 100) + '%')], [T('Agreement', 'الاتفاقية'), N(a0.n), true]], docs: [link(a0.id)] }); };
-const itemRow = (s, si) => (x, i) => { const full = x.inst === x.qty; return row('supplies', si, i, { t: N(x.n), st: full ? T('Installed', 'تم التركيب') : T('Installing ', 'قيد التركيب ') + pct(x.inst / x.qty * 100).join(''), col: full ? GRN : AMB, end: num(x.qty), id: '', kind: T('Supply ', 'توريد ') + D(s.y),
-dl: [[T('Ordered', 'المطلوب'), num(x.qty)], [T('Installed', 'المركّب'), num(x.inst)], [T('Unit price', 'سعر الوحدة'), sar(x.price)], [T('Total', 'الإجمالي'), sar(x.total)], [T('Warranty until', 'الضمان حتى'), fmt(on(s.y + 1, 8, 31))]], docs: [link('DN-' + s.y + '-' + no), link(agr.find((a) => a.s === s).id)] }); };
+const itemRow = (s, si) => (x, i) => { const full = x.inst === x.qty; return row('supplies', si, i, { t: N(x.n), st: full ? (food ? T('Delivered', 'تم التسليم') : T('Installed', 'تم التركيب')) : (food ? T('Delivering ', 'قيد التسليم ') : T('Installing ', 'قيد التركيب ')) + pct(x.inst / x.qty * 100).join(''), col: full ? GRN : AMB, end: num(x.qty), id: '', kind: T('Supply ', 'توريد ') + D(s.y),
+dl: [[T('Ordered', 'المطلوب'), num(x.qty)], [food ? T('Delivered', 'المسلّم') : T('Installed', 'المركّب'), num(x.inst)], [T('Unit price', 'سعر الوحدة'), sar(x.price)], [T('Total', 'الإجمالي'), sar(x.total)], [T('Warranty until', 'الضمان حتى'), fmt(on(s.y + 1, 8, 31))]], docs: [link('DN-' + s.y + '-' + no), link(agr.find((a) => a.s === s).id)] }); };
 
 const tabs = {
 company: { mets: [m(T('Years in business', 'سنوات الخبرة'), [D(new Date().getFullYear() - F.y), ''], null), m(T('Crew on site', 'الطاقم في الموقع'), [D(crew), ''], null), m(T('Hajj seasons', 'مواسم الحج'), [D(seasons.length), ''], null), m(T('Tent scope', 'نطاق الخيام'), [D(c.tents), ''], null)] },
 agreements: { mets: [m(T('Active value', 'قيمة الاتفاقيات النشطة'), short(val), 100, CY), m(T('Paid', 'المدفوع'), short(paid), paid / val * 100, GRN), m(T('Remaining', 'المتبقي'), short(val - paid), (1 - paid / val) * 100, AMB)],
 lists: [{ t: T('Active', 'النشطة'), col: CY, rows: agr.filter((a) => a.live).map((a, i) => agRow(a, i, 0)) }, { t: T('Previous', 'السابقة'), col: GRY, rows: agr.filter((a) => !a.live).map((a, i) => agRow(a, i, 1)) }, { t: T('Payments ', 'دفعات ') + D(cur.y), col: GRN, rows: PAY.map(payRow) }] },
-supplies: { mets: [m(T('Total purchased', 'إجمالي المشتريات'), short(bought), 100, CY), m(T('Season ', 'موسم ') + D(cur.y), short(cur.total), cur.total / bought * 100, CY), m(T('Installed this season', 'المركّب هذا الموسم'), pct(inst / qty * 100), inst / qty * 100, inst === qty ? GRN : AMB)],
+supplies: { mets: [m(T('Total purchased', 'إجمالي المشتريات'), short(bought), 100, CY), m(T('Season ', 'موسم ') + D(cur.y), short(cur.total), cur.total / bought * 100, CY), m(food ? T('Delivered this season', 'المسلّم هذا الموسم') : T('Installed this season', 'المركّب هذا الموسم'), pct(inst / qty * 100), inst / qty * 100, inst === qty ? GRN : AMB)],
 lists: seasons.map((s, si) => ({ t: T('Season ', 'موسم ') + D(s.y), col: [CY, AMB, GRN][si], rows: s.items.map(itemRow(s, si)) })) },
 documents: { lists: [{ t: T('Agreements', 'الاتفاقيات'), col: CY, rows: agr.map((a) => ({ t: N(a.n), st: fmt(a.from), col: a.live ? CY : GRY, end: '', on: () => openDoc(a.id) })) }, { t: T('Company papers', 'وثائق الشركة'), col: warn ? AMB : GRN, rows: papers.map(papRow) }, { t: T('Delivery and handover', 'التسليم والاستلام'), col: GRN, rows: recs.map((r) => ({ t: N(docs[r.id].name), st: fmt(r.d), col: GRY, end: '', on: () => openDoc(r.id) })) }] },
 };

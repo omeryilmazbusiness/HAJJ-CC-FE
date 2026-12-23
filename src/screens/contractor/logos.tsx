@@ -12,6 +12,8 @@ const MARKS: Record<string, [string, ReactNode]> = {
   tl: ['#FDBA74', <><path d="M32 5l23 13-23 13L9 18z" /><path d="M9 24l20 11v24L9 47z" opacity=".55" /><path d="M55 24L35 35v24l20-12z" opacity=".8" /></>],
   bl: ['#CBD5E1', <><path d="M8 58V30l14-8v36z" opacity=".55" /><path d="M25 58V6l14 9v43z" /><path d="M42 58V27l14 8v23z" opacity=".55" /></>],
   se: ['#86EFAC', <><path d="M32 6a26 26 0 0126 26h-9a17 17 0 00-17-17z" /><path d="M32 58A26 26 0 016 32h9a17 17 0 0017 17z" /><path d="M35 19L22 35h8l-2 11 13-16h-8z" opacity=".6" /></>],
+  zd: ['#FDBA74', <><path d="M8 40a24 24 0 0148 0z" /><path d="M29 8h6v6h-6zM4 45h56v7H4z" opacity=".55" /></>],
+  wf: ['#A7F3D0', <><path d="M12 16h40l-6 42H18z" opacity=".55" /><path d="M8 6h48v8H8zM15 28h34l-2 14H17z" /></>],
 };
 
 export function CompanyLogo({ id }: { id: string }) {
