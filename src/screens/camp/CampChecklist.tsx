@@ -10,6 +10,7 @@ import {
 import { GROUPS, LAYERS, SHARED_INFO, colorOf } from './sharedInfo';
 import { CAMERAS, TentMap, useMapView } from './TentMap';
 import type { MapMode } from './tentscape';
+import { ViewSwitch, type TentsView } from '../tents/ViewSwitch';
 import { BAD, Icon, OK, SECTOR_COLORS, SKY, SharedPopup, TentPopup, WARN, bar, color, readinessColor, words } from './tentViews';
 
 const NEWS: { name: Text; color: string; items: [Text, Text][] }[] = [
@@ -32,7 +33,7 @@ const MAP_SHIFT = 0.15;
 const PUBLIC = GROUPS.length - 1;
 const FIRE_LANE = 24;
 
-export function CampChecklist(shell: ShellProps) {
+export function CampChecklist({ onView, ...shell }: ShellProps & { onView: (view: TentsView) => void }) {
   const w = words(shell.lang);
   const { T, N, X, pct, rtl } = w;
   const sector = Math.max(0, SECTORS.indexOf(shell.sector));
@@ -111,12 +112,14 @@ export function CampChecklist(shell: ShellProps) {
             pinned={pinned}
             paused={open >= 0 || openKind >= 0}
             // Clear of the list, the title and the figures below.
-            room={(x, y) => x > 460 && x < 1880 && y > (x > 1360 ? 130 : 60) && y < 900}
+            room={(x, y) => x > 460 && x < 1880 && y > (x > 1360 ? 130 : 86) && y < 900}
             onRegion={pickRegion}
             onArea={(i) => { setKind(SHARED[i].type); setFocus(i); }}
             onTent={setOpen}
             onKind={setOpenKind}
           />
+
+          <ViewSwitch view="real" lang={shell.lang} onView={onView} />
 
           <nav className="tree" aria-label={T('Regions and shared areas', 'المناطق والمرافق المشتركة')}>
             {SECTORS.map((s, si) => (

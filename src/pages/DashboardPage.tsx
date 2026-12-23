@@ -7,19 +7,19 @@ import { useLocale } from '../i18n/LocaleContext';
 // The command center is a large, animation-heavy view: keep it out of the login bundle.
 const loadGpmDashboard = () => import('../dashboard/GpmDashboard');
 const loadDashboard2 = () => import('../dashboard2/Dashboard2');
-const loadCampChecklist = () => import('../screens/camp/CampChecklist');
+const loadTentsScreen = () => import('../screens/tents/TentsScreen');
 const loadQmsIssueBoard = () => import('../screens/qms/QmsIssueBoard');
 const loadTasksBoard = () => import('../screens/tasks/TasksBoard');
 const loadTaskDetail = () => import('../screens/taskDetail/TaskDetail');
 const loadContractorCommand = () => import('../screens/contractor/ContractorCommand');
 const GpmDashboard = lazy(loadGpmDashboard);
 const Dashboard2 = lazy(loadDashboard2);
-const CampChecklist = lazy(loadCampChecklist);
+const TentsScreen = lazy(loadTentsScreen);
 const QmsIssueBoard = lazy(loadQmsIssueBoard);
 const TasksBoard = lazy(loadTasksBoard);
 const TaskDetail = lazy(loadTaskDetail);
 const ContractorCommand = lazy(loadContractorCommand);
-const LOADERS = [loadGpmDashboard, loadDashboard2, loadCampChecklist, loadQmsIssueBoard, loadTasksBoard, loadTaskDetail, loadContractorCommand];
+const LOADERS = [loadGpmDashboard, loadDashboard2, loadTentsScreen, loadQmsIssueBoard, loadTasksBoard, loadTaskDetail, loadContractorCommand];
 
 type View = 'main' | 'dash2' | 'camp' | 'qms' | 'tasks' | 'taskDetail' | 'contractor';
 // Design file name -> screen. Files without a screen on the canvas (05, 08) are ignored.
@@ -36,7 +36,7 @@ const ROUTES: Record<string, View> = {
 const SCREENS: Record<View, ComponentType<ShellProps>> = {
   main: GpmDashboard,
   dash2: Dashboard2,
-  camp: CampChecklist,
+  camp: TentsScreen,
   qms: QmsIssueBoard,
   tasks: TasksBoard,
   taskDetail: TaskDetail,
