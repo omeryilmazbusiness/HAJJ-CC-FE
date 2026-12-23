@@ -2,6 +2,7 @@
 /* eslint-disable */
 /** ContractorCommand engine — based on design artboard 11; details open in popups. All data in this module is MOCK data. */
 import { DCLogic } from '../../dc/DCLogic';
+import { buildCompany } from './company';
 
 const BUST = '/dc-assets/af71f3ed2e.webp';
 const CMPN = [['Tent shell & ribs', 'هيكل الخيمة والأضلاع'], ['HVAC / Cooling', 'التكييف / التبريد'], ['Electrical panel & sockets', 'لوحة الكهرباء والمقابس'], ['Lighting fixtures', 'تجهيزات الإضاءة'], ['Carpet & flooring', 'السجاد والأرضيات'], ['Pilgrim bays & bedding', 'مواضع الحجاج والفرش'], ['Egress & safety signage', 'مخارج الطوارئ ولافتات السلامة'], ['Water point & plumbing', 'نقطة المياه والسباكة']];
@@ -25,12 +26,13 @@ const GPMN = ['Faisal Al-Otaibi', 'فيصل العتيبي'], PMN = [['Hamad Al-
 export class ContractorCommandEngine extends DCLogic {
 constructor(props) {
 super(props);
-this.state = { lang: (props && props.lang) || 'en', q: '', fSec: 0, fSt: 0, qa: 'all', sel: 1, menu: false, toast: '', pop: null };
+this.state = { lang: (props && props.lang) || 'en', q: '', fSec: 0, fSt: 0, qa: 'all', sel: 1, menu: false, toast: '', pop: null, tab: 'overview' };
 this.toastTm = 0;
 }
 componentWillUnmount() { clearTimeout(this.toastTm); }
 pick(i) { this.setState({ sel: i, pop: null }); }
 open(k, i) { this.setState({ pop: { k: k, i: i || 0 } }); }
+openDoc(id) { this.setState({ pop: { k: 'doc', id: id, from: this.state.pop } }); }
 renderVals() {
 const st = this.state, ar = st.lang === 'ar';
 const T = (e, a) => (ar ? a : e);
@@ -69,15 +71,21 @@ const rsp = 11 + ((100 - c.sla) * 0.9 | 0) + sel % 3, cmpl = Math.min(99, c.sla 
 const mets = [{ l: T('SLA', 'المهلة'), v: D(c.sla), u: D('%'), w: c.sla, col: slaCol }, { l: T('Completion', 'الإنجاز'), v: D(cmpl), u: D('%'), w: cmpl, col: CY }, { l: T('Response', 'الاستجابة'), v: D(rsp), u: T('min', 'د'), w: Math.max(8, 100 - rsp * 2), col: CY }, { l: T('SLA remaining', 'المهلة المتبقية'), v: c.ovd ? '−' + D(c.ovd * 6) : D(18 + (sel % 5) * 6), u: T('h', 'س'), w: c.ovd ? 100 : c.sla, col: c.ovd ? RED : '#34D399' }];
 const lists = [{ t: T('Tasks', 'المهام'), col: CY, rows: tasks }, { t: T('Camps', 'المخيمات'), col: AMB, rows: camps }, { t: T('QMS', 'الجودة'), col: '#34D399', rows: qms }].map((l) => ({ ...l, n: D(l.rows.length) }));
 const chain = [[T('GPM', 'المدير العام'), N(GPMN)], [T('Sector PM', 'مدير القطاع'), N(PMN[sel % 2])], [T('Camp Manager', 'مدير المخيم'), mgr(0)], [T('Supervisor', 'المشرف'), sup(0)], [T('Contractor Lead', 'قائد المقاول'), N(c.lead)]];
-const cObj = { key: c.k, name: N(c.n), lead: N(c.lead), title: N(c.title), co: N(c.co), stT: STT[c.st][0], stCol: STT[c.st][1], mets: mets, lists: lists };
+const firm = buildCompany(c, sel, { ar: ar, T: T, N: N, D: D, open: (tab, col, i) => this.setState({ pop: { k: 'row', tab: tab, col: col, i: i } }), openDoc: (id) => this.openDoc(id) });
+const TABS = [['overview', T('Overview', 'نظرة عامة')], ['company', T('Company', 'الشركة')], ['agreements', T('Agreements', 'الاتفاقيات')], ['supplies', T('Supplies', 'التوريدات')], ['documents', T('Documents', 'المستندات')]].map((x) => ({ k: x[0], t: x[1], on: () => this.setState({ tab: x[0] }), sel: st.tab === x[0], warn: x[0] === 'documents' && firm.warn > 0 }));
+const view = st.tab === 'overview' ? { mets: mets, lists: lists } : { mets: [], ...firm.tabs[st.tab] };
+if (view.lists) view.lists = view.lists.map((l) => ({ ...l, n: D(l.rows.length) }));
+const cObj = { key: c.k, name: N(c.n), lead: N(c.lead), title: N(c.title), co: N(c.co), stT: STT[c.st][0], stCol: STT[c.st][1], tabs: TABS, tab: st.tab, view: view, company: st.tab === 'company' ? firm.company : null };
 const P = st.pop; let pop = null;
 if (P && P.k === 'profile') pop = { kind: T('Contractor', 'المقاول'), col: STT[c.st][1], id: c.code, t: N(c.co), st: STT[c.st][0], dl: [[T('Contract', 'العقد'), c.code.replace('CTR', 'HJ')], [T('License', 'الترخيص'), c.lic], [T('SLA rating', 'تصنيف المهلة'), c.sla >= 90 ? 'A' : c.sla >= 82 ? 'B' : 'C'], [T('Tent scope', 'نطاق الخيام'), D(c.tents)], [T('Active sites', 'المواقع النشطة'), D(c.sec.length * 2 + (c.tents > 200 ? 2 : 1))], [T('Open tasks', 'المهام المفتوحة'), D(c.comps.length * 6 + 4 + sel)], [T('Specialties', 'التخصصات'), c.comps.map((ix) => N(CMPN[ix])).join(' · '), true]], chain: chain };
+else if (P && P.k === 'doc') { const d = firm.docs[P.id]; if (d) pop = { kind: T('Document', 'مستند'), col: CY, id: d.id, t: N(d.name), doc: d.model }; }
+else if (P && P.k === 'row') { const l = firm.tabs[P.tab].lists[P.col].rows[P.i]; pop = { kind: l.kind, col: l.col, id: l.id, t: l.t, st: l.st, dl: l.dl, docs: l.docs }; }
 else if (P) { const l = { task: tasks, camp: camps, qms: qms }[P.k][P.i]; if (l) pop = { kind: { task: T('Task', 'مهمة'), camp: T('Camp', 'مخيم'), qms: T('QMS item', 'بند جودة') }[P.k], col: l.col, id: l.id, t: l.t, st: P.k === 'camp' ? '' : l.st, dl: l.dl.filter(Boolean) }; }
 const qrD = QRM.map((r, y) => r.split('').map((v, x) => v === '1' ? 'M' + x + ' ' + y + 'h1v1h-1z' : '').join('')).join('');
 const R0 = [[T('Contractor sign-off · Al Baddad', 'اعتماد المقاول · البداد'), T('16:30', '١٦:٣٠')], [T('Water pressure re-test · Fonten', 'إعادة اختبار الضغط · فونتن'), T('Tomorrow 08:00', 'غدًا ٠٨:٠٠')], [T('Fire exit audit · Nigeria', 'تدقيق مخارج الحريق · نيجيريا'), T('Tomorrow 10:30', 'غدًا ١٠:٣٠')], [T('Roster review · Rawabi', 'مراجعة الكوادر · الروابي'), T('Day +2', 'اليوم +٢')]];
 const A0 = [[T('New SLA policy for critical faults', 'سياسة مهلة جديدة للأعطال الحرجة'), T('Ops', 'العمليات')], [T('Contractor badge renewal week', 'أسبوع تجديد شارات المقاولين'), T('Notice', 'تنبيه')], [T('Weather advisory · heat 41°C', 'تنبيه طقس · حرارة ٤١°'), T('Advisory', 'إرشاد')], [T('Mina checklist deadline moved up 12h', 'تقديم موعد قائمة منى ١٢ ساعة'), T('Notice', 'تنبيه')]];
 const mkm = (a) => a.concat(a).map((x) => ({ b: x[0] + ' ', t: x[1] }));
-const t = { rail: T('Contractor search and roster', 'بحث وقائمة المقاولين'), search: T('Search contractors', 'ابحث عن مقاول'), fSec: T('Sector', 'القطاع'), fSt: T('Status', 'الحالة'), quick: T('Quick filters', 'تصفية سريعة'), exportT: T('Export roster', 'تصدير القائمة'), overdue: T('overdue tasks', 'مهام متأخرة'), none: T('No contractors match', 'لا يوجد مقاولون مطابقون'), empty: T('Nothing open', 'لا يوجد بنود مفتوحة'), details: T('Contractor details', 'تفاصيل المقاول'), close: T('Close', 'إغلاق'), chainT: T('Reporting chain', 'سلسلة التقارير'), qrScan: T('Scan to Call', 'امسح للاتصال'), filterT: T('Filter', 'تصفية'), mqLbl: T('Reminders and announcements', 'التذكيرات والإعلانات'), rem: T('Reminders', 'تذكيراتي'), ann: T('Announcements', 'الإعلانات') };
-return { dir: ar ? 'rtl' : 'ltr', rootSty: 'position:relative;width:1920px;height:1080px;overflow:hidden;display:flex;flex-direction:column;font-family:' + ff, t: t, c: cObj, bust: BUST, rows: rows, noRows: rows.length === 0, q: st.q, onQ: (e) => this.setState({ q: e && e.target ? e.target.value : '' }), fSecs: fSecs, fSts: fSts, qas: qas, onExport: onExport, toast: st.toast, qrD: qrD, menuOpen: st.menu, toggleMenu: () => this.setState({ menu: !st.menu }), activeN: (st.fSt > 0 ? 1 : 0) + (st.fSec > 0 ? 1 : 0), activeT: D((st.fSt > 0 ? 1 : 0) + (st.fSec > 0 ? 1 : 0)), openProfile: () => this.open('profile'), pop: pop, closePop: () => this.setState({ pop: null }), rem: mkm(R0), ann: mkm(A0) };
+const t = { rail: T('Contractor search and roster', 'بحث وقائمة المقاولين'), search: T('Search contractors', 'ابحث عن مقاول'), fSec: T('Sector', 'القطاع'), fSt: T('Status', 'الحالة'), quick: T('Quick filters', 'تصفية سريعة'), exportT: T('Export roster', 'تصدير القائمة'), overdue: T('overdue tasks', 'مهام متأخرة'), none: T('No contractors match', 'لا يوجد مقاولون مطابقون'), empty: T('Nothing open', 'لا يوجد بنود مفتوحة'), details: T('Contractor details', 'تفاصيل المقاول'), close: T('Close', 'إغلاق'), sections: T('Contractor sections', 'أقسام المقاول'), warnT: T('Needs renewal', 'يحتاج إلى تجديد'), about: T('About', 'نبذة'), factsT: T('Company details', 'بيانات الشركة'), contactT: T('Contact', 'التواصل'), docsT: T('Documents', 'المستندات'), openPdf: T('Open PDF', 'فتح PDF'), download: T('Download', 'تنزيل'), chainT: T('Reporting chain', 'سلسلة التقارير'), qrScan: T('Scan to Call', 'امسح للاتصال'), filterT: T('Filter', 'تصفية'), mqLbl: T('Reminders and announcements', 'التذكيرات والإعلانات'), rem: T('Reminders', 'تذكيراتي'), ann: T('Announcements', 'الإعلانات') };
+return { dir: ar ? 'rtl' : 'ltr', rootSty: 'position:relative;width:1920px;height:1080px;overflow:hidden;display:flex;flex-direction:column;font-family:' + ff, t: t, c: cObj, bust: BUST, rows: rows, noRows: rows.length === 0, q: st.q, onQ: (e) => this.setState({ q: e && e.target ? e.target.value : '' }), fSecs: fSecs, fSts: fSts, qas: qas, onExport: onExport, toast: st.toast, qrD: qrD, menuOpen: st.menu, toggleMenu: () => this.setState({ menu: !st.menu }), activeN: (st.fSt > 0 ? 1 : 0) + (st.fSec > 0 ? 1 : 0), activeT: D((st.fSt > 0 ? 1 : 0) + (st.fSec > 0 ? 1 : 0)), openProfile: () => this.open('profile'), pop: pop, closePop: () => this.setState({ pop: (st.pop && st.pop.from) || null }), openCompany: () => this.setState({ tab: 'company' }), rem: mkm(R0), ann: mkm(A0) };
 }
 }
