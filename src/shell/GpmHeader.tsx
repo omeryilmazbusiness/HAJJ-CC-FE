@@ -20,7 +20,7 @@ const DASHBOARDS: Item[] = [
   { screen: 'main', target: FILES.main, en: 'Executive Command Overview', ar: 'نظرة القيادة التنفيذية' },
   { screen: 'dash2', target: FILES.dash2, en: '3D Camp & Critical Fault Telemetry', ar: 'القياس ثلاثي الأبعاد للمخيمات والأعطال الحرجة' },
   { screen: 'camp', target: FILES.camp, en: 'Camp Checklist & Tent Grid', ar: 'قائمة فحص المخيم وشبكة الخيام' },
-  { screen: 'qms', target: FILES.qms, en: 'QMS Kanban Issue Board', ar: 'لوحة كانبان لمشكلات الجودة' },
+  { screen: 'qms', target: FILES.qms, en: 'QMS Issue Board', ar: 'لوحة مشكلات الجودة' },
   { screen: null, target: '05_Pilgrim_Support_Omnichannel.dc.html', en: 'Pilgrim Support Omnichannel', ar: 'دعم الحجاج متعدد القنوات' },
   { screen: 'tasks', target: FILES.tasks, en: 'Tasks Board', ar: 'لوحة المهام' },
   { screen: 'contractor', target: FILES.contractor, en: 'Contractor & Field Command', ar: 'قيادة المقاولين والميدان' },
