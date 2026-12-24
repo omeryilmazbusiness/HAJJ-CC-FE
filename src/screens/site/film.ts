@@ -1,0 +1,75 @@
+/** The daylight picture: smooth edges, a soft bloom and film-like tones. Also makes shadow maps and text textures. */
+import { program, type Mat, type Prog } from './gl';
+
+const QUAD = 'out vec2 uv;void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);uv=p;gl_Position=vec4(p*2.-1.,0.,1.);}';
+interface Target { f: WebGLFramebuffer; t: WebGLTexture; w: number; h: number }
+
+export class Film {
+  private w = 0; private h = 0;
+  private many: WebGLFramebuffer; private color: WebGLRenderbuffer; private depth: WebGLRenderbuffer;
+  private flat?: Target; private low: Target[] = [];
+  private blur: Prog; private last: Prog; private none: WebGLVertexArrayObject; private float: boolean;
+  constructor(private gl: WebGL2RenderingContext) {
+    this.float = !!gl.getExtension('EXT_color_buffer_float');
+    this.many = gl.createFramebuffer()!; this.color = gl.createRenderbuffer()!; this.depth = gl.createRenderbuffer()!; this.none = gl.createVertexArray()!;
+    this.blur = program(gl, QUAD, 'in vec2 uv;out vec4 o;uniform sampler2D s;uniform vec2 d;uniform float cut;void main(){vec3 c=texture(s,uv).rgb*.227;for(int i=1;i<4;i++){float w=i==1?.24:i==2?.11:.036;vec2 q=d*(float(i)*1.6-.2);c+=(texture(s,uv+q).rgb+texture(s,uv-q).rgb)*w;}o=vec4(cut>0.?max(c-cut,0.)*1.2:c,1.);}');
+    this.last = program(gl, QUAD, `in vec2 uv;out vec4 o;uniform sampler2D s,b,g;uniform float t,lamp;uniform vec2 px;
+float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+void main(){vec3 c=texture(s,uv).rgb+texture(b,uv).rgb*.35+texture(g,uv).rgb*.3;c*=1.05;c=(c*(2.51*c+.03))/(c*(2.43*c+.59)+.14);c=pow(clamp(c,0.,1.),vec3(1./2.2));vec2 q=uv-.5;c*=(1.-dot(q,q)*.45)*lamp;c+=(h(uv*px+fract(t))-.5)*.012;o=vec4(c,1.);}`);
+  }
+  private make(w: number, h: number): Target {
+    const { gl } = this, t = gl.createTexture()!, f = gl.createFramebuffer()!;
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    if (this.float) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null); else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+    return { f, t, w, h };
+  }
+  begin(w: number, h: number, sky: readonly number[]) {
+    const { gl } = this;
+    if (w !== this.w || h !== this.h) {
+      this.w = w; this.h = h;
+      [this.flat, ...this.low].forEach((x) => { if (x) { gl.deleteTexture(x.t); gl.deleteFramebuffer(x.f); } });
+      this.flat = this.make(w, h); this.low = [4, 4, 14, 14].map((k) => this.make(Math.ceil(w / k), Math.ceil(h / k)));
+      const n = Math.min(4, gl.getParameter(gl.MAX_SAMPLES) as number);
+      gl.bindRenderbuffer(gl.RENDERBUFFER, this.color); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, n, this.float ? gl.RGBA16F : gl.RGBA8, w, h);
+      gl.bindRenderbuffer(gl.RENDERBUFFER, this.depth); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, n, gl.DEPTH_COMPONENT24, w, h);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.many);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, this.color); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, this.depth);
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.many); gl.viewport(0, 0, w, h); gl.depthMask(true); gl.clearColor(sky[0], sky[1], sky[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  }
+  end(t: number, lamp = 1) {
+    const { gl, blur, last, w, h } = this, s = this.flat!;
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.many); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, s.f); gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.bindVertexArray(this.none); gl.activeTexture(gl.TEXTURE0); gl.useProgram(blur.p); gl.uniform1i(blur.u('s'), 0);
+    const pass = (a: Target, b: Target, x: number, y: number, cut = 0) => { gl.bindFramebuffer(gl.FRAMEBUFFER, b.f); gl.viewport(0, 0, b.w, b.h); gl.bindTexture(gl.TEXTURE_2D, a.t); gl.uniform2f(blur.u('d'), x / b.w, y / b.h); gl.uniform1f(blur.u('cut'), cut); gl.drawArrays(gl.TRIANGLES, 0, 3); };
+    const [a, b, c, d] = this.low; pass(s, a, 1, 0, .85); pass(a, b, 0, 1); pass(b, c, 1, 0); pass(c, d, 0, 1); pass(d, c, 1.8, 0); pass(c, d, 0, 1.8);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); gl.useProgram(last.p);
+    [s, b, d].forEach((x, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, x.t); }); ['s', 'b', 'g'].forEach((n, i) => gl.uniform1i(last.u(n), i));
+    gl.uniform1f(last.u('t'), t % 100); gl.uniform1f(last.u('lamp'), lamp); gl.uniform2f(last.u('px'), w, h); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.activeTexture(gl.TEXTURE0);
+  }
+}
+
+export class Shadow {
+  readonly tex: WebGLTexture; private f: WebGLFramebuffer; vp: Mat = new Float32Array(16);
+  constructor(private gl: WebGL2RenderingContext, readonly size = 2048) {
+    this.tex = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, this.tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, size, size, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE], [gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    this.f = gl.createFramebuffer()!; gl.bindFramebuffer(gl.FRAMEBUFFER, this.f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, this.tex, 0); gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE);
+  }
+  begin(vp: Mat) { const { gl } = this; this.vp = vp; gl.bindFramebuffer(gl.FRAMEBUFFER, this.f); gl.viewport(0, 0, this.size, this.size); gl.depthMask(true); gl.enable(gl.DEPTH_TEST); gl.clear(gl.DEPTH_BUFFER_BIT); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5, 3); }
+  end() { this.gl.disable(this.gl.POLYGON_OFFSET_FILL); }
+}
+export const ortho = (w: number, h: number, near: number, far: number): Mat => new Float32Array([1 / w, 0, 0, 0, 0, 1 / h, 0, 0, 0, 0, -2 / (far - near), 0, 0, 0, -(far + near) / (far - near), 1]);
+
+/** A texture painted with a 2D canvas. */
+export function painted(gl: WebGL2RenderingContext, w: number, h: number, draw: (c: CanvasRenderingContext2D) => void) {
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const c = cv.getContext('2d')!; c.fillStyle = '#000'; c.fillRect(0, 0, w, h); c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; draw(c);
+  const t = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cv); gl.generateMipmap(gl.TEXTURE_2D);
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+  return t;
+}
+/** Digits 0 to 9, Latin above Arabic. */
+export const glyphStrip = (gl: WebGL2RenderingContext) => painted(gl, 1280, 320, (c) => { for (let d = 0; d < 10; d++) { c.font = '700 150px Inter,system-ui,sans-serif'; c.fillText(String(d), d * 128 + 64, 84); c.font = "700 150px 'IBM Plex Sans Arabic',Inter,sans-serif"; c.fillText('٠١٢٣٤٥٦٧٨٩'[d], d * 128 + 64, 244); } });
