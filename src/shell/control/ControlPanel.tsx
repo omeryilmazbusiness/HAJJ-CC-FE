@@ -1,0 +1,347 @@
+/** The control panel behind the HAJJ 360 mark: four widgets, and in each of them the list, the form and the removal of its records. */
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { CompanyLogo } from '../../screens/contractor/logos';
+import { FLAG_URL } from '../../dashboard/assets';
+import { GpmIcon, type IconName } from '../icons';
+import { Soft } from '../Soft';
+import { FIRST, GROUP_OPTS, LIMITS, PRIOS, ROLES, SECTORS, SIZES, STATES, TENT_KINDS, TYPES, byId, inside, pad, settle, type Kind, type Option, type Rec, type Sector, type Store, type Text } from './data';
+import './controlPanel.css';
+
+export interface View { at: 'home' | 'list' | 'form' | 'added'; kind: Kind; /** Record shown; none for a new one. */ id?: string }
+type Draft = Record<string, string>;
+const HOME: View = { at: 'home', kind: 'user' };
+const tint = (c?: string) => ({ '--c': c }) as CSSProperties;
+const START: Draft = { sector: 'Arafat', region: 'Arafat:iq', camp: 'Arafat:21/56' };
+/** Every screen mounts its own header, and this panel with it: what was changed or half filled in is kept here meanwhile. */
+const kept: { store: Store; trail: View[]; draft: Draft; filter: Draft } = { store: FIRST, trail: [HOME], draft: {}, filter: START };
+const enDigits = (s: string) => s.replace(/[٠-٩]/g, (x) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(x)));
+const arDigits = (s: string) => s.replace(/,/g, '٬').replace(/\d/g, (x) => '٠١٢٣٤٥٦٧٨٩'[Number(x)]);
+
+const NAMES: Record<Kind, { one: Text; many: Text; add: Text }> = {
+  user: { one: ['User', 'المستخدم'], many: ['Users', 'المستخدمون'], add: ['New user', 'مستخدم جديد'] },
+  task: { one: ['Task', 'المهمة'], many: ['Tasks', 'المهام'], add: ['New task', 'مهمة جديدة'] },
+  region: { one: ['Region', 'المنطقة'], many: ['Regions', 'المناطق'], add: ['New region', 'منطقة جديدة'] },
+  camp: { one: ['Camp', 'المخيم'], many: ['Camps', 'المخيمات'], add: ['New camp', 'مخيم جديد'] },
+  tent: { one: ['Tent', 'الخيمة'], many: ['Tents', 'الخيام'], add: ['New tent', 'خيمة جديدة'] },
+  contractor: { one: ['Contractor', 'المقاول'], many: ['Contractors', 'المقاولون'], add: ['New contractor', 'مقاول جديد'] },
+};
+const PLACES: { kind: 'region' | 'camp' | 'tent'; icon: IconName }[] = [{ kind: 'region', icon: 'region' }, { kind: 'camp', icon: 'mina' }, { kind: 'tent', icon: 'camp' }];
+
+/** The insignia of a role, as in the personnel tree. */
+function Rank({ k, size = 26 }: { k: string; size?: number }) {
+  const star = (cx: number, r: number) => 'M' + Array.from({ length: 10 }, (_, i) => { const a = -Math.PI / 2 + (i * Math.PI) / 5, q = i % 2 ? r * 0.42 : r; return `${(cx + q * Math.cos(a)).toFixed(1)} ${(13 + q * Math.sin(a)).toFixed(1)}`; }).join('L') + 'z';
+  const d = k === 'gm' ? star(9, 7) + star(22, 7) + star(35, 7) : k === 'sup' ? star(14, 8) + star(30, 8) : star(22, 10);
+  return <svg width={size} height={(size * 26) / 44} viewBox="0 0 44 26" aria-hidden="true">{k === 'am' ? <path d="M9 5l13 7 13-7M9 14l13 7 13-7" fill="none" stroke="currentColor" strokeWidth="3.600" strokeLinecap="round" strokeLinejoin="round" /> : <path d={d} fill="currentColor" />}</svg>;
+}
+const Mark = ({ o, size = 24 }: { o: Option; size?: number }) => (o.rank ? <Rank k={o.rank} size={size + 6} /> : o.icon ? <GpmIcon name={o.icon} size={size} /> : o.flag ? <Flag code={o.flag} /> : o.c ? <i className="cp-dot" /> : null);
+const Flag = ({ code }: { code: string }) => { const src = FLAG_URL[code.toLowerCase()]; return <span className="cp-flag">{src ? <img src={src} alt="" /> : code}</span>; };
+
+export interface ControlPanelProps { open: boolean; lang: 'en' | 'ar'; onClose: () => void }
+
+export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
+  const ar = lang === 'ar', t = (x: Text) => x[ar ? 1 : 0], T = (en: string, a: string) => (ar ? a : en), D = (s: string | number) => (ar ? arDigits(String(s)) : String(s));
+  const [store, setStore] = useState(kept.store);
+  const [trail, setTrail] = useState(kept.trail);
+  const [draft, setDraft] = useState(kept.draft);
+  const [pick, setPick] = useState('');
+  const [missing, setMissing] = useState(false);
+  const [ask, setAsk] = useState(false);
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState(kept.filter);
+  const [undo, setUndo] = useState<{ text: string; back: Store } | null>(null);
+  const [back, setBack] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const view = trail[trail.length - 1], { kind } = view;
+  useEffect(() => { Object.assign(kept, { store, trail, draft, filter }); }, [store, trail, draft, filter]);
+
+  // An unfinished form is still there when the panel opens again; anything else starts from the widgets.
+  const was = useRef(false);
+  useEffect(() => {
+    if (open && !was.current && view.at !== 'form') { setTrail([HOME]); setBack(false); }
+    was.current = open;
+  }, [open, view.at]);
+  useEffect(() => { if (open) box.current?.focus({ preventScroll: true }); }, [open, trail]);
+  useEffect(() => {
+    if (!undo) return;
+    const id = window.setTimeout(() => setUndo(null), 7000);
+    return () => window.clearTimeout(id);
+  }, [undo]);
+
+  const clear = () => { setPick(''); setMissing(false); setAsk(false); setQuery(''); };
+  const go = (v: View, d: Draft = {}) => { clear(); setBack(false); setUndo(null); setDraft(v.id ? { ...byId(store[v.kind], v.id), ...d } : d); setTrail((x) => [...x, v]); };
+  const leave = () => {
+    clear(); setBack(true);
+    const next = trail.slice(0, -1), to = next[next.length - 1];
+    if (to.at === 'form' && to.id) setDraft({ ...byId(store[to.kind], to.id) });
+    setTrail(next);
+  };
+  const add = (k: Kind, d: Draft = {}) => {
+    const place = k === 'region' ? { sector: filter.sector } : k === 'camp' ? { sector: filter.sector, region: filter.region } : k === 'tent' ? tentIn(filter.camp) : {};
+    go({ at: 'form', kind: k }, { ...place, ...(k === 'task' ? { prio: 'Medium', limit: '24' } : {}), ...d });
+  };
+  const stepBack = () => {
+    if (ask) setAsk(false); else if (pick) setPick(''); else if (trail.length > 1) leave(); else onClose();
+  };
+  // On the document, because a pressed button that disappears takes the focus with it.
+  const escape = useRef(stepBack);
+  useEffect(() => { escape.current = stepBack; });
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') escape.current(); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open]);
+
+  // Names of records
+  const name = (r?: Rec) => (r ? (ar && r.ar) || r.name : '');
+  const opt = (l: Option[], k?: string) => l.find((o) => o.k === k);
+  const regionName = (id: string) => name(byId(store.region, id));
+  const campName = (id: string) => { const c = byId(store.camp, id); return c ? T(`Camp ${c.name}`, `مخيم ${D(c.name)}`) : ''; };
+  const tentName = (r?: Rec) => (r ? T(`Tent ${r.name}`, `خيمة ${D(r.name)}`) : '');
+  const sectorName = (s: string) => t(opt(SECTORS, s)?.n ?? ['', '']);
+  const placeOf = (r: Rec) => [r.tent && tentName(byId(store.tent, r.tent)), r.camp ? campName(r.camp) : r.region ? regionName(r.region) : '', sectorName(r.sector)].filter(Boolean).join(' · ');
+  const label = (k: Kind, r: Rec) => (k === 'camp' ? T(`Camp ${r.name}`, `مخيم ${D(r.name)}`) : k === 'tent' ? tentName(r) : name(r));
+  /** The next free number in a camp, with the tent that is most common there. */
+  function tentIn(id: string): Draft {
+    const c = byId(store.camp, id), l = store.tent.filter((x) => x.camp === id), like = l.find((x) => x.kind === 'pilgrim');
+    if (!c) return {};
+    return { sector: c.sector, region: c.region, camp: id, name: pad(Math.max(0, ...l.map((x) => +x.name)) + 1), kind: 'pilgrim', size: like?.size ?? SIZES[c.sector as Sector][0].k, cap: like?.cap ?? '', state: 'planned', count: '1' };
+  }
+
+  // Changing a value also clears what depended on it.
+  const set = (k: string, v: string) => setDraft((d) => {
+    const n: Draft = { ...d, [k]: v };
+    if (k === 'sector' && d.sector !== v) { n.region = n.camp = n.tent = n.who = ''; if (kind === 'tent') n.size = SIZES[v as Sector][0].k; }
+    if (k === 'region' && d.region !== v) n.camp = n.tent = '';
+    if (k === 'camp' && d.camp !== v) { n.tent = ''; if (kind === 'tent') return { ...n, ...tentIn(v) }; }
+    return n;
+  });
+  /** How many tents are added at once. */
+  const many = kind === 'tent' && !view.id ? Math.max(1, +draft.count || 1) : 1;
+  const deep = draft.role === 'gm' ? 0 : draft.role === 'sup' ? 1 : 2;
+  const NEEDS: Record<Kind, string[]> = {
+    user: ['name', 'phone', 'role', ...(draft.role ? ['sector', 'region', 'camp'].slice(0, deep + 1) : [])],
+    task: ['name', 'type', 'sector'], region: ['name', 'code', 'sector'], camp: ['name', 'region'], tent: ['camp', 'name', 'kind'], contractor: ['name', 'group', 'contact', 'phone'],
+  };
+  /** What is wrong with a value, once the person has tried to save. */
+  const wrong = (k: string): Text | null => {
+    const v = draft[k]?.trim() ?? '', others = store[kind].filter((r) => r.id !== view.id);
+    if (!v) return !NEEDS[kind].includes(k) ? null : k === 'role' ? ['Choose a role', 'اختر دورًا'] : k === 'type' ? ['Choose a type', 'اختر نوعًا'] : k === 'group' ? ['Choose a group', 'اختر مجموعة'] : ['Fill this in', 'هذا الحقل مطلوب'];
+    if (k === 'phone' && !/^\+?[\d ()-]*$/.test(v)) return ['Digits only', 'أرقام فقط'];
+    if (k === 'phone' && v.replace(/\D/g, '').length < 7) return ['This number is too short', 'هذا الرقم قصير جدًا'];
+    if (k === 'email' && !/^\S+@\S+\.\S+$/.test(v)) return ['This is not an email address', 'هذا ليس بريدًا إلكترونيًا'];
+    if (k === 'code' && !/^[A-Z]{2}$/.test(v)) return ['Two letters, such as TR', 'حرفان لاتينيان مثل TR'];
+    if (k === 'code' && others.some((r) => r.sector === draft.sector && r.code === v)) return ['This sector already has this country', 'هذه الدولة موجودة في هذا القطاع'];
+    if (kind === 'camp' && k === 'name') {
+      if (!/^\d+(\/\d+)?$/.test(v)) return ['A number such as 7 or 7/56', 'رقم مثل 7 أو 7/56'];
+      if (others.some((r) => r.sector === draft.sector && r.name === v)) return ['This number is already taken', 'هذا الرقم مستخدم'];
+    }
+    if (kind === 'tent' && k === 'name') {
+      const from = Number(v), to = from + many - 1;
+      if (!/^\d+$/.test(v) || from < 1 || to > 9999) return ['A number from 1 to 9999', 'رقم من ١ إلى ٩٩٩٩'];
+      const hit = others.find((r) => r.camp === draft.camp && +r.name >= from && +r.name <= to);
+      if (hit) return [`Number ${hit.name} is already taken`, `الرقم ${arDigits(hit.name)} مستخدم`];
+    }
+    return null;
+  };
+  const lacks = (k: string) => missing && !!wrong(k);
+  const Need = (k: string) => lacks(k) && <p className="cp-need">{t(wrong(k)!)}</p>;
+
+  const change = (text: string, next: Store) => { setUndo({ text, back: store }); setStore(settle(next)); };
+  const save = () => {
+    if ([...NEEDS[kind], 'email'].some(wrong)) { setMissing(true); return; }
+    const old = byId(store[kind], view.id ?? '');
+    const d: Draft = { ...draft, name: draft.name.trim() };
+    // The Arabic text belongs to the old wording.
+    if (d.name !== old?.name) d.ar = '';
+    if (d.work !== old?.work) d.workAr = '';
+    // A role reaches down to its own level only.
+    if (kind === 'user' && deep < 2) { d.camp = ''; if (deep < 1) d.region = ''; }
+    if (old) {
+      const r = { ...d, ...(kind === 'tent' ? { name: pad(+d.name) } : {}), id: old.id } as Rec;
+      change(T(`${label(kind, r)} saved`, `تم حفظ ${label(kind, r)}`), { ...store, [kind]: store[kind].map((x) => (x.id === r.id ? r : x)) });
+      leave();
+      return;
+    }
+    const n = many, stamp = Date.now();
+    const recs = Array.from({ length: n }, (_, i) => ({ on: '1', ...d, ...(kind === 'tent' ? { name: pad(+d.name + i) } : {}), id: `new-${stamp}-${i}` }) as Rec);
+    change(n > 1 ? T(`${n} tents added`, `تمت إضافة ${D(n)} خيمة`) : T(`${label(kind, recs[0])} added`, `تمت إضافة ${label(kind, recs[0])}`), { ...store, [kind]: [...recs, ...store[kind]] });
+    if (kind === 'region') setFilter({ sector: d.sector, region: recs[0].id, camp: '' });
+    if (kind === 'camp') setFilter({ sector: d.sector, region: d.region, camp: recs[0].id });
+    if (kind === 'tent') setFilter({ sector: d.sector, region: d.region, camp: d.camp });
+    clear(); setBack(false);
+    setTrail(kind === 'user' ? [HOME, { at: 'list', kind }, { at: 'added', kind, id: recs[0].id }] : [HOME, { at: 'list', kind }]);
+  };
+  const remove = () => {
+    const r = byId(store[kind], view.id ?? '');
+    if (!r) return;
+    change(T(`${label(kind, r)} ${kind === 'task' ? 'cancelled' : 'deleted'}`, `${kind === 'task' ? 'تم إلغاء' : 'تم حذف'} ${label(kind, r)}`), { ...store, [kind]: store[kind].filter((x) => x.id !== r.id) });
+    leave();
+  };
+
+  // Form pieces
+  const Line = (k: string, lb: Text, body: ReactNode, more?: ReactNode) => (
+    <div key={k} className={`cp-line${lacks(k) ? ' bad' : ''}`}><div className="cp-lr"><span className="cp-lb">{t(lb)}</span>{body}</div>{more}{Need(k)}</div>
+  );
+  /** Numbers and codes are always kept in Latin digits and capitals, however they are typed. */
+  const typed = (k: string, v: string) => (k === 'code' ? v.toUpperCase().slice(0, 2) : k === 'cap' ? enDigits(v).replace(/\D/g, '').slice(0, 4) : k === 'phone' || (k === 'name' && (kind === 'camp' || kind === 'tent')) ? enDigits(v) : v);
+  const Input = (k: string, lb: Text, hint = '', type = 'text') => (
+    <div key={k} className={`cp-line${lacks(k) ? ' bad' : ''}`}><label className="cp-lr"><span className="cp-lb">{t(lb)}</span><input type={type} inputMode={k === 'cap' ? 'numeric' : undefined} dir={type === 'tel' || type === 'email' ? 'ltr' : undefined} value={draft[k] ?? ''} placeholder={hint} aria-invalid={lacks(k)} onChange={(e) => set(k, typed(k, e.target.value))} /></label>{Need(k)}</div>
+  );
+  const Choice = (k: string, l: Option[], val = draft[k], on = (v: string) => set(k, v)) => (
+    <span className="cp-seg">{l.map((o) => <button key={o.k} type="button" aria-pressed={val === o.k} style={tint(o.c)} className={o.c ? 'tone' : ''} onClick={() => on(o.k)}>{t(o.n)}</button>)}</span>
+  );
+  /** A line that opens its choices under itself. */
+  const Pick = (k: string, lb: Text, l: Option[], o: { empty?: Text; val?: string; on?: (v: string) => void; off?: boolean } = {}) => {
+    const val = o.val ?? draft[k], cur = opt(l, val), opened = pick === k && !o.off;
+    return Line(k, lb, (
+      <button type="button" className="cp-val" aria-expanded={opened} disabled={o.off} style={tint(cur?.c)} onClick={() => setPick(opened ? '' : k)}>
+        {cur && <Mark o={cur} size={18} />}<span className={cur ? '' : 'none'}>{cur ? t(cur.n) : t(o.empty ?? ['Choose', 'اختر'])}</span><GpmIcon name="down" size={16} />
+      </button>
+    ), <div className={`cp-fold${opened ? ' open' : ''}`} inert={!opened}><div><ul>{opened && l.map((x) => (
+      <li key={x.k}><button type="button" aria-pressed={x.k === val} style={tint(x.c)} onClick={() => { (o.on ?? ((v: string) => set(k, v)))(x.k); setPick(''); }}><Mark o={x} size={18} /><span>{t(x.n)}</span>{x.sub && <small>{t(x.sub)}</small>}{x.k === val && <GpmIcon name="check" size={18} />}</button></li>
+    ))}</ul></div></div>);
+  };
+  const regionsIn = (s: string): Option[] => store.region.filter((r) => r.sector === s).map((r) => ({ k: r.id, n: [r.name, r.ar || r.name], flag: r.code }));
+  const campsIn = (r: string): Option[] => store.camp.filter((c) => c.region === r).map((c) => ({ k: c.id, n: [`Camp ${c.name}`, `مخيم ${arDigits(c.name)}`], sub: [`${inside(store, 'camp', c.id)} tents`, `${arDigits(String(inside(store, 'camp', c.id)))} خيمة`] }));
+  const tentsIn = (c: string): Option[] => store.tent.filter((x) => x.camp === c).map((x) => ({ k: x.id, n: [`Tent ${x.name}`, `خيمة ${arDigits(x.name)}`], sub: opt(TENT_KINDS, x.kind)?.n }));
+  /** A region or a camp never moves to the other sector; its number and its tents belong to that place. */
+  const SectorLine = () => Line('sector', ['Sector', 'القطاع'], view.id && (kind === 'region' || kind === 'camp') ? <span className="cp-fix">{sectorName(draft.sector)}</span> : Choice('sector', SECTORS));
+  const Where = (levels: number, tentToo = false) => [
+    SectorLine(),
+    levels > 0 && Pick('region', ['Region', 'المنطقة'], regionsIn(draft.sector), { off: !draft.sector, empty: tentToo ? ['All regions', 'كل المناطق'] : undefined }),
+    levels > 1 && Pick('camp', ['Camp', 'المخيم'], campsIn(draft.region), { off: !draft.region, empty: tentToo ? ['All camps', 'كل المخيمات'] : undefined }),
+    tentToo && Pick('tent', ['Tent', 'الخيمة'], tentsIn(draft.camp), { off: !draft.camp, empty: ['Whole camp', 'المخيم كله'] }),
+  ];
+  const people = (): Option[] => store.user.filter((u) => u.id === draft.who || (u.on === '1' && (!draft.sector || u.sector === draft.sector))).map((u) => { const r = opt(ROLES, u.role)!; return { k: u.id, n: [u.name, u.ar || u.name], rank: r.k, c: r.c, sub: r.n }; });
+  const Group = (...x: ReactNode[]) => <div className="cp-tile cp-group">{x}</div>;
+  const Inside = (k: 'camp' | 'tent', n: number, f: Draft) => (
+    <button key="in" type="button" className="cp-tile cp-into" onClick={() => { setFilter((x) => ({ ...x, ...f })); go({ at: 'list', kind: k }); }}><GpmIcon name={k === 'camp' ? 'mina' : 'camp'} size={20} /><span>{t(NAMES[k].many)}</span><b>{D(n)}</b><GpmIcon name="chevron" size={16} className="cp-turn" /></button>
+  );
+
+  const FORM: Record<Kind, () => ReactNode> = {
+    user: () => <>
+      {Group(Input('name', ['Full name', 'الاسم الكامل']), Input('phone', ['Phone', 'الهاتف'], '+966', 'tel'), Input('email', ['Email', 'البريد'], T('Optional', 'اختياري'), 'email'))}
+      <div className={`cp-tile cp-roles${lacks('role') ? ' bad' : ''}`} role="group" aria-label={T('Role', 'الدور')}>{ROLES.map((r) => <button key={r.k} type="button" aria-pressed={draft.role === r.k} style={tint(r.c)} onClick={() => set('role', r.k)}><span className="cp-disc"><Mark o={r} /></span>{t(r.n)}</button>)}{Need('role')}</div>
+      {draft.role && Group(...Where(deep))}
+      {view.id && Group(Line('on', ['Access', 'الدخول'], Choice('on', [{ k: '1', n: ['Allowed', 'مسموح'] }, { k: '0', n: ['Off', 'موقوف'] }])))}
+    </>,
+    task: () => <>
+      {Group(Input('name', ['Task', 'المهمة'], T('What has to be done?', 'ما المطلوب؟')), <div key="d" className="cp-line"><label className="cp-lr top"><span className="cp-lb">{T('Details', 'التفاصيل')}</span><textarea rows={2} value={draft.desc ?? ''} placeholder={T('Optional', 'اختياري')} onChange={(e) => set('desc', e.target.value)} /></label></div>)}
+      <div className={`cp-tile cp-roles three${lacks('type') ? ' bad' : ''}`} role="group" aria-label={T('Type', 'النوع')}>{TYPES.map((r) => <button key={r.k} type="button" aria-pressed={draft.type === r.k} style={tint(r.c)} onClick={() => set('type', r.k)}><span className="cp-disc"><Mark o={r} /></span>{t(r.n)}</button>)}{Need('type')}</div>
+      {Group(...Where(2, true))}
+      {Group(Pick('who', ['Assign to', 'إسناد إلى'], people(), { empty: ['Nobody yet', 'لا أحد بعد'] }), Pick('prio', ['Priority', 'الأولوية'], PRIOS), Line('limit', ['Time limit', 'المهلة'], Choice('limit', LIMITS)))}
+    </>,
+    region: () => <>
+      {Group(Input('name', ['Name', 'الاسم'], T('Country or area', 'الدولة أو المنطقة')), Input('code', ['Country code', 'رمز الدولة'], T('Two letters', 'حرفان')), SectorLine())}
+      {view.id && Inside('camp', inside(store, 'region', view.id), { sector: draft.sector, region: view.id })}
+    </>,
+    camp: () => <>
+      {Group(Input('name', ['Camp number', 'رقم المخيم'], '7/56'), ...Where(1))}
+      {view.id && Inside('tent', inside(store, 'camp', view.id), { sector: draft.sector, region: draft.region, camp: view.id })}
+    </>,
+    tent: () => <>
+      {Group(...Where(2))}
+      {Group(Input('name', ['Number', 'الرقم']), !view.id && Line('count', ['How many', 'العدد'], <span className="cp-step"><button type="button" aria-label={T('Fewer', 'أقل')} disabled={many < 2} onClick={() => set('count', String(many - 1))}>−</button><b>{D(many)}</b><button type="button" aria-label={T('More', 'أكثر')} disabled={many > 98} onClick={() => set('count', String(many + 1))}>+</button>{many > 1 && +draft.name > 0 && <small>{D(`${pad(+draft.name)} – ${pad(+draft.name + many - 1)}`)}</small>}</span>))}
+      {Group(Pick('kind', ['Use', 'الاستخدام'], TENT_KINDS), Line('size', ['Size', 'المقاس'], Choice('size', SIZES[(draft.sector || 'Arafat') as Sector])), Input('cap', ['Pilgrims', 'الحجاج'], '0'), Pick('state', ['Status', 'الحالة'], STATES))}
+    </>,
+    contractor: () => <>
+      {Group(Input('name', ['Company', 'الشركة']), Input('work', ['Work', 'العمل'], T('What they do', 'مجال العمل')), Input('lic', ['Licence', 'الترخيص'], 'LIC-SA'))}
+      <div className={`cp-tile cp-roles${lacks('group') ? ' bad' : ''}`} role="group" aria-label={T('Group', 'المجموعة')}>{GROUP_OPTS.map((r) => <button key={r.k} type="button" aria-pressed={draft.group === r.k} style={tint(r.c)} onClick={() => set('group', r.k)}><span className="cp-disc"><Mark o={r} /></span>{t(r.n)}</button>)}{Need('group')}</div>
+      {Group(Input('contact', ['Contact', 'المسؤول'], T('Full name', 'الاسم الكامل')), Input('phone', ['Phone', 'الهاتف'], '+966', 'tel'), Input('email', ['Email', 'البريد'], T('Optional', 'اختياري'), 'email'))}
+      {view.id && Group(Line('on', ['Status', 'الحالة'], Choice('on', [{ k: '1', n: ['Active', 'نشط'] }, { k: '0', n: ['Inactive', 'غير نشط'] }])))}
+    </>,
+  };
+
+  // Lists
+  const row = ({ r, k, lead, sub, end }: { r: Rec; k: Kind; lead: ReactNode; sub?: ReactNode; end?: ReactNode }) => (
+    <li key={r.id} className={r.on === '0' ? 'off' : ''}><button type="button" className="cp-row" onClick={() => go({ at: 'form', kind: k, id: r.id })}>{lead}<span className="cp-rx"><b>{label(k, r)}</b>{sub && <small>{sub}</small>}</span>{end && <span className="cp-re">{end}</span>}<GpmIcon name="chevron" size={16} className="cp-turn" /></button></li>
+  );
+  const find = (l: Rec[], ...f: ((r: Rec) => string)[]) => { const q = query.trim().toLowerCase(); return q ? l.filter((r) => [r.name, r.ar, ...f.map((x) => x(r))].join(' ').toLowerCase().includes(q)) : l; };
+  const sections = ({ by, l, k, each }: { by: Option[]; l: Rec[]; k: string; each: (r: Rec) => ReactNode }) => <>{by.map((o) => { const x = l.filter((r) => r[k] === o.k); return x.length > 0 && <section key={o.k} style={tint(o.c)}><h3>{t(o.n)}<span>{D(x.length)}</span></h3><ul>{x.map(each)}</ul></section>; })}</>;
+  const rows = (): { n: number; body: ReactNode } => {
+    if (kind === 'user') { const l = find(store.user, placeOf); return { n: l.length, body: sections({ by: ROLES, l: l, k: 'role', each: (r) => row({ k: 'user', r: r, lead: <span className="cp-ini">{name(r).split(' ').map((w) => w.replace(/^(Al-|ال)/, '')[0]).slice(0, 2).join(ar ? ' ' : '')}</span>, sub: r.role === 'gm' ? sectorName(r.sector) : placeOf(r), end: r.on === '0' ? T('Off', 'موقوف') : null }) }) }; }
+    if (kind === 'task') { const l = find(store.task, placeOf, (r) => name(byId(store.user, r.who))); return { n: l.length, body: sections({ by: TYPES, l: l, k: 'type', each: (r) => row({ k: 'task', r: r, lead: <i className="cp-dot" style={tint(opt(PRIOS, r.prio)?.c)} title={t(opt(PRIOS, r.prio)?.n ?? ['', ''])} />, sub: [name(byId(store.user, r.who)) || T('Nobody yet', 'لا أحد بعد'), r.camp ? campName(r.camp) : sectorName(r.sector)].join(' · '), end: t(opt(LIMITS, r.limit)?.n ?? ['', '']) }) }) }; }
+    if (kind === 'contractor') { const l = find(store.contractor, (r) => r.work, (r) => r.contact); return { n: l.length, body: sections({ by: GROUP_OPTS, l: l, k: 'group', each: (r) => row({ k: 'contractor', r: r, lead: r.id.startsWith('new') ? <span className="cp-ini">{r.name[0]}</span> : <span className="cp-logo"><CompanyLogo id={r.id} /></span>, sub: (ar && r.workAr) || r.work, end: r.on === '0' ? T('Inactive', 'غير نشط') : null }) }) }; }
+    if (kind === 'region') { const l = find(store.region.filter((r) => r.sector === filter.sector)); return { n: l.length, body: <ul>{l.map((r) => row({ k: 'region', r: r, lead: <Flag code={r.code} />, end: T(`${inside(store, 'region', r.id)} camps`, `${D(inside(store, 'region', r.id))} مخيم`) }))}</ul> }; }
+    if (kind === 'camp') { const l = find(store.camp.filter((r) => r.region === filter.region)); return { n: l.length, body: <ul>{l.map((r) => row({ k: 'camp', r: r, lead: <span className="cp-ini"><GpmIcon name="mina" size={20} /></span>, end: T(`${inside(store, 'camp', r.id)} tents`, `${D(inside(store, 'camp', r.id))} خيمة`) }))}</ul> }; }
+    const l = find(store.tent.filter((r) => r.camp === filter.camp), (r) => r.kind).sort((a, b) => +b.id.startsWith('new') - +a.id.startsWith('new') || +a.name - +b.name);
+    return { n: l.length, body: <ul>{l.map((r) => { const o = opt(TENT_KINDS, r.kind); return row({ k: 'tent', r: r, lead: <i className="cp-dot" style={tint(o?.c)} />, sub: [o && t(o.n), D(r.size)].filter(Boolean).join(' · '), end: +r.cap ? T(`${r.cap} pilgrims`, `${D(r.cap)} حاجًا`) : null }); })}</ul> };
+  };
+  const sift = (k: string) => (v: string) => setFilter((f) => {
+    const n: Draft = { ...f, [k]: v };
+    if (k === 'sector') {
+      // The same country and camp in the other sector; new ones may stand in one sector only.
+      const like = (l: Rec[], id: string) => l.find((r) => r.name === byId(l === regions ? store.region : store.camp, id)?.name) ?? l[0];
+      const regions = store.region.filter((r) => r.sector === v);
+      n.region = like(regions, f.region)?.id ?? '';
+      n.camp = like(store.camp.filter((c) => c.region === n.region), f.camp)?.id ?? '';
+    }
+    if (k === 'region') n.camp = store.camp.find((c) => c.region === v)?.id ?? '';
+    return n;
+  });
+
+  const place = kind === 'region' || kind === 'camp' || kind === 'tent';
+  const top = ({ title, end }: { title: string; end?: ReactNode }) => <div className="cp-top"><button type="button" className="cp-round" aria-label={T('Back', 'رجوع')} onClick={leave}><GpmIcon name="back" size={20} className="cp-turn" /></button><h2>{title}</h2>{end}</div>;
+  const fresh = ({ k }: { k: Kind }) => <button type="button" className="cp-new" onClick={() => add(k)}><GpmIcon name="plus" size={18} />{t(NAMES[k].add)}</button>;
+
+  const widget = ({ k, icon, quick, field }: { k: 'user' | 'task' | 'contractor'; icon: IconName; quick: Option[]; field: string }) => (
+    <section className="cp-tile cp-w">
+      <div className="cp-wh"><button type="button" className="cp-open" onClick={() => go({ at: 'list', kind: k })}><GpmIcon name={icon} size={26} /><b>{D(store[k].length)}</b><span>{t(NAMES[k].many)}</span><GpmIcon name="chevron" size={15} className="cp-turn" /></button>{fresh({ k: k })}</div>
+      <div className="cp-roles" style={{ '--n': quick.length } as CSSProperties}>{quick.map((o) => <button key={o.k} type="button" style={tint(o.c)} aria-label={`${t(NAMES[k].add)}, ${t(o.n)}`} onClick={() => add(k, { [field]: o.k })}><span className="cp-disc"><Mark o={o} /></span>{t(o.n)}</button>)}</div>
+    </section>
+  );
+  const count = (k: Kind) => (k === 'tent' ? store.tent.length : new Set(store[k].map((r) => r.id.replace(/^\w+:/, ''))).size).toLocaleString('en');
+
+  const body = () => {
+    if (view.at === 'home') return (
+      <div className="cp-home">
+        {widget({ k: 'user', icon: 'people', quick: ROLES, field: 'role' })}
+        {widget({ k: 'task', icon: 'tasks', quick: TYPES, field: 'type' })}
+        <section className="cp-tile cp-pl">{PLACES.map((p) => <div key={p.kind}>
+          <button type="button" className="cp-open" onClick={() => go({ at: 'list', kind: p.kind })}><GpmIcon name={p.icon} size={26} /><b>{D(count(p.kind))}</b><span>{t(NAMES[p.kind].many)}<GpmIcon name="chevron" size={15} className="cp-turn" /></span></button>
+          <button type="button" className="cp-new" onClick={() => add(p.kind)}><GpmIcon name="plus" size={18} />{t(NAMES[p.kind].add)}</button>
+        </div>)}</section>
+        {widget({ k: 'contractor', icon: 'contractor', quick: GROUP_OPTS, field: 'group' })}
+      </div>
+    );
+    if (view.at === 'list') {
+      const r = rows();
+      return <>
+        {top({ title: t(NAMES[kind].many), end: fresh({ k: kind }) })}
+        {place && <>
+          <div className="cp-tabs">{PLACES.map((p) => <button key={p.kind} type="button" aria-pressed={p.kind === kind} onClick={() => { clear(); setTrail((x) => [...x.slice(0, -1), { at: 'list', kind: p.kind }]); }}>{t(NAMES[p.kind].many)}</button>)}</div>
+          <div className="cp-tile cp-group cp-sift">{Line('fs', ['Sector', 'القطاع'], Choice('fs', SECTORS, filter.sector, sift('sector')))}{kind !== 'region' && Pick('fr', ['Region', 'المنطقة'], regionsIn(filter.sector), { val: filter.region, on: sift('region') })}{kind === 'tent' && Pick('fc', ['Camp', 'المخيم'], campsIn(filter.region), { val: filter.camp, on: sift('camp') })}</div>
+        </>}
+        <label className="cp-find"><GpmIcon name="search" size={18} /><input type="search" value={query} aria-label={T('Search', 'بحث')} placeholder={T('Search', 'بحث')} onChange={(e) => setQuery(e.target.value)} /></label>
+        <div className="cp-scroll cp-list">{r.n ? r.body : <p className="cp-none">{T('Nothing found', 'لا توجد نتائج')}</p>}</div>
+      </>;
+    }
+    if (view.at === 'added') { const u = byId(store.user, view.id ?? ''), role = opt(ROLES, u?.role); return <>
+      {top({ title: t(NAMES.user.add) })}
+      <div className="cp-added"><span className="cp-disc big" style={tint(role?.c)}>{role && <Mark o={role} size={38} />}</span><h3>{name(u)}</h3><p>{role && t(role.n)}{u && ` · ${u.role === 'gm' ? sectorName(u.sector) : placeOf(u)}`}</p>
+        <div className="cp-tile cp-pass"><span>{T('First password, sample', 'كلمة المرور الأولى، نموذج')}</span><b dir="ltr">Kamp-7412-Nur</b><button type="button" className="cp-round" aria-label={T('Copy the password', 'نسخ كلمة المرور')} onClick={() => void navigator.clipboard?.writeText('Kamp-7412-Nur').catch(() => undefined)}><GpmIcon name="copy" size={20} /></button></div>
+        <p>{T('Sample record: this person cannot sign in yet.', 'سجل نموذجي: لا يمكن لهذا المستخدم الدخول بعد.')}</p></div>
+      <div className="cp-foot"><button type="button" className="cp-go" onClick={leave}>{T('Done', 'تم')}</button></div>
+    </>; }
+    const hold = view.id ? inside(store, kind, view.id) : 0, cur = byId(store[kind], view.id ?? '');
+    return <>
+      {top({ title: cur ? label(kind, cur) : t(NAMES[kind].add), end: view.id && !ask ? <button type="button" className="cp-del" onClick={() => setAsk(true)}>{kind === 'task' ? T('Cancel task', 'إلغاء المهمة') : T('Delete', 'حذف')}</button> : undefined })}
+      <form id="cp-form" noValidate className="cp-scroll" onSubmit={(e) => { e.preventDefault(); save(); }}>{FORM[kind]()}</form>
+      <div className="cp-foot">{ask && cur ? <div className="cp-ask" role="alertdialog" aria-label={T('Confirm', 'تأكيد')}>
+        <p>{hold ? (kind === 'region' ? T(`${label(kind, cur)} still has ${hold} camps. Move or delete them first.`, `ما زال في ${label(kind, cur)} ${D(hold)} مخيم. انقلها أو احذفها أولًا.`) : T(`${label(kind, cur)} still has ${hold} tents. Move or delete them first.`, `ما زال في ${label(kind, cur)} ${D(hold)} خيمة. انقلها أو احذفها أولًا.`)) : kind === 'task' ? T('Cancel this task? The people on it will no longer see it.', 'إلغاء هذه المهمة؟ لن تظهر بعد ذلك للمكلفين بها.') : T(`Delete ${label(kind, cur)}?`, `حذف ${label(kind, cur)}؟`)}</p>
+        <button type="button" className="cp-quiet" onClick={() => setAsk(false)}>{T('Keep', 'إبقاء')}</button>
+        {hold ? <button type="button" className="cp-go" onClick={() => { setFilter((f) => ({ ...f, sector: cur.sector, region: kind === 'region' ? cur.id : cur.region, camp: kind === 'camp' ? cur.id : f.camp })); go({ at: 'list', kind: kind === 'region' ? 'camp' : 'tent' }); }}>{kind === 'region' ? T('Show camps', 'عرض المخيمات') : T('Show tents', 'عرض الخيام')}</button> : <button type="button" className="cp-go red" onClick={remove}>{kind === 'task' ? T('Cancel task', 'إلغاء المهمة') : T('Delete', 'حذف')}</button>}
+      </div> : <button type="submit" form="cp-form" className="cp-go">{view.id ? T('Save', 'حفظ') : many > 1 ? T(`Add ${many} tents`, `إضافة ${D(many)} خيمة`) : T(`Add ${NAMES[kind].one[0].toLowerCase()}`, `إضافة ${NAMES[kind].one[1].replace(/^ال/, '')}`)}</button>}</div>
+    </>;
+  };
+
+  return (
+    <Soft>{open && (
+      <div ref={box} className="cp" role="dialog" aria-label={T('Control panel', 'لوحة التحكم')} dir={ar ? 'rtl' : 'ltr'} tabIndex={-1}>
+        <div key={`${trail.length}${view.at}${place && view.at === 'list' ? 'place' : kind}${view.id ?? ''}`} className={`cp-view${back ? ' back' : ''}`}>{body()}</div>
+        <Soft>{undo && view.at !== 'added' && <div className="cp-toast" role="status"><GpmIcon name="check" size={18} /><span>{undo.text}</span><button type="button" onClick={() => { setStore(undo.back); setUndo(null); }}>{T('Undo', 'تراجع')}</button></div>}</Soft>
+      </div>
+    )}</Soft>
+  );
+}

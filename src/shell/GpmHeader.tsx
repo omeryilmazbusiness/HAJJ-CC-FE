@@ -1,8 +1,11 @@
 import { Soft } from './Soft';
-import { useEffect, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import type { Sector, ShellProps } from '../dc/types';
 import { BrandMark, GpmIcon, type IconName } from './icons';
 import './header.css';
+
+// The panel brings the camp catalogue with it: it is loaded after the first screen, or when the mark is first pressed.
+const ControlPanel = lazy(() => import('./control/ControlPanel').then((m) => ({ default: m.ControlPanel })));
 
 /** Screen that is currently open; drives the highlighted entry in the menu and the icon nav. */
 export type HeaderScreen = 'main' | 'dash2' | 'camp' | 'qms' | 'tasks' | 'contractor';
@@ -46,7 +49,8 @@ const arDigits = (s: string) => s.replace(/\d/g, (x) => '٠١٢٣٤٥٦٧٨٩'[N
 export function GpmHeader({
   active, lang, onToggleLang, onNavigate, sector, onSector, userName, userEmail, signingOut, onSignOut,
 }: ShellProps & { active: HeaderScreen }) {
-  const [menu, setMenu] = useState<'dash' | 'profile' | null>(null);
+  const [menu, setMenu] = useState<'dash' | 'profile' | 'panel' | null>(null);
+  const [panel, setPanel] = useState(false);
   const [, tick] = useState(0);
   // Each screen mounts its own header: start the loops at the page clock so they carry on across screens.
   const [phase] = useState(() => performance.now());
@@ -64,7 +68,8 @@ export function GpmHeader({
     const onDown = (e: PointerEvent) => {
       if (!(e.target as HTMLElement).closest('.gh-pop')) setMenu(null);
     };
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenu(null); };
+    // The control panel first goes back one step on Escape and closes itself.
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && menu !== 'panel') setMenu(null); };
     document.addEventListener('pointerdown', onDown);
     document.addEventListener('keydown', onKey);
     return () => {
@@ -79,7 +84,7 @@ export function GpmHeader({
   const hover = (on: boolean) => (e: ReactPointerEvent) => {
     if (e.pointerType !== 'mouse') return;
     window.clearTimeout(wait.current);
-    wait.current = window.setTimeout(() => setMenu((m) => (on ? 'dash' : m === 'dash' ? null : m)), on ? REST : AWAY);
+    wait.current = window.setTimeout(() => setMenu((m) => (m === 'panel' ? m : on ? 'dash' : m === 'dash' ? null : m)), on ? REST : AWAY);
   };
 
   const go = (target: string) => (e: MouseEvent) => {
@@ -88,7 +93,7 @@ export function GpmHeader({
     setMenu(null);
     onNavigate(target);
   };
-  const toggle = (m: 'dash' | 'profile') => () => setMenu((cur) => (cur === m ? null : m));
+  const toggle = (m: 'dash' | 'profile' | 'panel') => () => setMenu((cur) => (cur === m ? null : m));
 
   const cur = SECTORS.find((s) => s.id === sector) ?? SECTORS[0];
   const days = String(Math.floor(Math.max(0, HAJJ_AT - Date.now()) / 86400000));
@@ -100,7 +105,10 @@ export function GpmHeader({
   return (
     <header className={`gph${ar ? ' gh-ar' : ''}`} dir={ar ? 'rtl' : 'ltr'}>
       <div className="gh-start">
-        <span className="gh-brand"><BrandMark /><span>HAJJ<b>360</b></span></span>
+        <div className="gh-pop">
+          <button type="button" className={`gh-brand${menu === 'panel' ? ' open' : ''}`} aria-haspopup="dialog" aria-expanded={menu === 'panel'} aria-label={T('HAJJ 360, control panel', 'حج 360، لوحة التحكم')} title={T('Control panel', 'لوحة التحكم')} onClick={() => { setPanel(true); toggle('panel')(); }}><BrandMark /><span>HAJJ<b>360</b></span></button>
+          {panel && <Suspense><ControlPanel open={menu === 'panel'} lang={lang} onClose={() => setMenu(null)} /></Suspense>}
+        </div>
         {/* The other screens cover both sectors or choose one themselves. */}
         {dash && <div className="gh-sectors" role="group" aria-label={T('Sector', 'القطاع')}>
           {SECTORS.map((s) => {
