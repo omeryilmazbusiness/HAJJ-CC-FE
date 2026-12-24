@@ -13,6 +13,7 @@ const loadQmsIssueBoard = () => import('../screens/qms/QmsIssueBoard');
 const loadTasksBoard = () => import('../screens/tasks/TasksBoard');
 const loadTaskDetail = () => import('../screens/taskDetail/TaskDetail');
 const loadContractorCommand = () => import('../screens/contractor/ContractorCommand');
+const loadControlPanel = () => import('../shell/control/ControlPanel');
 const GpmDashboard = lazy(loadGpmDashboard);
 const Dashboard2 = lazy(loadDashboard2);
 const TentsScreen = lazy(loadTentsScreen);
@@ -20,7 +21,7 @@ const QmsIssueBoard = lazy(loadQmsIssueBoard);
 const TasksBoard = lazy(loadTasksBoard);
 const TaskDetail = lazy(loadTaskDetail);
 const ContractorCommand = lazy(loadContractorCommand);
-const LOADERS = [loadGpmDashboard, loadDashboard2, loadTentsScreen, loadQmsIssueBoard, loadTasksBoard, loadTaskDetail, loadContractorCommand];
+const LOADERS = [loadGpmDashboard, loadDashboard2, loadTentsScreen, loadQmsIssueBoard, loadTasksBoard, loadTaskDetail, loadContractorCommand, loadControlPanel];
 
 type View = 'main' | 'dash2' | 'camp' | 'qms' | 'tasks' | 'taskDetail' | 'contractor';
 // Design file name -> screen. Files without a screen on the canvas (05, 08) are ignored.
