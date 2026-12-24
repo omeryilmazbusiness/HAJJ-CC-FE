@@ -1,23 +1,27 @@
 /* Shared GPM header. Selectors start with header.gph so per-screen element rules cannot override them. */
-header.gph{position:relative;z-index:40;box-sizing:border-box;height:56px;flex:none;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;padding:0 24px;border-bottom:1px solid rgba(255,255,255,.06);background:#080C14;color:#E2E8F0;font-family:'Inter','SF Pro Text',system-ui,sans-serif;font-size:16px;line-height:normal;text-align:start;font-variant-numeric:tabular-nums}
+header.gph{position:relative;z-index:40;box-sizing:border-box;height:56px;flex:none;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;padding:0 24px;background:linear-gradient(90deg,transparent,rgba(148,190,230,.16) 18%,rgba(148,190,230,.16) 82%,transparent) 0 100%/100% 1px no-repeat,#080C14;color:#E2E8F0;font-family:'Inter','SF Pro Text',system-ui,sans-serif;font-size:16px;line-height:normal;text-align:start;font-variant-numeric:tabular-nums}
 header.gph.gh-ar{font-family:'Noto Sans Arabic','Inter','Segoe UI',Tahoma,system-ui,sans-serif}
 header.gph *{box-sizing:border-box}
 header.gph svg{flex:none}
 header.gph button,header.gph a{margin:0;border:0;background:transparent;font-family:inherit;text-decoration:none;cursor:pointer;transition:background-color .2s,color .2s}
 header.gph button:focus-visible,header.gph a:focus-visible{outline:2px solid #38BDF8;outline-offset:-2px}
 
-header.gph .gh-start{display:flex;align-items:center;gap:20px}
-header.gph .gh-brand{font-size:17px;font-weight:800;letter-spacing:.2em;white-space:nowrap}
-header.gph .gh-sectors{display:flex;gap:2px}
-header.gph .gh-sector{display:flex;align-items:center;justify-content:center;gap:8px;min-width:36px;min-height:36px;padding:0 8px;border-radius:999px;font-weight:600;font-size:14px;line-height:18px;color:#7C8BA1}
-header.gph .gh-sector.on{padding:0 12px;color:#38BDF8;text-shadow:0 0 14px rgba(56,189,248,.55)}
-header.gph .gh-sector.on svg{filter:drop-shadow(0 0 6px rgba(56,189,248,.75))}
+header.gph .gh-start{display:flex;align-items:center;gap:32px;height:100%}
+header.gph .gh-brand{display:flex;align-items:center;gap:12px;font-size:17px;font-weight:600;letter-spacing:.06em;white-space:nowrap;color:#F8FAFC;direction:ltr}
+header.gph .gh-brand b{margin-inline-start:7px;font-weight:300;color:#9FD9F8}
+header.gph .gh-sectors{display:flex;gap:4px;height:100%}
+/* The chosen entry is lit from below; nothing is boxed. */
+header.gph .gh-sector,header.gph .gh-icon{position:relative;display:flex;align-items:center;justify-content:center;gap:9px;height:56px;padding:0 14px;font-weight:600;font-size:14px;line-height:18px;color:#8191A8;white-space:nowrap}
+header.gph .gh-sector::after,header.gph .gh-icon::after{content:"";position:absolute;inset-inline:10px;bottom:0;height:2px;border-radius:2px;background:#38BDF8;opacity:0;transform:scaleX(.3);transition:transform .35s cubic-bezier(.22,1,.36,1),opacity .25s}
+header.gph .on::after{opacity:1;transform:none}
+header.gph .gh-sector:hover,header.gph .gh-icon:hover{color:#E2E8F0}
+header.gph .gh-sector.on,header.gph .gh-icon.on{color:#F1F5F9;background:radial-gradient(60% 70% at 50% 100%,rgba(56,189,248,.2),transparent)}
+header.gph .gh-sector.on svg,header.gph .gh-icon.on svg:first-child{color:#38BDF8}
 
-header.gph .gh-nav{display:flex;align-items:center;justify-content:center;gap:6px}
-header.gph .gh-icon{display:flex;align-items:center;justify-content:center;width:48px;height:44px;padding:0;border-radius:12px;color:#64748B}
-header.gph .gh-icon:hover{color:#CBD5E1}
-header.gph .gh-icon.on{color:#38BDF8}
-header.gph .gh-icon.open{background:#131C2C}
+header.gph .gh-nav{display:flex;align-items:center;justify-content:center;gap:8px}
+header.gph .gh-icon{min-width:56px}
+header.gph .gh-dn{opacity:.6;margin-inline-start:-4px;transition:transform .25s}
+header.gph .gh-icon.open .gh-dn{transform:rotate(180deg)}
 
 header.gph .gh-pop{position:relative;display:flex;align-items:center}
 header.gph .gh-menu{position:absolute;top:calc(100% + 6px);z-index:60;padding:6px;border:1px solid #1E293B;border-radius:12px;background:#0F1626;box-shadow:0 12px 28px rgba(0,0,0,.45)}
@@ -29,18 +33,16 @@ header.gph .gh-item.on{color:#38BDF8}
 header.gph .gh-item:disabled{opacity:.55;cursor:default}
 header.gph .gh-who{display:flex;flex-direction:column;gap:2px;padding:8px 12px 10px}
 header.gph .gh-who b{font-size:14px;font-weight:600;color:#F1F5F9}
-header.gph .gh-who span{font-size:11.5px;color:#64748B;direction:ltr;text-align:start}
+header.gph .gh-who span{font-size:11.5px;color:#8191A8;direction:ltr;text-align:start}
 header.gph.gh-ar .gh-who span{text-align:end}
 
-header.gph .gh-end{justify-self:end;display:flex;align-items:center;gap:18px}
-header.gph .gh-tel{display:flex;align-items:center;gap:16px}
-header.gph .gh-tel span{display:flex;align-items:center;gap:10px}
-header.gph .gh-tel b{font-size:16px;line-height:18px;font-weight:600;color:#F1F5F9;white-space:nowrap}
-header.gph .gh-tel i{width:1px;height:26px;background:rgba(255,255,255,.1)}
-header.gph .gh-lang{display:flex;align-items:center;gap:8px;min-height:36px;padding:0 12px;border-radius:999px;background:rgba(255,255,255,.04);font-size:13px;line-height:16px;font-weight:600;color:#64748B}
-header.gph .gh-lang:hover{background:rgba(255,255,255,.08)}
-header.gph .gh-lang .on{color:#F8FAFC;font-weight:700}
-header.gph .gh-lang i{width:1px;height:14px;background:rgba(255,255,255,.18)}
+header.gph .gh-end{justify-self:end;display:flex;align-items:center;gap:26px}
+header.gph .gh-tel{display:flex;align-items:center;gap:26px}
+header.gph .gh-tel span{display:flex;align-items:center;gap:9px}
+header.gph .gh-tel b{font-size:16px;line-height:18px;font-weight:500;color:#F1F5F9;white-space:nowrap}
+header.gph .gh-lang{display:flex;align-items:center;gap:9px;min-height:44px;padding:0;font-size:14px;line-height:18px;font-weight:500;color:#8191A8}
+header.gph .gh-lang:hover{color:#CBD5E1}
+header.gph .gh-lang .on{color:#F8FAFC;font-weight:600}
 header.gph .gh-op{display:flex;align-items:center;gap:2px;min-height:48px;padding:0;color:#A3B1C6}
 header.gph .gh-op:hover{color:#E2E8F0}
 header.gph .gh-av{position:relative;display:flex;align-items:center;justify-content:center;width:44px;height:44px}

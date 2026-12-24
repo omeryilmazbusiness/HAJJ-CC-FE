@@ -1,8 +1,2 @@
-export const MAP_URL = '/dashboard/camps-map.jpg';
-export const FLAG_URL = {
-  tr: '/dashboard/flag-tr.png',
-  iq: '/dashboard/flag-iq.png',
-  eg: '/dashboard/flag-eg.png',
-  id: '/dashboard/flag-id.png',
-  sa: '/dashboard/flag-sa.png',
-} as const;
+/** Flags of the eight countries, by ISO code. From flag-icons (MIT). */
+export const FLAG_URL: Record<string, string> = Object.fromEntries(['iq', 'my', 'sy', 'ru', 'eg', 'kg', 'kz', 'xk'].map((c) => [c, `/dashboard/flag-${c}.svg`]));

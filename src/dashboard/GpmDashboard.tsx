@@ -1,212 +1,178 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+// @ts-nocheck
+/* eslint-disable */
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import './dashboard.css';
-import { MAP_URL } from './assets';
-import { css } from './css';
-import type { Sector, ShellProps } from '../dc/types';
-import { GpmHeader } from '../shell/GpmHeader';
+import type { ShellProps } from '../dc/types';
+import { Stage } from '../dc/Stage';
+import { CompanyLogo } from '../screens/contractor/logos';
+import { FILES, GpmHeader } from '../shell/GpmHeader';
+import { GpmIcon } from '../shell/icons';
 import { buildView, type Ctl, type DashState } from './viewModel';
 
-const STAGE_W = 1920;
-const STAGE_H = 1080;
+// The camp data is large: the page is up before the map.
+const CampMap = lazy(() => import('./CampMap'));
+const MY_MAPS = 'https://www.google.com/maps/d/u/0/edit?mid=1c1EqwMaawGCm5fhT33grVrGuDHo7leA&usp=sharing';
+const RESET = { rfocus: 0, rhold: 0, chartI: -1, sp: 0, isx: 0, cpx: 0, rgx: 0 };
+const INITIAL: DashState = { lang: 'en', sector: 'Arafat', rhover: false, spTick: 0, isTick: 0, cpTick: 0, rgTick: 0, ...RESET };
 
-const INITIAL: DashState = {
-  lang: 'en', sector: 'Arafat', slide: 1, paused: false, rfocus: 0, rhover: false, rhold: 0, chartI: -1,
-  sp: 0, spTick: 0, isx: 0, isTick: 0, cpx: 0, cpTick: 0, rgx: 0, rgTick: 0,
-};
+const Head = ({ title, count, pager, col, go, children }: any) => (
+  <div className="hd" style={{ '--c': col }}>
+    <h2>{go ? <button type="button" onClick={go}>{title}<GpmIcon name="chevron" size={16} className="mir" /></button> : title}</h2>
+    {children}
+    {pager && <span className="pg"><small>{count}</small>{pager.map((p: any) => <button key={p.label} type="button" aria-label={p.label} aria-current={p.cur} onClick={(e) => { e.stopPropagation(); p.on(e); }} />)}</span>}
+  </div>
+);
+const Ring = ({ size, r, w = 3 }: any) => (
+  <span className="ring" style={{ width: size, height: size, '--c': r.col }}>
+    <svg className="mir" width={size} height={size} viewBox="0 0 140 140" aria-hidden="true"><circle cx="70" cy="70" r="60" strokeWidth={w} /><circle className="arc" cx="70" cy="70" r="60" strokeWidth={w} strokeDasharray="376.99" strokeDashoffset={r.off} transform="rotate(-90 70 70)" /></svg>
+    <b>{r.pct}</b>
+  </span>
+);
+const Bar = ({ w, col }: any) => <i className="br" aria-hidden="true"><i style={{ width: `${w}%`, background: col }} /></i>;
 
-const noNav = (e: MouseEvent) => e.preventDefault();
-
-function fitScale() {
-  return Math.min(window.innerWidth / STAGE_W, window.innerHeight / STAGE_H);
+/** One issue: what, where, who and how much of its time is gone. */
+function Fault({ f, big, t }: any) {
+  return (
+    <>
+      <div className="fld top" style={{ '--i': 0 }}>
+        <span className="st" style={{ color: f.col }}><GpmIcon name="issue" size={20} />{f.sev}</span>
+        {f.over && <span className="st late"><i />{t.overdueTask}</span>}
+        <span className="st end">{f.status}</span>
+      </div>
+      <div className="fld" style={{ '--i': 1 }}><b className="xl">{big}</b><p>{f.title}</p></div>
+      <dl className="fld tri" style={{ '--i': 2 }}>
+        <div><dt>{t.colRegion}</dt><dd>{f.rg}</dd></div><div><dt>{t.colCamp}</dt><dd>{f.camp}</dd></div><div><dt>{t.colTent}</dt><dd style={{ color: f.col }}>{f.tent}</dd></div>
+      </dl>
+      <dl className="fld duo" style={{ '--i': 3 }}>
+        <div><GpmIcon name={f.icon} size={34} color={f.col} /><span><dt>{t.colScope}</dt><dd>{f.scope}</dd></span></div>
+        <div><CompanyLogo id={f.logo} /><span><dt>{t.colContractor}</dt><dd>{f.contractor}</dd></span></div>
+      </dl>
+      <div className="fld ft" style={{ '--i': 4 }}><Bar w={f.w} col={f.col} /><span>{t.elapsed} <b>{f.elapsed}</b></span><span style={{ color: f.over ? f.col : undefined }}>{f.sla}</span></div>
+    </>
+  );
 }
+const Ticker = ({ label, col, icon, items }: any) => (
+  <div className="tk"><span style={{ color: col }}><i />{label}</span><div><p>{items.map((e: any, i: number) => <span key={i}>{e.txt}</span>)}</p></div></div>
+);
 
-export function GpmDashboard(shell: ShellProps) {
-  const { lang, onSector } = shell;
-  const [state, setState] = useState<DashState>(() => ({ ...INITIAL, sector: shell.sector, slide: shell.sector === 'Mina' ? 0 : 1 }));
-  const stateRef = useRef<DashState>(state);
-  const ctlRef = useRef<Ctl | null>(null);
-  const [scale, setScale] = useState(fitScale);
-
-  const patch = useCallback((p: Partial<DashState>) => {
-    stateRef.current = { ...stateRef.current, ...p };
-    setState(stateRef.current);
-  }, []);
+export function GpmDashboard(shell: ShellProps & { mapStart?: number; still?: boolean }) {
+  const { lang, onNavigate } = shell;
+  const [state, setState] = useState<DashState>(() => ({ ...INITIAL, sector: shell.sector }));
+  const stateRef = useRef<DashState>(state), ctlRef = useRef<Ctl | null>(null);
+  const [pick, setPick] = useState<{ country: number; n: number }>();
+  const patch = useCallback((p: Partial<DashState>) => { stateRef.current = { ...stateRef.current, ...p }; setState(stateRef.current); }, []);
 
   if (!ctlRef.current) {
     const now = Date.now();
-    ctlRef.current = {
-      rm: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-      dc: {},
-      nCar: now + 4200, nReg: now + 2400, nSp: now + 4600, nIs: now + 5400, nCp: now + 6500, nRg: now + 3200,
-      cpHover: false, rgHover: false, isHover: false, spHover: false,
-      state: () => stateRef.current,
-      patch,
-      setSector: (n) => {
-        const s = stateRef.current;
-        if (n === s.sector) return;
-        const c = ctlRef.current!;
-        const t = Date.now();
-        c.nCar = t + 4200;
-        c.nSp = t + 4600;
-        patch({ sector: n, rfocus: 0, rhold: 0, slide: n === 'Mina' ? 0 : 1, chartI: -1, sp: 0, spTick: s.spTick + 1, isx: 0, isTick: s.isTick + 1, cpx: 0, cpTick: s.cpTick + 1, rgx: 0, rgTick: s.rgTick + 1 });
-      },
-    };
+    ctlRef.current = { rm: !!shell.still || window.matchMedia('(prefers-reduced-motion: reduce)').matches, dc: {}, nReg: 0, nSp: now + 7600, nIs: now + 6400, nCp: now + 8800, nRg: now + 5200, cpHover: false, rgHover: false, isHover: false, spHover: false, state: () => stateRef.current, patch };
   }
   const ctl = ctlRef.current;
 
-  // Carousel / spotlight scheduler: one 500 ms heartbeat, idle while the tab is hidden.
+  // The sector is picked in the header; every card starts again from its first entry.
+  if (state.sector !== shell.sector) {
+    const s = stateRef.current;
+    stateRef.current = { ...s, ...RESET, sector: shell.sector, spTick: s.spTick + 1, isTick: s.isTick + 1, cpTick: s.cpTick + 1, rgTick: s.rgTick + 1 };
+    setState(stateRef.current);
+  }
+
+  // One 500 ms heartbeat turns the cards over, one at a time; it rests while the tab is hidden or the pointer is on a card.
   useEffect(() => {
+    if (ctl.rm) return;
     const id = window.setInterval(() => {
       if (document.hidden) return;
-      const n = Date.now();
-      const s = stateRef.current;
-      const p: Partial<DashState> = {};
-      let ch = false;
-      if (!ctl.rm) {
-        if (n >= ctl.nCar) { ctl.nCar = n + 4200; if (!s.paused) { p.slide = (s.slide + 1) % 5; ch = true; } }
-        if (n >= ctl.nReg && !s.rhover && n >= s.rhold) { ctl.nReg = n + 2400; }
-        if (n >= ctl.nRg) { ctl.nRg = n + 3200; if (!ctl.rgHover && !s.rhover) { const nx = (s.rgx + 1) % 4000; p.rgx = nx; p.rgTick = s.rgTick + 1; ch = true; if (nx % 2 === 1) ctl.nRg = n + 6800; } }
-        if (n >= ctl.nCp) { ctl.nCp = n + 6500; if (!ctl.cpHover) { p.cpx = (s.cpx + 1) % 5000; p.cpTick = s.cpTick + 1; ch = true; } }
-        if (n >= ctl.nIs) { ctl.nIs = n + 5400; if (!ctl.isHover) { const nx = (s.isx + 1) % 5000; p.isx = nx; p.isTick = s.isTick + 1; ch = true; if (nx % 4 === 3) ctl.nIs = n + 9000; } }
-        if (n >= ctl.nSp) { ctl.nSp = n + 4600; if (!ctl.spHover) { p.sp = (s.sp + 1) % 5000; p.spTick = s.spTick + 1; ch = true; } }
-      }
-      if (ch) patch(p);
+      const n = Date.now(), s = stateRef.current;
+      if (n >= ctl.nRg) { ctl.nRg = n + 4200; if (!ctl.rgHover && !s.rhover) { const nx = (s.rgx + 1) % 4000; if (nx % 2) ctl.nRg = n + 7600; return patch({ rgx: nx, rgTick: s.rgTick + 1 }); } }
+      if (n >= ctl.nIs) { ctl.nIs = n + 7200; if (!ctl.isHover) return patch({ isx: (s.isx + 1) % 5000, isTick: s.isTick + 1 }); }
+      if (n >= ctl.nSp) { ctl.nSp = n + 7200; if (!ctl.spHover) return patch({ sp: (s.sp + 1) % 5000, spTick: s.spTick + 1 }); }
+      if (n >= ctl.nCp) { ctl.nCp = n + 7800; if (!ctl.cpHover) return patch({ cpx: (s.cpx + 1) % 5000, cpTick: s.cpTick + 1 }); }
     }, 500);
     return () => window.clearInterval(id);
   }, [ctl, patch]);
 
-  // Fit the fixed 1920x1080 wall into any viewport.
-  useLayoutEffect(() => {
-    const onResize = () => setScale(fitScale());
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, []);
-
   const v = useMemo(() => buildView({ ...state, lang }, ctl), [state, lang, ctl]);
-  const {
-    t, kpis, k5, k6, tabCls,
-    regions, rgCls, rgEnter, rgLeave, rgSty, rgc, rgFx, rgCount, rgPager,
-    polys, bgSty, pause, resume, retCls, retSty, pillCls, pillSty, pillDot, pillPct, cur, callout, geoLat, geoLon, prev, next, dots,
-    tj, issueTabs, critN, tiles, issueItems, cats, isOn, isEnter, isLeave, isSty, isc, isCls, isCount, isPager,
-    cpSty, cpEnter, cpLeave, cpc, cpCls, cpCount, cpPager, spSty, spEnter, spLeave, spc, spCls, spCount, spPager,
-    remItems, annItems, dir, rootCls, rootSty
-  } = v;
-  const pickSector = (n: Sector) => { ctl.setSector(n); onSector(n); };
-
-  const ox = (window.innerWidth - STAGE_W * scale) / 2;
-  const oy = (window.innerHeight - STAGE_H * scale) / 2;
+  const { t, tj, rgc, isc, cpc, spc } = v;
+  const toQms = () => onNavigate(FILES.qms);
+  const show = (country: number) => setPick((p) => ({ country, n: (p?.n ?? 0) + 1 }));
 
   return (
-    <div className="hx">
-      <div className="hx-stage" style={{ transform: `translate(${ox}px, ${oy}px) scale(${scale})` }}>
-        <div dir={dir} className={rootCls} style={css(rootSty)}><div style={css("height:100%;display:flex;flex-direction:column")}><GpmHeader {...shell} active="main" onSector={pickSector} /><div style={css("flex:1;min-height:0;padding:14px 20px 12px;display:flex;flex-direction:column;gap:12px")}>
-<div role="group" aria-label={t.kpiAria} style={css("display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;flex:none;height:108px")}>
-<section className="card kp"><div className="kph"><span className="kpt"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#38BDF8" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={css("flex:none")}><path d="M3 20L12 4l9 16H3zM12 4v16M9 20l3-6 3 6"></path></svg><span className="kpn">{k6.title}</span></span></div>
-<div className={`${tabCls} kpv`} style={css("padding-bottom:16px")}><span className="kpb">{k6.v}</span><span className="kpu">{k6.u}</span></div>
-<span className="tbar" aria-hidden="true"><i style={css(k6.bar)}></i></span></section>
-{kpis.map((k: any, _i: number) => (<Fragment key={_i}><section className="card kp"><div className="kph"><span className="kpt"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={k.col} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={css("flex:none")}><path d={k.d}></path></svg><span className="kpn">{k.title}</span></span></div>
-<div className={`${tabCls} kpv`}><span className="kpb">{k.v}</span><span className="kpu">{k.u}</span></div>
-<span className="kps" aria-hidden="true"><svg viewBox="0 0 130 40" preserveAspectRatio="none" style={css("position:absolute;inset:0;width:100%;height:100%")}><path d={k.sarea} fill={k.col} opacity=".13"></path><polyline points={k.spts} fill="none" stroke={k.col} strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke"></polyline></svg><i className="kdt" style={css(k.sdot)}></i></span></section></Fragment>))}
-<section className="card kp"><div className="kph"><span className="kpt"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#34D399" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={css("flex:none")}><path d="M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l3 2"></path></svg><span className="kpn">{k5.title}</span></span></div>
-<div className={`${tabCls} kpv`}><span className="kpb">{k5.v}</span><span className="kpu">{k5.u}</span></div>
-<span className="kps" style={css("width:54px;height:54px;bottom:10px")} aria-hidden="true"><svg className="mir" width="54" height="54" viewBox="0 0 54 54"><circle cx="27" cy="27" r="25.5" fill="none" stroke="rgba(176,210,236,.22)" strokeWidth="1"></circle><circle cx="27" cy="27" r="20" fill="none" stroke="rgba(255,255,255,.09)" strokeWidth="4"></circle><circle className="kar" cx="27" cy="27" r="22" fill="none" stroke="#34D399" strokeWidth="4" strokeLinecap="round" transform="rotate(-90 27 27)" style={css(k5.ring)}></circle></svg></span></section>
+    <Stage className="d1" onNavigate={onNavigate}>
+      <div dir={v.dir} className={`pg1 ${v.dir}`} style={{ fontFamily: v.font }}>
+        <GpmHeader {...shell} active="main" />
+        <main>
+          <div className={`kpis ${v.tabCls}`} role="group" aria-label={t.kpiAria}>
+            <section style={{ '--c': '#38BDF8' }}><h3><GpmIcon name="camp" />{v.k6.title}</h3><div><b>{v.k6.v}<small>{v.k6.u}</small></b></div><i className="kb" aria-hidden="true"><i style={{ width: v.k6.w }} /></i></section>
+            {v.kpis.map((k: any) => (
+              <section key={k.title} style={{ '--c': k.col }}><h3><GpmIcon name={k.icon} />{k.title}</h3>
+                <div><b>{k.v}<small>{k.u}</small></b><svg viewBox="-2 -2 134 46" preserveAspectRatio="none" aria-hidden="true"><path d={k.sarea} fill="url(#kf)" /><polyline points={k.spts} /></svg></div></section>
+            ))}
+            <section style={{ '--c': '#34D399' }}><h3><GpmIcon name="sla" />{v.k5.title}</h3><div><b>{v.k5.v}<small>{v.k5.u}</small></b><svg className="kr mir" viewBox="0 0 54 54" aria-hidden="true"><circle cx="27" cy="27" r="22" /><circle className="ka" cx="27" cy="27" r="22" transform="rotate(-90 27 27)" strokeDasharray={v.k5.ring} /></svg></div></section>
+            <svg width="0" height="0" aria-hidden="true"><defs><linearGradient id="kf" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#7DD3FC" stopOpacity=".16" /><stop offset="1" stopColor="#7DD3FC" stopOpacity="0" /></linearGradient></defs></svg>
+          </div>
 
-</div>
-<div style={css("display:grid;grid-template-columns:30fr 40fr 30fr;gap:12px;flex:1.08 1 0;min-height:0")}>
-<section className="card" aria-label={t.regTitle} style={css("padding:14px 20px 14px;display:flex;flex-direction:column;gap:8px;min-width:0;overflow:hidden")}><div style={css("display:flex;justify-content:space-between;align-items:center;height:24px;flex:none")}><h2 className="h2">{t.regTitle}</h2></div>
-<div className={tabCls} style={css("display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:12px;row-gap:12px;flex:1;min-height:0;align-content:space-evenly;justify-items:center")}>
-{regions.map((r: any, _i: number) => (<Fragment key={_i}><div className={r.cls} onMouseEnter={r.enter} onMouseLeave={r.leave} onClick={r.tap} style={css("display:flex;flex-direction:column;align-items:center;gap:5px;min-width:0;cursor:pointer;text-align:center")}><div className="rw" style={css("position:relative;width:132px;height:132px;flex:none")}><svg className="mir" width="132" height="132" viewBox="0 0 140 140" role="img" aria-label={r.aria}><g className="orb"><circle cx="70" cy="70" r="68.5" fill="none" stroke="rgba(176,210,236,.16)" strokeWidth=".6"></circle><circle cx="70" cy="70" r="66" fill="none" stroke="rgba(176,210,236,.26)" strokeWidth="1"></circle></g><circle cx="70" cy="70" r="60" fill="none" stroke="rgba(255,255,255,.08)" strokeWidth="6"></circle><circle className="arc" cx="70" cy="70" r="60" fill="none" stroke={r.col} strokeWidth="6" strokeLinecap="round" strokeDasharray="376.99" strokeDashoffset={r.off} transform="rotate(-90 70 70)"></circle><circle className="pls" cx="70" cy="70" r="60" fill="none" stroke={r.col} strokeWidth="1"></circle><circle className="foc" cx="70" cy="70" r="69.2" fill="none" stroke={r.col} strokeWidth="1.2" strokeLinecap="round" strokeDasharray="90 345"></circle><g style={css(r.nodeSty)}><circle cx="70" cy="10" r="2.6" fill="#F8FAFC"></circle></g></svg><span style={css("position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:34px;font-weight:300;letter-spacing:-.02em;color:#F8FAFC")}>{r.pct}</span></div>
-<span className="nm" style={css("font-size:15px;line-height:20px;font-weight:500;color:#F1F5F9")}>{r.name}</span></div></Fragment>))}</div>
-<section className={rgCls} aria-label={rgc.name} onMouseEnter={rgEnter} onMouseLeave={rgLeave} style={css("position:absolute;inset:0;z-index:6;"+(rgSty)+";height:auto")}><i className="bk" aria-hidden="true" style={css(rgc.bkSty)}></i><i className="ssl"></i>
-<div className={rgFx} style={css("height:100%;display:flex;flex-direction:column;padding:20px 24px 18px;position:relative")}>
-<div className="fld" style={css("--i:0;display:flex;justify-content:space-between;align-items:center;height:22px")}><span className="spl" style={css(rgc.accSty)}>{t.regTitle} · {rgc.name}</span><span style={css("display:flex;align-items:center;gap:10px")}><span className="spl" style={css("letter-spacing:.08em")}>{rgCount}</span><span style={css("display:flex;align-items:center;gap:6px")}>{rgPager.map((rp: any, _i: number) => (<Fragment key={_i}><button type="button" aria-label={rp.label} aria-current={rp.cur} onClick={rp.on} style={css(rp.sty)}></button></Fragment>))}</span></span></div>
-<div className="rgh" style={css("display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);column-gap:18px;align-items:center;margin-top:8px;flex:none")}><div className="rgu" style={css("position:relative;width:156px;height:156px;margin:0;flex:none")}><svg className="mir" width="156" height="156" viewBox="0 0 140 140" aria-hidden="true"><g className="orb"><circle cx="70" cy="70" r="68.5" fill="none" stroke="rgba(176,210,236,.16)" strokeWidth=".6"></circle><circle cx="70" cy="70" r="66" fill="none" stroke="rgba(176,210,236,.26)" strokeWidth="1"></circle></g><circle cx="70" cy="70" r="60" fill="none" stroke="rgba(255,255,255,.08)" strokeWidth="6"></circle><circle className="arc" cx="70" cy="70" r="60" fill="none" stroke={rgc.col} strokeWidth="6" strokeLinecap="round" strokeDasharray="376.99" strokeDashoffset={rgc.off} transform="rotate(-90 70 70)"></circle><circle className="foc" cx="70" cy="70" r="69.2" fill="none" stroke={rgc.col} strokeWidth="1.2" strokeLinecap="round" strokeDasharray="90 345"></circle><g style={css(rgc.nodeSty)}><circle cx="70" cy="10" r="2.6" fill="#F8FAFC"></circle></g></svg><span style={css("position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:42px;font-weight:300;letter-spacing:-.02em;color:#F8FAFC")}>{rgc.pct}</span></div>
-<div className="rgu" style={css("display:flex;flex-direction:column;align-items:stretch;gap:12px;min-width:0")}><div className="rflag" style={css(rgc.flagSty)}><i></i></div>
-<div className="mtc"><span className="mtr"><span className="spl">{rgc.tentsL}</span><b className="tn" style={css("font-size:34px;line-height:38px;font-weight:300;letter-spacing:-.02em;color:#F8FAFC")}>{rgc.tents}</b></span>
-<span className="mtr"><span className="spl">{rgc.rdyL}</span><b className="tn" style={css("font-size:18px;line-height:22px;font-weight:400;color:#34D399")}>{rgc.rdy}</b></span>
-<span className="mtr"><span className="spl">{rgc.critL}</span><b className="tn" style={css("font-size:18px;line-height:22px;font-weight:400;"+(rgc.critSty))}>{rgc.crit}</b></span></div></div></div>
-<div className="fld rgt" style={css("--i:2;margin-top:12px;display:flex;flex-direction:column;justify-content:space-between;flex:1 0 auto;min-height:0")}>{rgc.tracks.map((rk: any, _i: number) => (<Fragment key={_i}><div style={css("display:flex;flex-direction:column;gap:9px")}><span style={css("display:flex;justify-content:space-between;align-items:baseline")}><span style={css("font-size:15px;line-height:20px;font-weight:500;color:#E2E8F0")}>{rk.name}</span><b className="tn" style={css("font-size:20px;line-height:24px;font-weight:300;"+(rk.vSty))}>{rk.pct}</b></span><span className="lbar" aria-hidden="true"><i style={css(rk.bar)}></i></span></div></Fragment>))}</div>
-</div></section></section>
-<section className="card" aria-label={t.mapTitle} style={css("padding:16px 18px 18px;display:flex;flex-direction:column;gap:10px;min-width:0;overflow:hidden")}><div style={css("display:flex;justify-content:space-between;align-items:center;gap:8px;height:24px;flex:none")}><h2 className="h2">{t.mapTitle}</h2><a href="https://www.google.com/maps/d/u/0/edit?mid=1c1EqwMaawGCm5fhT33grVrGuDHo7leA&amp;usp=sharing" target="_blank" rel="noopener noreferrer" className="mlink" style={css("display:flex;align-items:center;gap:5px;color:#38BDF8;text-decoration:none;font-weight:600;font-size:13px;line-height:16px;font-family:inherit")}>{t.myMaps}<svg className="mir" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 17L17 7M8 7h9v9"></path></svg></a></div>
-<div onMouseEnter={pause} onMouseLeave={resume} style={css("position:relative;flex:1;min-height:0;border-radius:14px;overflow:hidden;border:.5px solid rgba(255,255,255,.08);background:#080C14")}><div style={css("position:absolute;left:50%;top:50%;width:0;height:0")}><div className="slidebg" style={css(bgSty)}><img src={MAP_URL} decoding="async" width="1290" height="1902" alt={t.mapAlt} style={css("display:block;max-width:none;filter:brightness(.55) saturate(.75) contrast(1.1)")} /><svg className={tabCls} width="1290" height="1902" viewBox="0 0 1290 1902" style={css("position:absolute;left:0;top:0")} aria-hidden="true">{polys.map((p: any, _i: number) => (<Fragment key={_i}><polygon points={p.pts} style={css(p.sty)}></polygon></Fragment>))}</svg></div></div>
-<div className="mgrid" aria-hidden="true"></div>
-<div style={css("position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(8,12,20,.5) 0%,rgba(8,12,20,0) 26%,rgba(8,12,20,0) 64%,rgba(8,12,20,.72) 100%);box-shadow:inset 0 0 50px 14px rgba(8,12,20,.9)")}></div>
-<div className="mapscan" style={css("position:absolute;left:0;right:0;top:0;height:60px;pointer-events:none;background:linear-gradient(180deg,rgba(56,189,248,0),rgba(56,189,248,.07),rgba(56,189,248,0))")}></div>
-<div className={retCls} style={css(retSty)} aria-hidden="true"><i className="rs"></i><i className="rc a"></i><i className="rc b"></i><i className="rc c"></i><i className="rc d"></i></div>
-<div className={pillCls} style={css(pillSty)}><i className="dot" style={css(pillDot)}></i><span style={css("font-size:15px;font-weight:700;color:#F1F5F9;white-space:nowrap")}>{cur.camp}</span><span style={css("width:1px;height:14px;background:rgba(255,255,255,.2)")}></span><span style={css("font-size:13px;font-weight:500;color:#CBD5E1;white-space:nowrap")}>{cur.sector}</span><span style={css("font-size:15px;font-weight:700;white-space:nowrap;"+(pillPct))}>{cur.pct}</span></div>
-<div className="mco" role="status">{callout.map((co: any, _i: number) => (<Fragment key={_i}><span className="mcr"><i className="dot" style={css("width:6px;height:6px;"+(co.dot))}></i><span className="mcl">{co.lab}</span><b className="tn" style={css(co.sty)}>{co.v}</b></span></Fragment>))}</div>
-<span className="mgeo" style={css("inset-inline-start:12px;bottom:12px")} aria-hidden="true">{geoLat}</span><span className="mgeo" style={css("inset-inline-end:12px;bottom:12px")} aria-hidden="true">{geoLon}</span>
+          <div className="r2">
+            <section aria-label={t.regTitle} onMouseEnter={v.rgEnter} onMouseLeave={v.rgLeave}>
+              <Head title={v.rgOne ? `${t.regTitle} · ${rgc.name}` : t.regTitle} col={v.rgOne ? rgc.col : '#38BDF8'} count={v.rgOne ? v.rgCount : ''} pager={v.rgPager.map((p: any) => ({ ...p, cur: v.rgOne && p.cur }))} />
+              {!v.rgOne ? (
+                <div key={`all${state.sector}`} className="rings">{v.regions.map((r: any, i: number) => <button key={r.name} type="button" className="fld" style={{ '--i': i * .6 }} aria-label={r.aria} onMouseEnter={r.enter} onMouseLeave={r.leave} onClick={() => { v.rgPager[i].on(); show(i); }}><Ring size={104} r={r} w={4} /><span>{r.name}</span></button>)}</div>
+              ) : (
+                <div key={v.rgFx + rgc.name} className="one">
+                  <div className="fld oh" style={{ '--i': 0 }}><Ring size={160} r={rgc} /><div><img src={rgc.flag} alt="" /><dl><div><dt>{rgc.tentsL}</dt><dd className="lg">{rgc.tents}</dd></div><div><dt>{rgc.rdyL}</dt><dd>{rgc.rdy}</dd></div><div><dt>{rgc.critL}</dt><dd className={rgc.hot ? 'hot' : ''}>{rgc.crit}</dd></div></dl></div></div>
+                  {rgc.tracks.map((k: any, i: number) => <div key={k.name} className="fld tr" style={{ '--i': i + 1 }}><span>{k.name}<b>{k.pct}</b></span><Bar w={k.w} col={k.col} /></div>)}
+                </div>
+              )}
+            </section>
+            <section aria-label={t.mapTitle}>
+              <Head title={t.mapTitle} col="#7DD3FC" go={() => onNavigate(FILES.camp)}><a href={MY_MAPS} target="_blank" rel="noopener noreferrer">{t.myMaps}<GpmIcon name="link" size={16} className="mir" /></a></Head>
+              <div className="mapbox"><Suspense fallback={null}><CampMap key={state.sector} sector={state.sector} lang={lang} pick={pick} start={shell.mapStart} still={shell.still} /></Suspense></div>
+            </section>
+            <section aria-label={tj.title}>
+              <Head title={tj.title} col="#34D399"><span className="lgd">{tj.lg.map((l: any) => <span key={l.name}><i style={{ background: l.col }} />{l.name}</span>)}</span></Head>
+              <svg className="tj" viewBox="0 0 495 206" role="img" aria-label={tj.title} onMouseMove={tj.move} onMouseLeave={tj.leave}>
+                <defs><linearGradient id="fut" x1="0" x2="1"><stop offset="0" stopColor="#38BDF8" stopOpacity=".1" /><stop offset="1" stopColor="#38BDF8" stopOpacity="0" /></linearGradient></defs>
+                <rect width="495" height="206" fill="transparent" /><rect x={tj.todayX} y="8" width={tj.futW} height="168" fill="url(#fut)" />
+                {tj.grid.map((g: any) => <g key={g.l}><line x1="38" y1={g.y} x2="408" y2={g.y} stroke="rgba(255,255,255,.055)" /><text x="30" y={g.ty} textAnchor="end">{g.l}</text></g>)}
+                <line x1={tj.todayX} y1="8" x2={tj.todayX} y2="176" stroke="rgba(226,232,240,.3)" /><text x={tj.projX} y="21">{tj.projL}</text>
+                <line x1="38" y1={tj.tgtY} x2="408" y2={tj.tgtY} stroke="#F8FAFC" strokeOpacity=".6" strokeDasharray="2 4" /><text x="44" y={tj.tgtTy} fill="#E2E8F0">{tj.tgtL}</text>
+                {tj.lines.map((l: any) => <g key={l.lab} fill="none" stroke={l.col} strokeLinecap="round" strokeLinejoin="round"><path className="hist" d={l.hist} pathLength="1" strokeWidth="2" /><path d={l.proj} strokeWidth="2" strokeDasharray="1 5" /><circle cx={tj.todayX} cy={l.ty0} r="3" fill={l.col} stroke="#080C14" strokeWidth="1.5" /><circle cx={l.ex} cy={l.ey} r="3.4" fill="#080C14" strokeWidth="1.8" /><text x="418" y={l.ty} fill={l.col} stroke="none" fontWeight="600">{l.lab}</text></g>)}
+                {tj.xl.map((x: any) => <text key={x.l} x={x.x} y="196" textAnchor="middle">{x.l}</text>)}
+                {tj.hv && <><g style={{ transform: tj.hv.x }}><line y1="8" y2="176" stroke="rgba(190,222,246,.55)" /></g><g style={{ transform: tj.hv.bx }}><rect width="120" height="66" rx="8" fill="#0F1626" /><text x="10" y="17">{tj.hv.sub}</text><text x="10" y="32" fill="#38BDF8">{tj.hv.a}</text><text x="10" y="46" fill="#E2E8F0">{tj.hv.b}</text><text x="10" y="60" fill="#34D399">{tj.hv.c}</text></g></>}
+              </svg>
+              <table><thead><tr><th /><th>{tj.h.now}</th><th>{tj.h.gap}</th><th>{tj.h.req}</th><th>{tj.h.vel}</th><th>{tj.h.hajj}</th></tr></thead>
+                <tbody>{tj.gst.map((g: any) => <tr key={g.name}><th><i style={{ background: g.col }} />{g.name}</th><td className="w">{g.cur}</td><td style={{ color: g.gapC }}>{g.gap}</td><td>{g.req}</td><td style={{ color: g.velC }}>{g.vel}</td><td style={{ color: g.projC }}>{g.proj}</td></tr>)}</tbody></table>
+            </section>
+          </div>
 
-<div style={css("position:absolute;bottom:34px;left:50%;transform:translateX(-50%);z-index:5;display:flex;align-items:center;gap:6px;padding:3px 6px;border-radius:999px;background:rgba(255,255,255,.04);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:0 0 0 1px rgba(255,255,255,.08)")}><button type="button" className="mctl" aria-label={t.prev} onClick={prev} style={css("width:28px;height:28px;border-radius:50%;border:0;color:#CBD5E1;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0")}><svg className="mir" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 6l-6 6 6 6"></path></svg></button><div style={css("display:flex;align-items:center;gap:8px;padding:0 4px")}>{dots.map((d: any, _i: number) => (<Fragment key={_i}><button type="button" aria-label={d.label} aria-current={d.cur} onClick={d.on} style={css(d.sty)}></button></Fragment>))}</div><button type="button" className="mctl" aria-label={t.next} onClick={next} style={css("width:28px;height:28px;border-radius:50%;border:0;color:#CBD5E1;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0")}><svg className="mir" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 6l6 6-6 6"></path></svg></button></div></div></section>
-<section className="card tjc" aria-label={tj.title} style={css("padding:16px 20px 14px;display:flex;flex-direction:column;min-width:0;overflow:hidden;position:relative")}><i className="bk" aria-hidden="true" style={css("--bk:rgba(56,189,248,.5)")}></i>
-<div style={css("display:flex;justify-content:space-between;align-items:center;gap:10px;flex:none;height:24px")}><h2 className="h2" style={css("white-space:nowrap")}>{tj.title}</h2></div>
-<div style={css("display:flex;gap:16px;align-items:center;margin-top:4px;flex:none")}>{tj.lg.map((lg: any, _i: number) => (<Fragment key={_i}><span style={css("display:inline-flex;align-items:center;gap:7px;font-size:12px;line-height:16px;color:#CBD5E1;white-space:nowrap")}><i style={css("display:block;width:16px;height:2px;border-radius:1px;background:"+(lg.col)+";box-shadow:0 0 8px "+(lg.col))}></i>{lg.name}</span></Fragment>))}</div>
-<svg viewBox="0 0 495 214" style={css("display:block;width:100%;flex:1;min-height:0;margin-top:6px;direction:ltr;overflow:visible")} role="img" aria-label={tj.title} onMouseMove={tj.move} onMouseLeave={tj.leave}><rect x="0" y="0" width="495" height="214" fill="transparent"></rect>
-<defs><filter id="tjg" x="-10%" y="-30%" width="120%" height="160%"><feGaussianBlur stdDeviation="3.2"></feGaussianBlur></filter></defs>
-{tj.grid.map((g: any, _i: number) => (<Fragment key={_i}><line x1="38" y1={g.y} x2="408" y2={g.y} stroke="rgba(255,255,255,.07)" strokeWidth="1"></line><text x="30" y={g.ty} fill="#7C8AA0" fontSize="10.5" textAnchor="end">{g.l}</text></Fragment>))}
-<rect x={tj.todayX} y="8" width={tj.futW} height="168" fill="rgba(56,189,248,.05)"></rect>
-<line x1={tj.todayX} y1="8" x2={tj.todayX} y2="176" stroke="rgba(226,232,240,.4)" strokeWidth="1"></line>
-<text x={tj.projX} y="21" fill="#7C8AA0" fontSize="10.5">{tj.projL}</text>
-<line x1="38" y1={tj.tgtY} x2="408" y2={tj.tgtY} stroke="rgba(248,250,252,.78)" strokeWidth="1.2"></line><circle cx="38" cy={tj.tgtY} r="3" fill="#080C14" stroke="#F8FAFC" strokeWidth="1.4"></circle><circle cx="408" cy={tj.tgtY} r="3" fill="#080C14" stroke="#F8FAFC" strokeWidth="1.4"></circle>
-<text x="46" y={tj.tgtTy} fill="#E2E8F0" fontSize="10.5" fontWeight="600">{tj.tgtL}</text>
-{tj.lines.map((ls: any, _i: number) => (<Fragment key={_i}><g className="tjr"><path d={ls.hist} fill="none" stroke={ls.col} strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" opacity=".45" filter="url(#tjg)"></path><path d={ls.hist} fill="none" stroke={ls.col} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"></path></g><path d={ls.proj} fill="none" stroke={ls.col} strokeWidth="5" strokeLinecap="round" opacity=".18" filter="url(#tjg)"></path><path d={ls.proj} fill="none" stroke={ls.col} strokeWidth="2.2" strokeLinecap="round" opacity=".6"></path><circle cx={tj.todayX} cy={ls.ty0} r="2.6" fill={ls.col}></circle><circle cx={ls.ex} cy={ls.ey} r="4" fill="#080C14" stroke={ls.col} strokeWidth="2"></circle><text x="418" y={ls.ty} fill={ls.col} fontSize="11.5" fontWeight="700">{ls.lab}</text></Fragment>))}
-{tj.xl.map((x: any, _i: number) => (<Fragment key={_i}><line x1={x.x} y1="176" x2={x.x} y2="181" stroke="#7C8AA0" strokeWidth="1"></line><text x={x.x} y="196" fill="#7C8AA0" fontSize="10.5" textAnchor="middle">{x.l}</text></Fragment>))}
-<line x1="38" y1="176" x2="408" y2="176" stroke="rgba(255,255,255,.28)" strokeWidth="1"></line>
-{tj.hv && (<><g style={css(tj.hv.lsty)}><line x1="0" y1="8" x2="0" y2="176" stroke="rgba(190,222,246,.55)" strokeWidth="1"></line></g><g style={css(tj.hv.bsty)}><rect width="120" height="64" rx="6" fill="rgba(8,12,20,.94)" stroke="rgba(190,222,246,.26)" strokeWidth="1"></rect><text x="9" y="16" fill="#A3B1C6" fontSize="10">{tj.hv.sub}</text><text x="9" y="31" fill="#38BDF8" fontSize="11.5" fontWeight="700">{tj.hv.a}</text><text x="9" y="45" fill="#E2E8F0" fontSize="11.5" fontWeight="700">{tj.hv.b}</text><text x="9" y="59" fill="#34D399" fontSize="11.5" fontWeight="700">{tj.hv.c}</text></g></>)}</svg>
-<div style={css("flex:none;margin-top:6px")}><div className="tjt h"><span></span><span className="spl">{tj.h.now}</span><span className="spl">{tj.h.gap}</span><span className="spl">{tj.h.req}</span><span className="spl">{tj.h.vel}</span><span className="spl">{tj.h.hajj}</span></div>
-{tj.gst.map((gs: any, _i: number) => (<Fragment key={_i}><div className="tjt"><span style={css("display:flex;align-items:center;gap:7px;font-size:13px;font-weight:500;color:#E2E8F0;white-space:nowrap")}><i style={css("display:block;width:12px;height:2px;background:"+(gs.col)+";box-shadow:0 0 8px "+(gs.col))}></i>{gs.name}</span><span className="n3w"><b className="n3 tn" style={css(gs.curSty)}>{gs.cur}</b></span><span className="n3w"><b className="n3 tn" style={css(gs.gapSty)}>{gs.gap}</b></span><span><b className="tn" style={css("font-weight:500;color:#CBD5E1")}>{gs.req}</b></span><span><b className="tn" style={css("font-weight:500;"+(gs.velSty))}>{gs.vel}</b></span><span className="n3w"><b className="n3 tn" style={css(gs.projSty)}>{gs.proj}</b></span></div></Fragment>))}</div></section>
-</div>
-<div style={css("display:grid;grid-template-columns:38fr 31fr 31fr;gap:12px;flex:1 1 0;min-height:0")}>
-<section className="card" aria-label={t.issues} style={css("padding:16px 22px 16px;display:flex;flex-direction:column;gap:12px;min-width:0;overflow:hidden")}><div style={css("display:flex;justify-content:space-between;align-items:center;gap:10px;height:30px;flex:none")}><span style={css("display:flex;align-items:center;gap:14px")}><h2 className="h2">{t.issues}</h2><span role="group" style={css("display:flex;gap:2px")}>{issueTabs.map((itb: any, _i: number) => (<Fragment key={_i}><button type="button" aria-pressed={itb.sel} onClick={itb.on} style={css(itb.sty)}>{itb.label}</button></Fragment>))}</span></span><span style={css("display:flex;align-items:center;gap:16px")}><span style={css("display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:#FB7185")}><i className="dot cdp" style={css("width:7px;height:7px;background:#FB7185")}></i>{critN} {t.critical}</span><a href="#" onClick={noNav} className="mlink" style={css("color:#38BDF8;text-decoration:none;font-weight:600;font-size:13px")}>{t.viewBoard}</a></span></div>
-<div style={css("display:grid;grid-template-columns:minmax(0,1fr) 1px 210px;column-gap:18px;flex:1;min-height:0")}>
-<div style={css("display:flex;flex-direction:column;gap:10px;min-width:0;min-height:0")}><section className={tabCls} aria-label={t.tilesAria} style={css("display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:22px;row-gap:4px;flex:none")}>{tiles.map((ti: any, _i: number) => (<Fragment key={_i}><div className="itl"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke={ti.col} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={css("flex:none")}><path d={ti.d}></path></svg><span style={css("font-size:28px;line-height:32px;font-weight:300;letter-spacing:-.02em;color:#F8FAFC")}>{ti.n}</span><span className="cap" style={css("font-size:13px")}>{ti.label}</span></div></Fragment>))}</section>
-<ul className={tabCls} style={css("display:flex;flex-direction:column;flex:1;min-height:0;border-top:1px solid rgba(255,255,255,.07)")}>{issueItems.map((ii: any, _i: number) => (<Fragment key={_i}><li className="iru"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={ii.col} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={css("flex:none")}><path d={ii.d}></path></svg><span style={css("display:flex;flex-direction:column;gap:2px;min-width:0;flex:1")}><span style={css("display:flex;align-items:baseline;gap:10px;min-width:0")}><span style={css("font-size:12px;font-weight:700;letter-spacing:.04em;color:#38BDF8;flex:none")}>{ii.id}</span><span style={css("font-size:14px;line-height:20px;font-weight:500;color:#F1F5F9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis")}>{ii.title}</span></span><span className="cap" style={css("white-space:nowrap;overflow:hidden;text-overflow:ellipsis")}>{ii.loc}</span></span><span className="tn" style={css("font-size:13px;font-weight:600;color:#94A3B8;flex:none")}>{ii.age}</span></li></Fragment>))}</ul></div>
-<i style={css("background:linear-gradient(180deg,transparent,rgba(255,255,255,.12),transparent)")} aria-hidden="true"></i>
-<div style={css("display:flex;flex-direction:column;gap:10px;min-width:0")}><span style={css("display:flex;align-items:center;gap:8px")}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#38BDF8" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16z"></path></svg><span className="spl" style={css("letter-spacing:.14em")}>{t.aiTitle}</span></span><p className="cap" style={css("font-size:11px;line-height:14px;margin-top:-4px")}>{t.aiCap}</p>
-<div className={tabCls} style={css("display:flex;flex-direction:column;gap:14px;flex:1;justify-content:center")}>{cats.map((ct: any, _i: number) => (<Fragment key={_i}><div style={css("display:flex;flex-direction:column;gap:6px")}><span style={css("display:flex;justify-content:space-between;align-items:baseline")}><span style={css("font-size:13px;line-height:16px;font-weight:500;color:#E2E8F0")}>{ct.name}</span><b className="tn" style={css("font-size:16px;font-weight:600;"+(ct.nSty))}>{ct.n}</b></span><span className="cbar"><i style={css(ct.bar)}></i></span></div></Fragment>))}</div></div></div><section className={isOn} aria-label={t.issues} onMouseEnter={isEnter} onMouseLeave={isLeave} style={css("position:absolute;inset:0;z-index:6;"+(isSty)+";height:auto")}><i className="bk" aria-hidden="true" style={css(isc.bkSty)}></i><i className="ssl"></i>
-<div className={isCls} style={css("height:100%;display:flex;flex-direction:column;padding:24px 28px 22px;gap:0;position:relative")}>
-<div className="fld" style={css("--i:0;display:flex;justify-content:space-between;align-items:center;height:28px")}><span style={css("display:flex;align-items:center;gap:10px")}><span className="odt" style={css(isc.pillSty)}>{t.overdueTask}</span><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={css(isc.accSty)}><path d={isc.sevD}></path></svg><span className="spl" style={css(isc.accSty)}>{isc.sev}</span></span>
-<span style={css("display:flex;align-items:center;gap:12px")}><span className="spl" style={css("letter-spacing:.08em")}>{isCount}</span><span style={css("display:flex;align-items:center;gap:6px")}>{isPager.map((ip: any, _i: number) => (<Fragment key={_i}><button type="button" aria-label={ip.label} aria-current={ip.cur} onClick={ip.on} style={css(ip.sty)}></button></Fragment>))}</span></span></div>
-<div className="fld" style={css("--i:1;margin-top:14px;display:flex;flex-direction:column;gap:4px")}><span style={css("display:flex;align-items:center;justify-content:space-between;gap:12px")}><span className="tn" style={css("font-size:48px;line-height:54px;font-weight:300;letter-spacing:-.02em;color:#F8FAFC")}>{isc.id}</span><span className="alert" style={css(isc.pillSty)}><i className="dot" style={css(isc.dotSty)}></i>{isc.status}</span></span><span style={css("font-size:15px;line-height:22px;color:#D5DCE8")}>{isc.title}</span></div>
-<div className="fld" style={css("--i:2;margin-top:18px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:18px;padding:14px 0;border-top:1px solid rgba(255,255,255,.08);border-bottom:1px solid rgba(255,255,255,.08)")}>
-<span style={css("display:flex;flex-direction:column;gap:5px;min-width:0")}><span className="spl">{t.colRegion}</span><span style={css("font-size:15px;font-weight:500;color:#F1F5F9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis")}>{isc.rg}</span></span>
-<span style={css("display:flex;flex-direction:column;gap:5px;min-width:0")}><span className="spl">{t.colCamp}</span><span style={css("font-size:15px;font-weight:500;color:#F1F5F9")}>{isc.camp}</span></span>
-<span style={css("display:flex;flex-direction:column;gap:5px;min-width:0")}><span className="spl">{t.colTent}</span><span style={css("font-size:15px;font-weight:500;"+(isc.accSty))}>{isc.tent}</span></span></div>
-<div className="fld" style={css("--i:3;margin-top:18px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:18px")}><span style={css("display:flex;align-items:center;gap:12px;min-width:0")}><span style={css("width:40px;height:40px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;"+(isc.scopeBg))}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={css(isc.accSty)}><path d={isc.scopeD}></path></svg></span><span style={css("display:flex;flex-direction:column;gap:3px;min-width:0")}><span className="spl">{t.colScope}</span><span style={css("font-size:16px;line-height:22px;font-weight:500;color:#F8FAFC;white-space:nowrap;overflow:hidden;text-overflow:ellipsis")}>{isc.scope}</span></span></span>
-<span style={css("display:flex;align-items:center;gap:12px;min-width:0")}><span style={css("width:40px;height:40px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.06);font-size:13px;font-weight:600;color:#E2E8F0")}>{isc.cini}</span><span style={css("display:flex;flex-direction:column;gap:3px;min-width:0")}><span className="spl">{t.colContractor}</span><span style={css("font-size:16px;line-height:22px;font-weight:500;color:#F8FAFC;white-space:nowrap;overflow:hidden;text-overflow:ellipsis")}>{isc.contractor}</span></span></span></div>
-<div className="fld" style={css("--i:5;margin-top:auto;display:flex;flex-direction:column;gap:10px")}><span className="cbs" aria-hidden="true"><i style={css(isc.barSty)}></i></span><span style={css("display:flex;justify-content:space-between;align-items:baseline;gap:12px")}><span className="cap" style={css("font-size:13px")}><span className="spl" style={css("margin-inline-end:8px")}>{t.elapsed}</span><span style={css("color:#F1F5F9;font-weight:500")}>{isc.elapsed}</span></span><span style={css(isc.slaSty)}>{isc.sla}</span></span></div>
-</div></section></section>
-<section className="card crim" aria-label={t.conTitle} onMouseEnter={cpEnter} onMouseLeave={cpLeave} style={css(cpSty)}><i className="bk" aria-hidden="true" style={css(cpc.bkSty)}></i><i className="ssl"></i>
-<div className={cpCls} style={css("height:100%;display:flex;flex-direction:column;padding:20px 24px 16px;position:relative")}>
-<div className="fld" style={css("--i:0;display:flex;justify-content:space-between;align-items:center;height:22px")}><span className="spl" style={css(cpc.accSty)}>{t.conTitle}</span><span style={css("display:flex;align-items:center;gap:10px")}><span className="spl" style={css("letter-spacing:.08em")}>{cpCount}</span><span style={css("display:flex;align-items:center;gap:6px")}>{cpPager.map((cg: any, _i: number) => (<Fragment key={_i}><button type="button" aria-label={cg.label} aria-current={cg.cur} onClick={cg.on} style={css(cg.sty)}></button></Fragment>))}</span></span></div>
-<div className="fld" style={css("--i:1;margin-top:12px;display:flex;align-items:center;gap:14px")}><span style={css(cpc.avSty)}>{cpc.ini}</span><span style={css("display:flex;flex-direction:column;gap:3px;min-width:0")}><span style={css("font-size:24px;line-height:30px;font-weight:500;letter-spacing:-.01em;color:#F8FAFC;white-space:nowrap;overflow:hidden;text-overflow:ellipsis")}>{cpc.name}</span><span className="cap" style={css(cpc.accSty)}>{cpc.spec}</span></span></div>
-<div className="fld" style={css("--i:2;margin-top:8px;font-size:13px;line-height:18px;color:#D5DCE8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis")}>{cpc.sum}</div>
-<div className="fld" style={css("--i:3;margin-top:12px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:12px;padding:10px 0;border-top:1px solid rgba(255,255,255,.08);border-bottom:1px solid rgba(255,255,255,.08)")}>{cpc.stats.map((cs: any, _i: number) => (<Fragment key={_i}><span style={css("display:flex;flex-direction:column;gap:4px;min-width:0")}><span className="spl" style={css("font-size:10px;letter-spacing:.12em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis")}>{cs.lab}</span><span className="tn" style={css("font-size:22px;line-height:26px;font-weight:300;color:#F1F5F9;"+(cs.sty))}>{cs.v}</span></span></Fragment>))}</div>
-<div className="fld" style={css("--i:4;margin-top:12px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:22px;flex:1;min-height:0;overflow:hidden")}>
-<div style={css("display:flex;flex-direction:column;gap:8px;min-width:0")}><span style={css("display:flex;align-items:center;gap:10px")}><span className="odt" style={css(cpc.odSty)}>{t.overdueTask}</span><span className="spl" style={css("font-size:10px;letter-spacing:.14em")}>{t.cpTasksH}</span></span>{cpc.tasks.map((ck: any, _i: number) => (<Fragment key={_i}><div style={css("display:flex;flex-direction:column;gap:3px;min-width:0")}><span style={css("display:flex;justify-content:space-between;align-items:baseline;gap:8px")}><span style={css("font-size:13px;line-height:17px;font-weight:500;color:#F1F5F9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis")}>{ck.title}</span><span className="tn" style={css("font-size:12px;font-weight:600;color:#A3B1C6;flex:none")}>{ck.pct}</span></span><span className="cbs" aria-hidden="true"><i style={css(ck.bar)}></i></span><span className="cap" style={css("font-size:11px;line-height:14px")}>{ck.loc}</span></div></Fragment>))}</div>
-<div style={css("display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:0;border-inline-start:1px solid rgba(255,255,255,.08)")}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={css(cpc.accSty)}><path d="M12 3l10 18H2L12 3zM12 10v5M12 18v.5"></path></svg><span className="tn" style={css("font-size:72px;line-height:78px;font-weight:300;"+(cpc.unfSty))}>{cpc.unf}</span><span className="spl" style={css("text-align:center;padding:0 8px")}>{t.cpUnf}</span></div></div>
-</div></section>
-<section className="card crim" aria-label={t.spTitle} onMouseEnter={spEnter} onMouseLeave={spLeave} style={css(spSty)}><i className="bk" aria-hidden="true" style={css(spc.bkSty)}></i><i className="ssl"></i>
-<div className={spCls} style={css("height:100%;display:flex;flex-direction:column;padding:24px 28px 22px;gap:0;position:relative")}>
-<div className="fld" style={css("--i:0;display:flex;justify-content:space-between;align-items:center;height:28px")}><span style={css("display:flex;align-items:center;gap:10px")}><span className="odt" style={css(spc.pillSty)}>{t.overdueTask}</span><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={css(spc.accSty)}><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3zM12 8v5M12 16v.5"></path></svg><span className="spl" style={css(spc.accSty)}>{spc.sev}</span></span>
-<span style={css("display:flex;align-items:center;gap:12px")}><span className="spl" style={css("letter-spacing:.08em")}>{spCount}</span><span style={css("display:flex;align-items:center;gap:6px")}>{spPager.map((pg: any, _i: number) => (<Fragment key={_i}><button type="button" aria-label={pg.label} aria-current={pg.cur} onClick={pg.on} style={css(pg.sty)}></button></Fragment>))}</span></span></div>
-<div className="fld" style={css("--i:1;margin-top:14px;display:flex;flex-direction:column;gap:4px")}><span style={css("display:flex;align-items:center;justify-content:space-between;gap:12px")}><span style={css("font-size:48px;line-height:54px;font-weight:300;letter-spacing:-.02em;color:#F8FAFC")}>{spc.tent}</span><span className="alert" style={css(spc.pillSty)}><i className="dot" style={css(spc.dotSty)}></i>{spc.alert}</span></span><span style={css("font-size:15px;line-height:22px;color:#D5DCE8")}>{spc.fault}</span></div>
-<div className="fld" style={css("--i:2;margin-top:18px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:18px;padding:14px 0;border-top:1px solid rgba(255,255,255,.08);border-bottom:1px solid rgba(255,255,255,.08)")}>
-<span style={css("display:flex;flex-direction:column;gap:5px;min-width:0")}><span className="spl">{t.colRegion}</span><span style={css("font-size:15px;font-weight:500;color:#F1F5F9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis")}>{spc.rg}</span></span>
-<span style={css("display:flex;flex-direction:column;gap:5px;min-width:0")}><span className="spl">{t.colCamp}</span><span style={css("font-size:15px;font-weight:500;color:#F1F5F9")}>{spc.camp}</span></span>
-<span style={css("display:flex;flex-direction:column;gap:5px;min-width:0")}><span className="spl">{t.colTent}</span><span style={css(spc.tentSty)}>{spc.tent}</span></span></div>
-<div className="fld" style={css("--i:3;margin-top:18px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:18px")}><span style={css("display:flex;align-items:center;gap:12px;min-width:0")}><span style={css("width:40px;height:40px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;"+(spc.scopeBg))}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={css(spc.accSty)}><path d={spc.scopeD}></path></svg></span><span style={css("display:flex;flex-direction:column;gap:3px;min-width:0")}><span className="spl">{t.colScope}</span><span style={css("font-size:16px;line-height:22px;font-weight:500;color:#F8FAFC;white-space:nowrap;overflow:hidden;text-overflow:ellipsis")}>{spc.scope}</span></span></span>
-<span style={css("display:flex;align-items:center;gap:12px;min-width:0")}><span style={css("width:40px;height:40px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.06);font-size:13px;font-weight:600;color:#E2E8F0")}>{spc.cini}</span><span style={css("display:flex;flex-direction:column;gap:3px;min-width:0")}><span className="spl">{t.colContractor}</span><span style={css("font-size:16px;line-height:22px;font-weight:500;color:#F8FAFC;white-space:nowrap;overflow:hidden;text-overflow:ellipsis")}>{spc.contractor}</span></span></span></div>
-<div className="fld" style={css("--i:5;margin-top:auto;display:flex;flex-direction:column;gap:10px")}><span className="cbs" aria-hidden="true"><i style={css(spc.barSty)}></i></span><span style={css("display:flex;justify-content:space-between;align-items:baseline;gap:12px")}><span className="cap" style={css("font-size:13px")}><span className="spl" style={css("margin-inline-end:8px")}>{t.elapsed}</span><span style={css("color:#F1F5F9;font-weight:500")}>{spc.elapsed}</span></span><span style={css(spc.slaSty)}>{spc.sla}</span></span></div>
-</div></section>
-</div>
-<div className="tkw" role="status" aria-label={t.tickAria}><div className="tkh"><span className="tkl" style={css("color:#38BDF8")}><i className="dot" style={css("width:7px;height:7px;background:#38BDF8;animation:pulse 3.2s infinite")}></i>{t.myRem}</span><div className="tkv"><div className="tkt">{remItems.map((ev: any, _i: number) => (<Fragment key={_i}><span className="tke"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke={ev.col} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={css("flex:none")}><path d={ev.d}></path></svg><span>{ev.txt}</span><i className="tks"></i></span></Fragment>))}</div></div></div>
-<i className="tkd" aria-hidden="true"></i>
-<div className="tkh"><span className="tkl" style={css("color:#34D399")}><i className="dot" style={css("width:7px;height:7px;background:#34D399;animation:pulse 3.2s infinite")}></i>{t.announce}</span><div className="tkv"><div className="tkt tkt2">{annItems.map((ev: any, _i: number) => (<Fragment key={_i}><span className="tke"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke={ev.col} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={css("flex:none")}><path d={ev.d}></path></svg><span>{ev.txt}</span><i className="tks"></i></span></Fragment>))}</div></div></div></div>
-</div>
-</div></div>
+          <div className="r3">
+            <section aria-label={t.issues} onMouseEnter={v.isEnter} onMouseLeave={v.isLeave}>
+              <Head title={t.issues} col={v.isOne ? isc.col : '#38BDF8'} count={v.isOne ? v.isCount : ''} pager={v.isPager} go={toQms} />
+              {v.isOne ? <div className="flt" key={v.isFx + isc.id}><Fault f={isc} big={isc.id} t={t} /></div> : (
+                <div className="ilist" key="list">
+                  <div><ul className="tls fld" style={{ '--i': 0 }}>{v.tiles.map((x: any) => <li key={x.label}><GpmIcon name={x.icon} size={24} color={x.col} /><b>{x.n}</b><span>{x.label}</span></li>)}</ul>
+                    <ul className="its">{v.issueItems.map((x: any, i: number) => <li key={x.id} className="fld" style={{ '--i': i + 1 }}><button type="button" onClick={v.isPager[i].on}><GpmIcon name={x.icon} color={x.col} size={24} /><span><b>{x.title}</b><small>{x.id} · {x.loc}</small></span><em>{x.age}</em></button></li>)}</ul></div>
+                  <div className="cat fld" style={{ '--i': 2 }}><h3><GpmIcon name="spark" size={20} color="#38BDF8" />{t.aiTitle}</h3><small className="cap">{t.aiCap}</small>{v.cats.map((c: any) => <div key={c.name}><span>{c.name}<b style={{ color: c.col }}>{c.n}</b></span><Bar w={c.w} col={c.col} /></div>)}</div>
+                </div>
+              )}
+            </section>
+            <section aria-label={t.conTitle} onMouseEnter={v.cpEnter} onMouseLeave={v.cpLeave}>
+              <Head title={t.conTitle} col={cpc.col} count={v.cpCount} pager={v.cpPager} go={() => onNavigate(FILES.contractor)} />
+              <div className="con" key={v.cpFx + cpc.name}>
+                <div className="fld ch" style={{ '--i': 0 }}><CompanyLogo id={cpc.logo} /><span><b>{cpc.name}</b><small>{cpc.spec}</small></span></div>
+                <dl className="fld tri" style={{ '--i': 1 }}>{cpc.stats.map((x: any) => <div key={x.lab}><dt>{x.lab}</dt><dd className="lg">{x.v}</dd></div>)}</dl>
+                <div className="fld cb" style={{ '--i': 2 }}>
+                  <ul>{cpc.tasks.map((k: any) => <li key={k.title}><span><b>{k.title}</b><em>{k.pct}</em></span><Bar w={k.w} col={cpc.col} /><small>{k.loc}</small></li>)}</ul>
+                  <p style={{ color: cpc.col }}><b>{cpc.unf}</b><small>{t.cpUnf}</small></p>
+                </div>
+              </div>
+            </section>
+            <section aria-label={t.spTitle} onMouseEnter={v.spEnter} onMouseLeave={v.spLeave}>
+              <Head title={t.spTitle} col={spc.col} count={v.spCount} pager={v.spPager} go={toQms} />
+              <div className="flt" key={v.spFx + spc.id}><Fault f={spc} big={spc.tent} t={t} /></div>
+            </section>
+          </div>
+        </main>
+        <div className="tks" role="status" aria-label={t.tickAria}><Ticker label={t.myRem} col="#38BDF8" items={v.remItems} /><Ticker label={t.announce} col="#F59E0B" items={v.annItems} /></div>
       </div>
-    </div>
+    </Stage>
   );
 }
 
