@@ -1,0 +1,119 @@
+/* Personnel Spotlight: scoped to .sc-tasks, classes prefixed "ps". Same look as the contractors screen; lists and popups come from mainBoard.css. */
+@keyframes ps-rot{to{transform:rotate(360deg)}}
+@keyframes ps-run{from{transform:scaleX(0)}to{transform:none}}
+.sc-tasks .ps{flex:1;min-height:0;display:grid;grid-template-columns:300px minmax(0,1fr);gap:56px;margin:-90px -24px 0;padding:90px 24px 0;background:radial-gradient(56% 62% at 26% 14%,rgba(30,58,95,.3),transparent)}
+.sc-tasks .ps button{padding:0;border:0;background:transparent;color:inherit;font-family:inherit;text-align:start;cursor:pointer;transition:color .25s var(--ez),opacity .25s var(--ez)}
+.sc-tasks .ps :is(button,a):focus-visible{outline:1px solid rgba(56,189,248,.7);outline-offset:2px}
+.sc-tasks .psf{display:block;border-radius:50%;object-fit:cover;background:#0F1A2C}
+
+/* people */
+.sc-tasks .psl{min-height:0;display:flex;flex-direction:column}
+.sc-tasks .psq{position:relative;z-index:20;display:flex;align-items:center;gap:8px}
+.sc-tasks .psq .mbs{flex:1;width:auto}
+.sc-tasks .ps .mbx{display:flex;color:#94A3B8}
+.sc-tasks .ps .mbx:hover{color:#F1F5F9}
+.sc-tasks .ps .mbx.on{color:#38BDF8}
+.sc-tasks .psq .mbfm{width:360px;grid-template-columns:1fr}
+.sc-tasks .ps .mbfo button{height:32px;font-size:14px;font-weight:600;color:#94A3B8}
+.sc-tasks .ps .mbfo button:hover{color:#F1F5F9}
+.sc-tasks .ps .mbfo button.on{color:#38BDF8}
+.sc-tasks .ps .psc{align-self:flex-start;height:36px;font-size:13px;font-weight:600;color:#38BDF8}
+.sc-tasks .psp{flex:1;min-height:0;overflow-y:auto;margin:14px 0 0 -8px;padding-bottom:24px}
+.sc-tasks .psr{display:flex;align-items:center;border-radius:12px;transition:background-color .25s var(--ez)}
+.sc-tasks .psr:hover{background:rgba(255,255,255,.03)}
+.sc-tasks .psr.on{background:linear-gradient(90deg,rgba(56,189,248,.13),rgba(56,189,248,0))}
+.sc-tasks .psr.off{opacity:.5}
+.sc-tasks .pst{flex:none;display:flex;align-items:center;justify-content:center;width:26px;height:40px;color:#64748B!important}
+.sc-tasks .pst svg{transition:transform .25s var(--ez)}
+.sc-tasks .pst[aria-expanded=true] svg{transform:rotate(90deg)}
+.sc-tasks .ps .psb{flex:1;min-width:0;display:flex;align-items:center;gap:12px;min-height:56px;padding-inline-end:10px}
+.sc-tasks .psb .psf{flex:none;width:36px;height:36px}
+.sc-tasks .psb>span{flex:1;min-width:0}
+.sc-tasks .psb :is(b,small){display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.sc-tasks .psb b{font-size:15px;line-height:20px;font-weight:600;color:#CBD5E1}
+.sc-tasks .psr.on b{color:#F8FAFC}
+.sc-tasks .psb small{font-size:12px;line-height:16px;opacity:.85}
+.sc-tasks .psb em{display:flex;align-items:center;gap:5px;font-size:13px;font-style:normal;font-weight:600;color:#FB7185}
+
+/* sequence */
+.sc-tasks .psv{position:relative;min-width:0;min-height:0;display:flex;flex-direction:column}
+.sc-tasks .psx{display:flex;align-items:center;gap:6px;height:44px;font-size:13px;color:#7C8BA1}
+.sc-tasks .psx>span{min-width:52px;padding-inline-start:8px}
+.sc-tasks .psx>i{width:120px;height:2px;border-radius:1px;background:var(--ln);overflow:hidden}
+.sc-tasks .psx u{display:block;height:100%;background:#38BDF8;transform-origin:0 0;animation:ps-run 25s linear both}
+.sc-tasks .psx .held u{animation-play-state:paused}
+.sc-tasks .ps .psd{margin-inline-start:auto;height:34px;font-size:14px;font-weight:600;color:#94A3B8}
+.sc-tasks .ps .psd:hover{color:#F1F5F9}
+
+/* person */
+.sc-tasks .psn{flex:1;min-height:0;display:flex;flex-direction:column;animation:mb-rise .5s var(--ez) both}
+.sc-tasks .psh{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:40px}
+.sc-tasks .ps .psa{position:relative;width:184px;height:184px;border-radius:50%}
+.sc-tasks .psa svg{position:absolute;inset:0;fill:none;stroke:var(--c);stroke-width:1.5;stroke-opacity:.45}
+.sc-tasks .psa path{stroke:#38BDF8;stroke-opacity:.8;stroke-linecap:round;transform-origin:120px 120px;animation:ps-rot 24s linear infinite}
+.sc-tasks .psa .psf{position:absolute;inset:20px;width:144px;height:144px}
+.sc-tasks .psro{display:flex;align-items:center;gap:10px;font-size:14px;line-height:20px;font-weight:600}
+.sc-tasks .psro img{height:22px}
+.sc-tasks .psro .mbst{margin-inline-start:8px}
+.sc-tasks .psi h2{margin-top:6px;font-size:42px;line-height:50px;font-weight:700;letter-spacing:-.02em;color:#F8FAFC}
+.sc-tasks .psi p{margin-top:8px;font-size:15px;line-height:20px;color:#94A3B8}
+.sc-tasks .psi .psrp{margin-top:4px;font-size:14px;color:#7C8BA1}
+.sc-tasks .psrp b{font-weight:600;color:#CBD5E1}
+.sc-tasks .psqr{display:flex;flex-direction:column;align-items:center;gap:4px;color:#E2E8F0;font-size:15px;line-height:20px;text-decoration:none}
+.sc-tasks .psqr>svg{border-radius:14px;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.sc-tasks .psqr span{display:flex;align-items:center;gap:8px;margin-top:4px;font-size:14px;font-weight:600;color:#38BDF8}
+.sc-tasks .psqr b{font-weight:600}
+
+/* figures */
+.sc-tasks .psm{display:grid;grid-template-columns:1fr 1fr 1fr 1.6fr;gap:56px;align-items:start;margin-top:20px}
+.sc-tasks .psm>*{min-width:0;display:block}
+.sc-tasks .psm b{display:block;height:46px;margin:2px 0 8px;font-size:38px;line-height:46px;font-weight:300;color:#F8FAFC}
+.sc-tasks .psm b small{margin-inline-start:4px;font-size:18px;opacity:.6}
+.sc-tasks .psm .mblb{display:block}
+.sc-tasks .psm .mbbar i{transition:width .5s var(--ez)}
+.sc-tasks .psm>button:is(:hover,.on) b{color:var(--c)}
+.sc-tasks .psal .mblb{margin-bottom:4px}
+.sc-tasks .ps .psal button{display:flex;align-items:center;gap:10px;max-width:100%;height:24px;font-size:14px;font-weight:600;color:#E2E8F0;white-space:nowrap}
+.sc-tasks .psal i{flex:none;width:7px;height:7px;border-radius:50%;background:var(--c)}
+.sc-tasks .psal svg{flex:none;color:#64748B}
+.sc-tasks .ps .psal button:hover{color:var(--c)}
+.sc-tasks .psn .mbcs{gap:56px;margin-top:26px;animation:none}
+.sc-tasks .psn .mbl .mbr{min-height:80px}
+
+/* popups */
+.sc-tasks .psds{margin-top:20px}
+.sc-tasks .pslk{flex:none;overflow:visible;margin-top:10px;padding:0}
+.sc-tasks .pslk h3{color:#7C8BA1}
+.sc-tasks .psph{display:flex;align-items:center;gap:22px;margin-top:14px}
+.sc-tasks .psph .psf{width:84px;height:84px}
+.sc-tasks .psph h2{margin-bottom:4px;font-size:28px;line-height:36px;font-weight:700;color:#F8FAFC}
+.sc-tasks .psst{display:grid;grid-template-columns:repeat(4,1fr);gap:24px}
+.sc-tasks .psst dd{font-size:34px;line-height:42px;font-weight:300;color:#F8FAFC}
+.sc-tasks .pssc{margin-top:22px}
+.sc-tasks .pssc p{margin-top:4px;font-size:15px;line-height:22px;color:#CBD5E1}
+.sc-tasks .pssc time{margin-inline-end:12px;color:#7C8BA1}
+.sc-tasks .psfm{display:grid;grid-template-columns:1fr 1fr;gap:22px 32px}
+.sc-tasks .psfm label{cursor:default}
+.sc-tasks .psfm .wide{grid-column:1/-1}
+.sc-tasks .psfm :is(input,select){display:block;width:100%;height:40px;padding:0;border:0;border-bottom:1px solid rgba(255,255,255,.14);border-radius:0;outline:0;background:transparent;color:#F1F5F9;font:500 16px/22px Inter,system-ui,sans-serif;color-scheme:dark;transition:border-color .25s}
+.sc-tasks .psfm :is(input,select):focus{border-color:#38BDF8}
+.sc-tasks .psfm input::placeholder{color:#64748B}
+.sc-tasks .psfm option{background:#0D1322}
+.sc-tasks .pspv .mbac.end{margin-top:16px}
+.sc-tasks .pspv h3{margin-bottom:14px;font-size:16px;line-height:22px;font-weight:600;color:#E2E8F0}
+.sc-tasks .mbp .psld{display:flex;justify-content:space-between;margin:6px 0 34px}
+.sc-tasks .psld li{position:relative;display:flex;align-items:center;gap:9px;font-size:14px;color:#7C8BA1}
+.sc-tasks .psld i{width:7px;height:7px;border-radius:50%;background:#475569}
+.sc-tasks .psld .on{font-weight:600;color:var(--c)}
+.sc-tasks .psld .on i{background:var(--c)}
+.sc-tasks .psac{display:flex;align-items:center;gap:24px;padding:18px 0;border-top:1px solid var(--ln)}
+.sc-tasks .psac div{flex:1}
+.sc-tasks .pspv .psac h3{margin:0}
+.sc-tasks .psac p{margin-top:2px;font-size:14px;line-height:20px;color:#7C8BA1}
+.sc-tasks .psac button{height:36px;font-size:14px;font-weight:600;color:#94A3B8}
+.sc-tasks .psac button:hover{color:#F1F5F9}
+.sc-tasks .psac .del{color:#FB7185}
+.sc-tasks .psac .del:hover{color:#FDA4AF}
+.sc-tasks .pser{position:absolute;inset-inline:40px;bottom:14px;font-size:13px;line-height:18px;color:#FDA4AF}
+.sc-tasks .psto{position:absolute;inset-inline:0;bottom:28px;z-index:90;display:flex;justify-content:center;pointer-events:none}
+@media (prefers-reduced-motion:reduce){.sc-tasks .ps *{animation:none!important}}
