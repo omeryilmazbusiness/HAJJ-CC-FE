@@ -88,22 +88,33 @@ export class Glow {
   private none: WebGLVertexArrayObject;
   private scene?: Target;
   private depth: WebGLRenderbuffer | null = null;
+  private shape?: Target;
+  private flat: WebGLFramebuffer;
+  private edge: Prog;
   private half: Target[] = [];
   private float: boolean;
-  constructor(private gl: WebGL2RenderingContext) {
+  /** `outlines` also keeps the shape of solid models, so that edges() can draw their outlines. */
+  constructor(private gl: WebGL2RenderingContext, private outlines = false) {
     this.float = !!gl.getExtension('EXT_color_buffer_float');
+    this.outlines &&= this.float;
     this.none = gl.createVertexArray()!;
+    this.flat = gl.createFramebuffer()!;
+    // Reads the shape picture (normal x and z, distance, strength) and lights the outlines and creases of solid models. Below zero the strength means red.
+    this.edge = program(gl, QUAD, `in vec2 uv;out vec4 o;uniform sampler2D s;
+void main(){ivec2 p=ivec2(gl_FragCoord.xy),m=textureSize(s,0)-1;vec4 c=texelFetch(s,p,0);float z=c.z>0.?1./c.z:0.,k=c.w,n=0.,l=0.,zz=z;
+for(int i=0;i<4;i++){ivec2 d=i==0?ivec2(1,0):i==1?ivec2(-1,0):i==2?ivec2(0,1):ivec2(0,-1);vec4 q=texelFetch(s,clamp(p+d,ivec2(0),m),0);float r=q.z>0.?1./q.z:0.;l+=r-z;zz=max(zz,r);if(abs(q.w)>abs(k))k=q.w;if(q.z>0.&&c.z>0.)n=max(n,length(q.xy-c.xy));}
+if(zz<=0.||k==0.)discard;float e=max(smoothstep(.22,.75,n)*.75,smoothstep(.012,.05,abs(l)/zz));o=vec4((k<0.?vec3(1.,.22,.28):vec3(.42,.86,1.))*e*abs(k),1.);}`);
     this.blur = program(gl, QUAD, 'in vec2 uv;out vec4 o;uniform sampler2D s;uniform vec2 d;void main(){vec3 c=texture(s,uv).rgb*.204;c+=(texture(s,uv+d*1.4).rgb+texture(s,uv-d*1.4).rgb)*.305;c+=(texture(s,uv+d*3.3).rgb+texture(s,uv-d*3.3).rgb)*.093;o=vec4(c,1.);}');
-    this.last = program(gl, QUAD, `in vec2 uv;out vec4 o;uniform sampler2D s,b,g;uniform float t,shake,amount;uniform vec2 px;
+    this.last = program(gl, QUAD, `in vec2 uv;out vec4 o;uniform sampler2D s,b,g;uniform float t,shake,amount,lamp;uniform vec2 px;
 float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
 void main(){vec2 u=uv,c=uv-.5;float row=floor(uv.y*46.);
 u.x+=(h(vec2(row,floor(t*24.)))-.5)*.05*shake*step(.62,h(vec2(row*1.7,floor(t*18.))));
 float ab=dot(c,c)*.0032+shake*.004;
 vec3 k=vec3(texture(s,u+c*ab).r,texture(s,u).g,texture(s,u-c*ab).b);
-k+=(texture(b,u).rgb*.62+texture(g,u).rgb*.85)*amount;
+k=max(k,0.);k+=(texture(b,u).rgb*.62+texture(g,u).rgb*.85)*amount;
 k=1.-exp(-k*1.25);
 k*=.955+.045*sin(uv.y*px.y*2.094);
-k*=1.-dot(c,c)*.75;k+=(h(uv*px+fract(t))-.5)*.014;o=vec4(k,1.);}`);
+k*=(1.-dot(c,c)*.75)*lamp;k+=(h(uv*px+fract(t))-.5)*.014;o=vec4(k,1.);}`);
   }
   private make(w: number, h: number): Target {
     const { gl } = this;
@@ -117,10 +128,10 @@ k*=1.-dot(c,c)*.75;k+=(h(uv*px+fract(t))-.5)*.014;o=vec4(k,1.);}`);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
     return { f, t, w, h };
   }
-  begin(w: number, h: number) {
+  begin(w: number, h: number, back: V3 = [.002, .004, .008]) {
     const { gl } = this;
     if (this.scene?.w !== w || this.scene.h !== h) {
-      [this.scene, ...this.half].forEach((x) => { if (x) { gl.deleteTexture(x.t); gl.deleteFramebuffer(x.f); } });
+      [this.scene, this.shape, ...this.half].forEach((x) => { if (x) { gl.deleteTexture(x.t); gl.deleteFramebuffer(x.f); } });
       gl.deleteRenderbuffer(this.depth);
       this.half = [4, 4, 12, 12].map((k) => this.make(Math.max(1, Math.round(w / k)), Math.max(1, Math.round(h / k))));
       this.scene = this.make(w, h);
@@ -128,11 +139,39 @@ k*=1.-dot(c,c)*.75;k+=(h(uv*px+fract(t))-.5)*.014;o=vec4(k,1.);}`);
       gl.bindRenderbuffer(gl.RENDERBUFFER, this.depth);
       gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
       gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, this.depth);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.flat);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.scene.t, 0);
+      if (this.outlines) {
+        this.shape = this.make(w, h);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, this.scene.f);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, this.shape.t, 0);
+      }
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.scene.f);
     gl.viewport(0, 0, w, h);
+    this.solid(true);
+    gl.depthMask(true);
+    gl.clearBufferfv(gl.COLOR, 0, [...back, 1]);
+    if (this.outlines) gl.clearBufferfv(gl.COLOR, 1, [0, 0, 0, 0]);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+    this.solid(false);
   }
-  end(t: number, shake: number, amount = 1) {
+  /** Whether what is drawn next leaves its shape for the outlines. */
+  solid(on: boolean) { const { gl } = this; if (this.outlines) gl.drawBuffers([gl.COLOR_ATTACHMENT0, on ? gl.COLOR_ATTACHMENT1 : gl.NONE]); }
+  /** Adds the outlines of the solid models drawn so far. */
+  edges() {
+    const { gl } = this;
+    if (!this.outlines) return;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.flat);
+    gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+    gl.useProgram(this.edge.p); gl.uniform1i(this.edge.u('s'), 0);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.shape!.t);
+    gl.bindVertexArray(this.none); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.scene!.f);
+    gl.enable(gl.DEPTH_TEST);
+  }
+  end(t: number, shake: number, amount = 1, lamp = 1) {
     const { gl, blur, last } = this;
     const s = this.scene!;
     gl.disable(gl.DEPTH_TEST);
@@ -159,6 +198,7 @@ k*=1.-dot(c,c)*.75;k+=(h(uv*px+fract(t))-.5)*.014;o=vec4(k,1.);}`);
     gl.uniform1f(last.u('t'), t % 100);
     gl.uniform1f(last.u('shake'), shake);
     gl.uniform1f(last.u('amount'), amount);
+    gl.uniform1f(last.u('lamp'), lamp);
     gl.uniform2f(last.u('px'), s.w, s.h);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
