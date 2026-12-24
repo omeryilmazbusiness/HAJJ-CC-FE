@@ -96,6 +96,7 @@ export function SiteScreen({ view: look, onView, start = {}, ...shell }: ShellPr
 
           <ViewSwitch view={look} lang={shell.lang} onView={onView} />
           <nav className="left" aria-label={T('Countries and camps', 'الدول والمخيمات')}>
+            <div className="secs" role="group" aria-label={T('Sector', 'القطاع')}>{SECTORS.map((s, i) => <button key={s} type="button" aria-pressed={i === sector} onClick={() => shell.onSector(s)}>{X(SECTOR_NAMES[i])}</button>)}</div>
             <h1>{title}</h1>
             <p className="sub">{(() => { const c = country >= 0 ? COUNTRIES[country].camps.length : CAMPS.length, at = country >= 0 ? `${X(SECTOR_NAMES[sector])}${T(', ', '، ')}` : ''; return at + T(`${c} ${c === 1 ? 'camp' : 'camps'}, Hajj 2027`, `${N(c)} ${c > 10 ? 'مخيمًا' : 'مخيمات'}، حج ٢٠٢٧`); })()}</p>
             <Dial w={w} country={country} pilgrims={pilgrims} places={sum((i) => CAMPS[i].official_capacity)} />
