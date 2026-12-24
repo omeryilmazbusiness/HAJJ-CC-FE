@@ -63,7 +63,7 @@ function ears(p: [number, number][]): number[] {
 }
 
 export class SiteMap {
-  t = 0; look: Look; mode: Mode = 'overview'; sector = 0; country = -1; camp = -1; act = -1; hover = -1; tour: readonly number[] = []; kit = false; paused = false; ar = false; boot = 0; wide = true; idle = 0;
+  t = 0; look: Look; mode: Mode = 'overview'; sector = 0; country = -1; camp = -1; act = -1; hover = -1; tour: readonly number[] = []; kit = false; paused = false; /** Moves the picture sideways, as a share of half the width. */ shift = 0; ar = false; boot = 0; wide = true; idle = 0;
   /** Distance of the camera from what it looks at. */
   get far() { return this.pose.d; }
   pose: Pose = { x: 0, z: 0, d: 5200, yaw: -.5, pitch: 1.1 };
@@ -357,6 +357,7 @@ void main(){vec3 p=a,q=b;vec2 c=(p.xz+q.xz)*.5;float w=mix(max(wave(c),rest*.55)
     eye[1] = Math.max(eye[1], H(eye[0], eye[2]) + 1.7);
     const span = Math.hypot(eye[0] - look[0], eye[1] - look[1], eye[2] - look[2]), near = Math.max(.35, Math.min(40, span * .02)), up: V3 = p.pitch > 1.5 && !this.cam ? [-Math.sin(p.yaw), 0, -Math.cos(p.yaw)] : roll ? [Math.cos(p.yaw) * Math.sin(roll), Math.cos(roll), -Math.sin(p.yaw) * Math.sin(roll)] : [0, 1, 0];
     const V = lookAt(eye, look, up); this.vp = mul(perspective(fov, this.w / this.h, near, 14000), V);
+    if (this.shift) for (let i = 0; i < 16; i += 4) this.vp[i] += this.shift * this.vp[i + 3];
     this.draw(eye, look, span, fov, V);
     this.opt.onFrame(this);
   }
@@ -398,7 +399,7 @@ void main(){vec3 p=a,q=b;vec2 c=(p.xz+q.xz)*.5;float w=mix(max(wave(c),rest*.55)
       else { gl.uniform2f(u('C'), C.x, C.z); gl.uniform1f(u('R'), C.r); gl.uniform1f(u('S'), this.t / TURN * 6.28318); gl.uniform1f(u('boot'), reach); gl.uniform1f(u('rest'), this.rest); gl.uniform1f(u('pulse'), pulse); gl.uniform1f(u('still'), this.opt.still ? 1 : 0); gl.uniform1f(u('plain'), this.look === 'radar' ? 1 : 0); }
       return u;
     };
-    if (real) { const t = Math.tan(fov / 2), a = this.w / this.h, u = use(this.sky); gl.uniform3f(u('fx'), V[0] * t * a, V[4] * t * a, V[8] * t * a); gl.uniform3f(u('fy'), V[1] * t, V[5] * t, V[9] * t); gl.uniform3f(u('fz'), -V[2], -V[6], -V[10]); gl.depthMask(false); gl.bindVertexArray(this.none); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.depthMask(true); }
+    if (real) { const t = Math.tan(fov / 2), a = this.w / this.h, u = use(this.sky); gl.uniform3f(u('fx'), V[0] * t * a, V[4] * t * a, V[8] * t * a); gl.uniform3f(u('fy'), V[1] * t, V[5] * t, V[9] * t); const s = this.shift * t * a; gl.uniform3f(u('fz'), -V[2] - V[0] * s, -V[6] - V[4] * s, -V[10] - V[8] * s); gl.depthMask(false); gl.bindVertexArray(this.none); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.depthMask(true); }
     const flush = Math.max(1, span * .004);
     gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5 + Math.min(3, flush), 4 + flush * 8);
     use(this.earth[key]); gl.bindVertexArray(sc.earth.vao); gl.drawElements(gl.TRIANGLES, sc.earth.n, gl.UNSIGNED_INT, 0);

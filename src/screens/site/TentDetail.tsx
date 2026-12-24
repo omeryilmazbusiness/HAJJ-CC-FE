@@ -1,0 +1,104 @@
+/** One tent with its real plan, contents and measures, and who delivers them. */
+import { useEffect, useMemo, useRef, useState } from 'react';
+import './site.css';
+import { CompanyLogo } from '../contractor/logos';
+import type { Issue } from '../qms/issues';
+import { firmsOf } from './contractors';
+import { KIND_ONE, SECTOR_NAMES, TENTS, THINGS, issueLine, rowsOf, typeName, type IssueMap, type Row, type Text, type Words } from './data';
+import { TentScene, type Dim, type TentViewName } from './inside';
+import { PART, topOf } from './tents';
+import { Icon, put, still, useDialog, useKeys } from './ui';
+
+const STATUS: Record<Issue['status'], Text> = { awaiting: ['Awaiting approval', 'بانتظار الاعتماد'], blocked: ['Blocked', 'متوقفة'], returned: ['Sent back', 'أُعيدت'], approved: ['Approved', 'معتمدة'] };
+const DIMS: Record<Dim['key'], Text> = { width: ['Width', 'العرض'], length: ['Length', 'الطول'], wall: ['Wall', 'الجدار'], top: ['Ridge', 'القمة'], bedW: ['Bed width', 'عرض السرير'], bedL: ['Bed length', 'طول السرير'], aisle: ['Aisle', 'الممر'], corridor: ['Corridor', 'الممر الرئيسي'], door: ['Door', 'الباب'] };
+const SRC: Record<'assumed' | 'plan', Text> = { assumed: ['assumed', 'تقديري'], plan: ['on plan only', 'في المخطط فقط'] };
+
+/** What the panel of a tent lists: the things in it, or the contractors who deliver them. */
+export type SideTab = 'items' | 'firms';
+export function TentDetail({ tent, holo, issues, w, first = 'exterior', firstDims = false, firstPart = '', firstTab = 'items', onScene, onClose }: { tent: number; holo: boolean; issues: IssueMap; w: Words; first?: TentViewName; firstDims?: boolean; firstPart?: string; firstTab?: SideTab; onScene?: (s: TentScene) => void; onClose: () => void }) {
+  const { T, X, n, N, ar } = w, t = TENTS[tent], tpl = t.tpl!, issue = issues.get(tent);
+  const [view, setView] = useState<TentViewName>(first), [dims, setDims] = useState(firstDims), [part, setPart] = useState(firstPart), [tab, setTab] = useState<SideTab>(firstTab), [failed, setFailed] = useState(false);
+  const rows = useMemo(() => rowsOf(t), [t]);
+  const canvas = useRef<HTMLCanvasElement>(null), scene = useRef<TentScene | null>(null), tags = useRef<(HTMLElement | null)[]>([]), tag = useRef<HTMLElement>(null), live = useRef({ part });
+  useEffect(() => { live.current = { part }; });
+  const [list, setList] = useState<Dim[]>([]);
+  useEffect(() => {
+    let s: TentScene;
+    try {
+      s = new TentScene(canvas.current!, { holo, still: still(), onFrame: (v) => {
+        // Labels that would cover each other slide up or down, with a line back to the measure.
+        const placed: number[][] = [];
+        v.dimList.forEach((d, i) => {
+          const el = tags.current[i]; if (!el) return;
+          const p = v.shows(d) ? v.project([(d.a[0] + d.b[0]) / 2, (d.a[1] + d.b[1]) / 2, (d.a[2] + d.b[2]) / 2]) : null; put(el, p);
+          if (!p) { el.dataset.dy = ''; return; }
+          const free = (dy: number) => placed.every(([x, y]) => Math.abs(x - p[0]) > 112 || Math.abs(y - p[1] - dy) > 54), was = el.dataset.dy ? Number(el.dataset.dy) : null;
+          let to = 0;
+          for (let s = 0; s < 260 && !free(to); s += 6) { const side = was !== null && was < 0 ? -1 : 1; to = s * side; if (!free(to)) to = -to; }
+          const dy = was === null || v.opt.still ? to : was + (to - was) * .18;
+          el.dataset.dy = String(dy); el.style.setProperty('--dy', `${dy.toFixed(1)}px`); placed.push([p[0], p[1] + to]);
+        });
+        const a = live.current.part ? v.model.anchors.get(live.current.part) : null; const q = a ? v.project(a) : null; if (q) q[0] = Math.min(q[0], v.w - 160); put(tag.current, q);
+      } });
+    } catch { setFailed(true); return; }
+    scene.current = s; s.setTent(tent); setList(s.dimList); onScene?.(s);
+    return () => { s.destroy(); scene.current = null; };
+  }, [tent, holo, onScene]);
+  useEffect(() => { const s = scene.current; if (!s) return; s.setView(view); s.dims = dims || view === 'plan'; s.ar = ar; s.part = part ? PART[part] : -1; s.bad = issue ? PART[issueLine(issue, t)] : -1; }, [view, dims, part, issue, t, ar, tent, holo]);
+  useKeys(scene, true);
+  const box = useDialog(onClose);
+  const views: [TentViewName, string][] = [['exterior', holo ? T('Whole tent', 'الخيمة كاملة') : T('Exterior', 'من الخارج')], ['open', T('Roof lifted', 'رفع السقف')], ['interior', T('Interior', 'من الداخل')], ['plan', T('Plan', 'المخطط')]];
+  const m = (v: number) => `${N(Number.isInteger(v) ? v : v.toFixed(2))} ${T('m', 'م')}`;
+  const facts: [string, string][] = [[T('Size', 'المقاس'), `${N(t.w)} × ${N(t.l)} ${T('m', 'م')}`], [T('Floor', 'الأرضية'), `${N(t.w * t.l)} ${T('m²', 'م²')}`], [T('Wall / ridge', 'الجدار / القمة'), `${N(tpl.wall_h)} / ${N(topOf(tpl))} ${T('m', 'م')}`]];
+  if (t.kind === 'pilgrim') facts.push([T('Per pilgrim', 'لكل حاج'), `${n(t.w * t.l / t.pilgrims, 2)} ${T('m²', 'م²')}`]);
+  const firms = useMemo(() => firmsOf(t, issue), [t, issue]), line = issue ? issueLine(issue, t) : '';
+  const picked = firms.flatMap((f) => f.rows).find((r) => r.key === part) ?? rows.find((r) => r.key === part);
+  const row = (r: Row, bad: boolean) => <button key={r.key} type="button" className={`rw${bad ? ' bad' : ''}`} aria-pressed={part === r.key} onClick={() => setPart(part === r.key ? '' : r.key)} title={THINGS[r.key].rule ? N(X(THINGS[r.key].rule!)) : undefined}><span>{N(X(THINGS[r.key].name))}</span>{r.src !== 'doc' && r.key !== 'shell' && <em>{X(SRC[r.src])}</em>}<b>{n(r.count)}</b></button>;
+  return (
+    <div className="pop" role="dialog" aria-modal="true" aria-label={`${w.tent(tent)}, ${w.place(tent)}`} tabIndex={-1} ref={box}>
+      <div className="popbg" onClick={onClose} />
+      <div className="popc">
+        <canvas ref={canvas} role="img" aria-label={T('3D model of the tent with everything in it. Drag to turn, scroll to zoom, arrow keys to walk inside.', 'نموذج ثلاثي الأبعاد للخيمة بكل محتوياتها. اسحب للتدوير، ومرّر للتكبير، واستخدم الأسهم للمشي في الداخل.')} />
+        <div className="popv" aria-hidden="true" />
+        {failed && <p className="nogl">{T('3D view is not available on this device', 'العرض ثلاثي الأبعاد غير متاح على هذا الجهاز')}</p>}
+        <div className="labs" dir="ltr">
+          {list.map((d, i) => <span key={d.key} className="dim" ref={(el) => { tags.current[i] = el; }}><span dir={ar ? 'rtl' : 'ltr'}><b>{m(d.m)}</b>{X(DIMS[d.key])}</span></span>)}
+          <span className="ptag" ref={tag}>{picked && <span dir={ar ? 'rtl' : 'ltr'}><b>{n(picked.count)}</b>{X(THINGS[picked.key].name)}</span>}</span>
+        </div>
+        <div className="poph">
+          <h2>{w.tent(tent)}</h2>
+          <p>{w.place(tent)}{T(', ', '، ')}{X(SECTOR_NAMES[t.sector])}</p>
+          <p className="ty">{X(KIND_ONE[t.kind])}{T(', ', '، ')}{N(X(typeName(tpl))).replace(/^[A-Z](?=[a-z])/, (q) => q.toLowerCase())}</p>
+        </div>
+        <aside className="side">
+          {t.kind === 'pilgrim' && <p className="big">{n(t.pilgrims)}<span>{T(`pilgrims, room for ${tpl.capacity}`, `حاجًا، وتتسع لـ ${N(tpl.capacity)}`)}</span></p>}
+          <dl className="fx">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+          {issue && <div className="iss"><h3>{X(issue.title)}</h3><p>{X(STATUS[issue.status])}{T(', ', '، ')}{X(issue.contractor)}, <span dir="ltr">{N(issue.id)}</span></p></div>}
+          <div className="tabs" role="group" aria-label={T('In this tent', 'في هذه الخيمة')}>
+            <button type="button" aria-pressed={tab === 'items'} onClick={() => setTab('items')}>{T('Contents', 'المحتويات')}</button>
+            <button type="button" aria-pressed={tab === 'firms'} onClick={() => setTab('firms')}>{T('Contractors', 'المقاولون')}<b>{N(firms.length)}</b></button>
+          </div>
+          {tab === 'items' ? <div className="rows">{rows.map((r) => row(r, line === r.key))}</div> : (
+            <div className="rows firms" tabIndex={0} role="region" aria-label={T('Contractors', 'المقاولون')}>
+              {firms.map(({ firm, rows: own, issue: open }) => (
+                <section key={firm.k}>
+                  <h4><CompanyLogo id={firm.k} /><span>{X(firm.n)}<small>{X(firm.spec)}</small></span></h4>
+                  {open && <p className="bad">{X(open.title)}</p>}
+                  {own.map((r) => row(r, !!open && line === r.key))}
+                </section>
+              ))}
+            </div>
+          )}
+          <p className="rule">{tab === 'firms' ? T('Contractors are sample data until the contracts are entered.', 'المقاولون بيانات تجريبية إلى حين إدخال العقود.') : picked?.rule ? `${T('Rule', 'القاعدة')}: ${N(X(picked.rule))}` : t.kind === 'wc' ? T('Placeholder: the existing toilet blocks still have to be counted on site.', 'مؤقت: يلزم حصر دورات المياه القائمة في الموقع.') : T('Quantities follow the camp documents; "assumed" ones have no clause.', 'الكميات حسب وثائق المخيم، والتقديري منها بلا بند.')}</p>
+        </aside>
+        <div className="seg" role="group" aria-label={T('View', 'العرض')}>
+          {views.map(([id, name]) => <button key={id} type="button" aria-pressed={view === id} onClick={() => setView(id)}>{name}</button>)}
+          <i />
+          <button type="button" aria-pressed={dims || view === 'plan'} disabled={view === 'interior' || view === 'plan'} onClick={() => setDims(!dims)}><Icon size={17} d="M3 8h18v8H3zM7 8v3M11 8v4M15 8v3M19 8v4" />{T('Measures', 'المقاسات')}</button>
+          {view === 'interior' && <span className="hint">{T('Drag to look around, arrow keys to walk, scroll to zoom', 'اسحب للنظر حولك، والأسهم للمشي، ومرّر للتكبير')}</span>}
+        </div>
+        <button type="button" className="x" aria-label={T('Close', 'إغلاق')} onClick={onClose}><Icon d="M6 6l12 12M18 6L6 18" size={22} /></button>
+      </div>
+    </div>
+  );
+}
