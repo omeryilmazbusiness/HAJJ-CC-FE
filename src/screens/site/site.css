@@ -50,12 +50,16 @@
 
 /* left: countries and camps */
 .sc-site .left{position:absolute;inset-inline-start:24px;top:18px;width:330px}
+.sc-site .secs{display:flex;gap:20px;margin-bottom:4px}
+.sc-site .secs button{height:32px;font:600 16px/30px var(--hud);color:var(--mute);border-bottom:2px solid transparent}
+.sc-site .secs button:hover{color:var(--ink)}
+.sc-site .secs [aria-pressed=true]{color:#fff;border-color:var(--ac)}
 .sc-site h1{font:600 40px/46px var(--hud);color:#fff}
 .sc-site.real h1{font-weight:700;letter-spacing:-.02em}
 .sc-site .rtl h1{letter-spacing:0!important}
 .sc-site .sub{font-size:15px;line-height:22px;color:var(--mute)}
 .sc-site .left h2,.sc-site .right>h2{margin:14px 0 4px;font:600 16px/24px var(--hud);color:var(--ac)}
-.sc-site .dial{position:relative;width:226px;height:226px;margin:12px 0 10px}
+.sc-site .dial{position:relative;width:200px;height:200px;margin:10px 0 8px}
 .sc-site .dial svg{width:100%;height:100%;fill:none;overflow:visible}
 .sc-site .dial path{transition:opacity .4s}
 .sc-site .dial .grow{stroke-dasharray:1;animation:site-grow 1.4s .3s cubic-bezier(.2,.8,.2,1) backwards}

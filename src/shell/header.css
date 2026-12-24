@@ -25,7 +25,11 @@ header.gph .gh-icon.open .gh-dn{transform:rotate(180deg)}
 
 header.gph .gh-pop{position:relative;display:flex;align-items:center}
 header.gph .gh-menu{position:absolute;top:calc(100% + 6px);z-index:60;padding:6px;border:1px solid #1E293B;border-radius:12px;background:#0F1626;box-shadow:0 12px 28px rgba(0,0,0,.45)}
-header.gph .gh-dash{inset-inline-start:0;width:310px}
+header.gph .gh-dash{inset-inline-start:0;width:240px}
+header.gph .gh-dash::before{content:"";position:absolute;inset:-8px 0 auto;height:8px}
+header.gph .gh-dash .gh-item{flex-direction:column;align-items:flex-start;padding:9px 12px}
+header.gph .gh-dash b{font-weight:600}
+header.gph .gh-dash small{font-size:12px;line-height:18px;font-weight:400;color:#8191A8}
 header.gph .gh-profile{inset-inline-end:0;min-width:240px}
 header.gph .gh-item{display:flex;align-items:center;width:100%;min-height:40px;padding:0 12px;border-radius:8px;color:#CBD5E1;font-size:14px;font-weight:500;line-height:20px;text-align:start}
 header.gph .gh-item:hover{background:#1A2436;color:#F8FAFC}

@@ -1,5 +1,5 @@
 import { Soft } from './Soft';
-import { useEffect, useState, type MouseEvent } from 'react';
+import { useEffect, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import type { Sector, ShellProps } from '../dc/types';
 import { BrandMark, GpmIcon, type IconName } from './icons';
 import './header.css';
@@ -7,7 +7,7 @@ import './header.css';
 /** Screen that is currently open; drives the highlighted entry in the menu and the icon nav. */
 export type HeaderScreen = 'main' | 'dash2' | 'camp' | 'qms' | 'tasks' | 'contractor';
 
-interface Item { screen: HeaderScreen | null; target: string; en: string; ar: string }
+interface Item { screen: HeaderScreen; target: string; en: string; ar: string }
 
 export const FILES: Record<HeaderScreen, string> = {
   main: 'Main.dc.html',
@@ -18,15 +18,12 @@ export const FILES: Record<HeaderScreen, string> = {
   contractor: '11_Contractor_Field_Command.dc.html',
 };
 
-const DASHBOARDS: Item[] = [
-  { screen: 'main', target: FILES.main, en: 'Executive Command Overview', ar: 'نظرة القيادة التنفيذية' },
-  { screen: 'dash2', target: FILES.dash2, en: '3D Camp & Critical Fault Telemetry', ar: 'القياس ثلاثي الأبعاد للمخيمات والأعطال الحرجة' },
-  { screen: 'camp', target: FILES.camp, en: 'Camp Checklist & Tent Grid', ar: 'قائمة فحص المخيم وشبكة الخيام' },
-  { screen: 'qms', target: FILES.qms, en: 'QMS Issue Board', ar: 'لوحة مشكلات الجودة' },
-  { screen: null, target: '05_Pilgrim_Support_Omnichannel.dc.html', en: 'Pilgrim Support Omnichannel', ar: 'دعم الحجاج متعدد القنوات' },
-  { screen: 'tasks', target: FILES.tasks, en: 'Tasks Board', ar: 'لوحة المهام' },
-  { screen: 'contractor', target: FILES.contractor, en: 'Contractor & Field Command', ar: 'قيادة المقاولين والميدان' },
+const DASHBOARDS: (Item & { about: [string, string] })[] = [
+  { screen: 'main', target: FILES.main, en: 'Dashboard 1', ar: 'اللوحة ١', about: ['Overview', 'نظرة عامة'] },
+  { screen: 'dash2', target: FILES.dash2, en: 'Dashboard 2', ar: 'اللوحة ٢', about: ['3D camps and faults', 'المخيمات والأعطال ثلاثية الأبعاد'] },
 ];
+/** The dashboards menu opens when the pointer rests on its icon, and allows a short way off it. In milliseconds. */
+const REST = 70, AWAY = 220;
 
 const NAV: (Item & { icon: IconName })[] = [
   { screen: 'camp', target: FILES.camp, en: 'Camps and tents', ar: 'المخيمات والخيام', icon: 'camp' },
@@ -76,8 +73,18 @@ export function GpmHeader({
     };
   }, [menu]);
 
+  // Only a mouse can rest on the icon; touch and the keyboard open the menu with a press.
+  const wait = useRef(0);
+  useEffect(() => () => window.clearTimeout(wait.current), []);
+  const hover = (on: boolean) => (e: ReactPointerEvent) => {
+    if (e.pointerType !== 'mouse') return;
+    window.clearTimeout(wait.current);
+    wait.current = window.setTimeout(() => setMenu((m) => (on ? 'dash' : m === 'dash' ? null : m)), on ? REST : AWAY);
+  };
+
   const go = (target: string) => (e: MouseEvent) => {
     e.preventDefault();
+    window.clearTimeout(wait.current);
     setMenu(null);
     onNavigate(target);
   };
@@ -88,14 +95,14 @@ export function GpmHeader({
   const dashLabel = T('Dashboards', 'لوحات المعلومات');
   const langLabel = T('Switch language to Arabic', 'التبديل إلى الإنجليزية');
   const opLabel = T('Profile and role · GPM', 'الملف الشخصي والدور · مدير المشروع العام');
-  // Screens without an icon of their own are represented by the dashboards icon.
-  const dashActive = !NAV.some((n) => n.screen === active);
+  const dash = DASHBOARDS.find((d) => d.screen === active);
 
   return (
     <header className={`gph${ar ? ' gh-ar' : ''}`} dir={ar ? 'rtl' : 'ltr'}>
       <div className="gh-start">
         <span className="gh-brand"><BrandMark /><span>HAJJ<b>360</b></span></span>
-        <div className="gh-sectors" role="group" aria-label={T('Sector', 'القطاع')}>
+        {/* The other screens cover both sectors or choose one themselves. */}
+        {dash && <div className="gh-sectors" role="group" aria-label={T('Sector', 'القطاع')}>
           {SECTORS.map((s) => {
             const on = s.id === cur.id;
             const label = T(s.en, s.ar);
@@ -106,21 +113,21 @@ export function GpmHeader({
               </button>
             );
           })}
-        </div>
+        </div>}
       </div>
 
       <nav className="gh-nav" aria-label={T('Global quick navigation', 'التنقل السريع')}>
-        <div className="gh-pop">
-          <button type="button" className={`gh-icon${dashActive ? ' on' : ''}${menu === 'dash' ? ' open' : ''}`} aria-haspopup="menu" aria-expanded={menu === 'dash'} aria-label={dashLabel} title={dashLabel} onClick={toggle('dash')}>
+        <div className="gh-pop" onPointerEnter={hover(true)} onPointerLeave={hover(false)}>
+          <button type="button" className={`gh-icon${dash ? ' on' : ''}${menu === 'dash' ? ' open' : ''}`} aria-haspopup="menu" aria-expanded={menu === 'dash'} aria-label={dashLabel} onClick={(e) => ((e.nativeEvent as PointerEvent).pointerType === 'mouse' ? setMenu('dash') : toggle('dash')())}>
             <GpmIcon name="dashboard" size={24} />
-            {dashActive && <span>{active === 'dash2' ? T('3D dashboard', 'اللوحة ثلاثية الأبعاد') : T('Overview', 'نظرة عامة')}</span>}
+            {dash && <span>{T(dash.en, dash.ar)}</span>}
             <GpmIcon name="down" size={14} className="gh-dn" />
           </button>
           <Soft>{menu === 'dash' && (
             <div className="gh-menu gh-dash" role="menu" aria-label={dashLabel}>
               {DASHBOARDS.map((i) => (
                 <a key={i.target} role="menuitem" href="#" className={`gh-item${i.screen === active ? ' on' : ''}`} aria-current={i.screen === active ? 'page' : undefined} onClick={go(i.target)}>
-                  {T(i.en, i.ar)}
+                  <b>{T(i.en, i.ar)}</b><small>{T(...i.about)}</small>
                 </a>
               ))}
             </div>
