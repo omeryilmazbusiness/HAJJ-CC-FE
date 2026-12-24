@@ -283,7 +283,12 @@ void main(){vec3 p=a,q=b;vec2 c=(p.xz+q.xz)*.5;float w=mix(max(wave(c),rest*.55)
 
   /* ---------- camera ---------- */
   power(sector: number) { const first = !this.scenes[sector]; this.sector = sector; this.scene(sector); if (first) this.dress(sector); this.boot = this.opt.still ? BOOT : 0; this.rest = 0; this.reel = []; this.shot = -1; this.round = 0; this.drawn = null; const V = VIEW[sector]; Object.assign(this.pose, { x: V.x, z: V.z, d: V.r * 2.6, yaw: -.5, pitch: 1.2 }); }
-  setLook(l: Look) { if (l === this.look) return; this.look = l; if (l !== 'real' && !this.opt.still) { this.boot = 0; this.rest = .35; } }
+  setLook(l: Look) {
+    if (l === this.look) return;
+    // The old look melts into the new one.
+    if (this.drawn && !this.opt.still) { this.paint(); this.mix.keep(this.cv.width, this.cv.height); this.kept = false; this.cut = 0; }
+    this.look = l; if (l !== 'real' && !this.opt.still) { this.boot = 0; this.rest = .35; }
+  }
   go(mode: Mode, country: number, camp: number, act: number) {
     Object.assign(this, { mode, country, camp }); if (mode !== 'auto') { this.act = mode === 'target' ? act : -1; this.cam = null; }
     this.reel = []; this.shot = -1; this.idle = 0; this.kept = false; this.aim();

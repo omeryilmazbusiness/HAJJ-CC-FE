@@ -1,4 +1,5 @@
 /** One tent with its real plan, contents and measures, and who delivers them. */
+import { OPENED, useLeaving } from '../../shell/Soft';
 import { useEffect, useMemo, useRef, useState, type SyntheticEvent } from 'react';
 import './site.css';
 import { CompanyLogo } from '../contractor/logos';
@@ -24,9 +25,11 @@ export function TentDetail({ tent, holo, issues, w, first = 'exterior', firstDim
   const canvas = useRef<HTMLCanvasElement>(null), scene = useRef<TentScene | null>(null), tags = useRef<(HTMLElement | null)[]>([]), tag = useRef<HTMLElement>(null), labels = useRef<HTMLDivElement>(null), bar = useRef<HTMLDivElement>(null), live = useRef({ part });
   useEffect(() => { live.current = { part }; });
   const [list, setList] = useState<Dim[]>([]);
+  const [ready, setReady] = useState(false), leaving = useLeaving();
+  // The model is built once the window has opened, because that work would make the opening stutter.
   useEffect(() => {
-    let s: TentScene;
-    try {
+    let s: TentScene | null = null;
+    const build = () => { try {
       s = new TentScene(canvas.current!, { holo, still: still(), onTurn: setView, onFrame: (v) => {
         labels.current!.style.opacity = v.lamp.toFixed(2); bar.current!.style.setProperty('--leg', v.passed.toFixed(3));
         // Labels that would cover each other slide up or down, with a line back to the measure.
@@ -44,11 +47,13 @@ export function TentDetail({ tent, holo, issues, w, first = 'exterior', firstDim
         const a = live.current.part ? v.model.anchors.get(live.current.part) : null; const q = a ? v.project(a) : null; if (q) q[0] = Math.min(q[0], v.w - 160); put(tag.current, q);
       } });
     } catch { setFailed(true); return; }
-    scene.current = s; s.setTent(tent); setList(s.dimList); onScene?.(s);
-    return () => { s.destroy(); scene.current = null; };
+    scene.current = s; s.setTent(tent); setList(s.dimList); setReady(true); onScene?.(s); };
+    const id = window.setTimeout(build, still() ? 0 : OPENED);
+    return () => { window.clearTimeout(id); s?.destroy(); scene.current = null; };
   }, [tent, holo, onScene]);
-  useEffect(() => { scene.current?.tour(auto); }, [auto, tent, holo]);
-  useEffect(() => { const s = scene.current; if (!s) return; s.setView(view); s.dims = dims || view === 'plan'; s.ar = ar; s.part = part ? PART[part] : -1; s.bad = issue ? PART[issueLine(issue, t)] : -1; }, [view, dims, part, issue, t, ar, tent, holo]);
+  useEffect(() => { scene.current?.tour(auto); }, [auto, tent, holo, ready]);
+  useEffect(() => { if (leaving) scene.current?.hold(); }, [leaving]);
+  useEffect(() => { const s = scene.current; if (!s) return; s.setView(view); s.dims = dims || view === 'plan'; s.ar = ar; s.part = part ? PART[part] : -1; s.bad = issue ? PART[issueLine(issue, t)] : -1; }, [view, dims, part, issue, t, ar, tent, holo, ready]);
   useKeys(scene, true);
   const hold = (e: SyntheticEvent) => { if (!(e.target as Element).closest('.auto')) setAuto(false); };
   const box = useDialog(onClose);
@@ -63,7 +68,7 @@ export function TentDetail({ tent, holo, issues, w, first = 'exterior', firstDim
     <div className="pop" role="dialog" aria-modal="true" aria-label={`${w.tent(tent)}, ${w.place(tent)}`} tabIndex={-1} ref={box} onPointerDownCapture={hold} onClickCapture={hold} onKeyDownCapture={(e) => { if (e.key.startsWith('Arrow')) setAuto(false); }}>
       <div className="popbg" onClick={onClose} />
       <div className="popc">
-        <canvas ref={canvas} role="img" onWheel={hold} aria-label={T('3D model of the tent with everything in it. Drag to turn, scroll to zoom, arrow keys to walk inside.', 'نموذج ثلاثي الأبعاد للخيمة بكل محتوياتها. اسحب للتدوير، ومرّر للتكبير، واستخدم الأسهم للمشي في الداخل.')} />
+        <canvas ref={canvas} className={ready ? 'on' : undefined} role="img" onWheel={hold} aria-label={T('3D model of the tent with everything in it. Drag to turn, scroll to zoom, arrow keys to walk inside.', 'نموذج ثلاثي الأبعاد للخيمة بكل محتوياتها. اسحب للتدوير، ومرّر للتكبير، واستخدم الأسهم للمشي في الداخل.')} />
         <div className="popv" aria-hidden="true" />
         {failed && <p className="nogl">{T('3D view is not available on this device', 'العرض ثلاثي الأبعاد غير متاح على هذا الجهاز')}</p>}
         <div className="labs" dir="ltr" ref={labels}>

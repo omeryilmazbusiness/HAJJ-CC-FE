@@ -1,5 +1,6 @@
 // @ts-nocheck
 /* eslint-disable */
+import { Soft } from '../../shell/Soft';
 import { useEffect, useRef, useState } from 'react';
 import './contractor.css';
 import { css } from '../../dashboard/css';
@@ -206,7 +207,7 @@ export function ContractorCommand(shell: ShellProps) {
           </section>
         </main>
         <div className="cmq" role="region" aria-label={t.mqLbl}><Ticker label={t.rem} col="#38BDF8" items={rem} /><Ticker label={t.ann} col="#F59E0B" items={ann} /></div>
-        {pop && <DetailPopup pop={pop} t={t} onClose={closePop} />}
+        <Soft>{pop && <DetailPopup pop={pop} t={t} onClose={closePop} />}</Soft>
       </div>
     </Stage>
   );

@@ -2,7 +2,6 @@
 .sc-tasks{--ez:cubic-bezier(.22,1,.36,1);--ln:rgba(255,255,255,.08)}
 @keyframes mb-rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 @keyframes mb-fade{from{opacity:0}to{opacity:1}}
-@keyframes mb-pop{from{opacity:0;transform:translateY(20px) scale(.97)}to{opacity:1;transform:none}}
 .sc-tasks :is(.mb,.mbp,.mbac) :is(button,a,label){color:inherit;font-family:inherit;text-decoration:none;cursor:pointer}
 .sc-tasks :is(.mb,.mbp,.mbac) button{padding:0;border:0;background:transparent;text-align:start;transition:color .25s var(--ez),opacity .25s var(--ez)}
 .sc-tasks :is(.mb,.mbp,.mbac) :is(button,a):focus-visible{outline:1px solid rgba(56,189,248,.7);outline-offset:2px}
@@ -40,7 +39,7 @@
 .sc-tasks .mbfl{display:flex;align-items:center;gap:8px;margin-inline-start:auto}
 .sc-tasks .mbfw{position:relative}
 .sc-tasks .mbfb{position:fixed;inset:0}
-.sc-tasks .mbfm{position:absolute;top:52px;inset-inline-start:0;width:620px;display:grid;grid-template-columns:1fr 1fr;gap:22px 32px;padding:24px 28px;border-radius:16px;background:#0D1322;box-shadow:0 24px 60px rgba(0,0,0,.6);animation:mb-rise .25s var(--ez) both}
+.sc-tasks .mbfm{position:absolute;top:52px;inset-inline-start:0;width:620px;display:grid;grid-template-columns:1fr 1fr;gap:22px 32px;padding:24px 28px;border-radius:16px;background:#0D1322;box-shadow:0 24px 60px rgba(0,0,0,.6)}
 .sc-tasks .mbfo{display:flex;flex-wrap:wrap;gap:2px 18px;margin-top:4px}
 .sc-tasks .mbfo button{height:32px;font-size:14px;font-weight:600;color:#94A3B8}
 .sc-tasks .mbfo button:hover{color:#F1F5F9}
@@ -80,8 +79,8 @@
 
 /* popups */
 .sc-tasks .mbp{position:absolute;inset:0;z-index:80;display:flex;align-items:center;justify-content:center}
-.sc-tasks .mbpb{position:absolute;inset:0;background:rgba(4,8,16,.72);animation:mb-fade .25s ease-out both}
-.sc-tasks .mbpc{position:relative;display:flex;flex-direction:column;width:760px;max-height:92%;padding:30px 40px 36px;border-radius:22px;outline:0;background:radial-gradient(70% 50% at 100% 0,color-mix(in srgb,var(--c) 9%,transparent),transparent),linear-gradient(180deg,#0E1526,#0A1020);box-shadow:0 30px 80px rgba(0,0,0,.55);animation:mb-pop .4s var(--ez) both}
+.sc-tasks .mbpb{position:absolute;inset:0;background:rgba(4,8,16,.72)}
+.sc-tasks .mbpc{position:relative;display:flex;flex-direction:column;width:760px;max-height:92%;padding:30px 40px 36px;border-radius:22px;outline:0;background:radial-gradient(70% 50% at 100% 0,color-mix(in srgb,var(--c) 9%,transparent),transparent),linear-gradient(180deg,#0E1526,#0A1020);box-shadow:0 30px 80px rgba(0,0,0,.55)}
 .sc-tasks .mbpc.wide{width:1560px}
 .sc-tasks .mbph{display:flex;align-items:center;gap:14px;font-size:14px;line-height:20px;color:#7C8BA1}
 .sc-tasks .mbph b{font-weight:600;color:#E2E8F0}

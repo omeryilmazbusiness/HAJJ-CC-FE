@@ -3,6 +3,7 @@ import { REQUIRED_PROFILE } from '../auth/apiClient';
 import { useAuth } from '../auth/AuthContext';
 import type { Sector, ShellProps } from '../dc/types';
 import { useLocale } from '../i18n/LocaleContext';
+import { Switch } from '../shell/Soft';
 
 // The command center is a large, animation-heavy view: keep it out of the login bundle.
 const loadGpmDashboard = () => import('../dashboard/GpmDashboard');
@@ -142,7 +143,7 @@ export function DashboardPage() {
         </main>
       }
     >
-      <Screen {...shell} />
+      <Switch id={view}><Screen {...shell} /></Switch>
     </Suspense>
   );
 }

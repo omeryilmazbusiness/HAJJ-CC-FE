@@ -1,5 +1,6 @@
 // @ts-nocheck
 /** Main Board of Task Management: frameless lists per task type, with details in a popup. State lives in TasksBoardEngine. */
+import { Soft } from '../../shell/Soft';
 import { useEffect, useRef, useState } from 'react';
 import './mainBoard.css';
 
@@ -133,7 +134,7 @@ export function MainBoard({ v }: any) {
         <label className="mbs"><Icon d={ICON.search} /><input type="search" value={v.q} placeholder="Search tasks" aria-label="Search tasks" onChange={v.onQ} /></label>
         <div className="mbfw">
           <button type="button" className={`mbtb${v.menuOpen || v.fCount ? ' on' : ''}`} aria-expanded={v.menuOpen} onClick={v.toggleMenu}><Icon d={ICON.filter} />Filter{v.fCount > 0 && <span>{v.fCount}</span>}</button>
-          {v.menuOpen && <Filters v={v} />}
+          <Soft>{v.menuOpen && <Filters v={v} />}</Soft>
         </div>
         {v.fCount > 0 && <button type="button" className="mbtb" onClick={v.clearAll}>Clear</button>}
         {v.shown !== v.total && <span className="mbn">{v.shown} of {v.total}</span>}
@@ -254,8 +255,8 @@ function ImportPopup({ v }: any) {
 export function MainPopups({ v }: any) {
   return (
     <>
-      {v.imp && <ImportPopup v={v} />}
-      {v.m && <TaskPopup key={v.m.id} m={v.m} />}
+      <Soft>{v.imp && <ImportPopup v={v} />}</Soft>
+      <Soft>{v.m && <TaskPopup key={v.m.id} m={v.m} />}</Soft>
     </>
   );
 }

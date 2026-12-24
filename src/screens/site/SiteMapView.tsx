@@ -1,6 +1,7 @@
 /** The 3D map of the real camps with everything that follows it: names, the sight on a tent, the hover note and the pan lines. */
 import { useEffect, useMemo, useRef, useState, type PointerEvent, type RefObject } from 'react';
 import './site.css';
+import { useLeaving } from '../../shell/Soft';
 import type { TentsView } from '../tents/ViewSwitch';
 import { CAMPS, COUNTRIES, KIND_ONE, PLACES, POIS, TENTS, areaWorld, countryOf, type IssueMap, type Text, type Words } from './data';
 import { middle } from './drone';
@@ -77,7 +78,7 @@ interface SiteMapViewProps {
 
 export function SiteMapView({ w, view, issues, look, place = -1, kit = false, shift = 0, paused, room = ROOM, onOpen, onMap }: SiteMapViewProps) {
   const { T, X, n, N, ar } = w, { sector, mode, country, camp, tour, spot, setFilmed, pickCamp } = view, aim = mode === 'target' ? spot : -1, holo = look !== 'real', dir = ar ? 'rtl' : 'ltr';
-  const [hover, setHover] = useState(-1), [failed, setFailed] = useState(false);
+  const leaving = useLeaving(), [hover, setHover] = useState(-1), [failed, setFailed] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null), map = useRef<SiteMap | null>(null), names = useRef<(HTMLElement | null)[]>([]), pins = useRef(new Map<number, HTMLElement>()), roads = useRef<(HTMLElement | null)[]>([]), sight = useRef<HTMLButtonElement>(null), tip = useRef<HTMLSpanElement>(null), qib = useRef<HTMLSpanElement>(null), across = useRef<HTMLDivElement>(null), ahead = useRef<HTMLDivElement>(null);
   const mids = useMemo(() => CAMPS.map((_, i) => middle(i, sector)), [sector]), order = useMemo(() => CAMPS.map((_, i) => i).sort((a, b) => CAMPS[b].pilgrims - CAMPS[a].pilgrims), []), streets = useMemo(() => areaWorld(sector).names.filter((r) => (/[^\d]/.test(r[0]) || r[5] < 2) && (ar || !!r[1] || !/[\u0600-\u06ff]/.test(r[0]))).sort((a, b) => b[6] - a[6]).slice(0, 26), [sector, ar]);
   const live = useRef({ spot, mode, camp, country, mids, streets, sector, ar, room, onOpen }); useEffect(() => { live.current = { spot, mode, camp, country, mids, streets, sector, ar, room, onOpen }; });
@@ -112,7 +113,8 @@ export function SiteMapView({ w, view, issues, look, place = -1, kit = false, sh
   useEffect(() => { const f = map.current; if (f) { f.tour = tour; f.go(mode, country, camp, aim); } }, [mode, country, camp, aim, tour, sector]);
   useEffect(() => { if (map.current) map.current.kit = kit; }, [kit]);
   useEffect(() => { if (map.current) map.current.shift = ar ? -shift : shift; }, [shift, ar]);
-  useEffect(() => { if (map.current) map.current.paused = paused; }, [paused]);
+  // While the screen makes room for another one, the map stands still and leaves the graphics card to the change.
+  useEffect(() => { if (map.current) map.current.paused = paused || leaving; }, [paused, leaving]);
   useKeys(map, !paused);
 
   return (

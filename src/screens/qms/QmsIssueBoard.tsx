@@ -1,3 +1,4 @@
+import { Soft, Switch } from '../../shell/Soft';
 import { useEffect, useMemo, useState } from 'react';
 import './qms.css';
 import { Stage } from '../../dc/Stage';
@@ -141,19 +142,19 @@ function Board({ userName }: { userName: string }) {
   const open = issues.find((x) => x.id === openId);
   if (open) {
     return (
-      <IssueDetail
+      <Switch id={open.id}><IssueDetail
         key={open.id} issue={open} userName={userName}
         siblings={view === 'log' ? [] : open.status === 'blocked' ? stuck : awaiting}
         backLabel={view === 'log' ? T(['Log', 'السجل']) : T(['QMS Issue Board', 'لوحة مشكلات الجودة'])}
         onOpen={setOpenId} onBack={() => setOpenId(null)}
         onDecided={(action) => { setToast({ id: open.id, action }); setOpenId(null); }}
-      />
+      /></Switch>
     );
   }
 
   const views: [View, string][] = [['board', T(['Board', 'اللوحة'])], ['log', T(['Log', 'السجل'])]];
   return (
-    <main className="qb">
+    <Switch id="board"><main className="qb">
       <div className="qtl">
         <h1>{T(['QMS Issue Board', 'لوحة مشكلات الجودة'])}</h1>
         <div className="qtb" role="group">{views.map(([k, label]) => <button key={k} type="button" aria-pressed={view === k} onClick={() => setView(k)}>{label}</button>)}</div>
@@ -161,7 +162,7 @@ function Board({ userName }: { userName: string }) {
         <label className="qse"><Icon d={ICON.search} /><input type="search" value={q} placeholder={T(['Search issues', 'بحث في المشكلات'])} aria-label={T(['Search issues', 'بحث في المشكلات'])} onChange={(e) => setQ(e.target.value)} /></label>
         <div className="qfw" onKeyDown={(e) => { if (e.key === 'Escape') setMenu(false); }}>
           <button type="button" className={`qft${menu || active ? ' on' : ''}`} aria-expanded={menu} onClick={() => setMenu(!menu)}><Icon d={ICON.filter} />{T(['Filter', 'تصفية'])}{active > 0 && <span>{N(active)}</span>}</button>
-          {menu && <FilterMenu value={filters} onChange={setFilters} onClose={() => setMenu(false)} />}
+          <Soft>{menu && <FilterMenu value={filters} onChange={setFilters} onClose={() => setMenu(false)} />}</Soft>
         </div>
       </div>
       {view === 'log' ? <Log issues={found} onOpen={setOpenId} /> : (
@@ -178,7 +179,7 @@ function Board({ userName }: { userName: string }) {
           </section>
         </div>
       )}
-    </main>
+    </main></Switch>
   );
 }
 

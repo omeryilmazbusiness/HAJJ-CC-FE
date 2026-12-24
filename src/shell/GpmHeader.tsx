@@ -1,3 +1,4 @@
+import { Soft } from './Soft';
 import { useEffect, useState, type MouseEvent } from 'react';
 import type { Sector, ShellProps } from '../dc/types';
 import './header.css';
@@ -120,7 +121,7 @@ export function GpmHeader({
           <button type="button" className={`gh-icon${dashActive ? ' on' : ''}${menu === 'dash' ? ' open' : ''}`} aria-haspopup="menu" aria-expanded={menu === 'dash'} aria-label={dashLabel} title={dashLabel} onClick={toggle('dash')}>
             <Icon d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z" />
           </button>
-          {menu === 'dash' && (
+          <Soft>{menu === 'dash' && (
             <div className="gh-menu gh-dash" role="menu" aria-label={dashLabel}>
               {DASHBOARDS.map((i) => (
                 <a key={i.target} role="menuitem" href="#" className={`gh-item${i.screen === active ? ' on' : ''}`} aria-current={i.screen === active ? 'page' : undefined} onClick={go(i.target)}>
@@ -128,7 +129,7 @@ export function GpmHeader({
                 </a>
               ))}
             </div>
-          )}
+          )}</Soft>
         </div>
         {NAV.map((n) => {
           const label = T(n.en, n.ar);
@@ -174,13 +175,13 @@ export function GpmHeader({
             </span>
             <Icon d="M6 9l6 6 6-6" size={14} />
           </button>
-          {menu === 'profile' && (
+          <Soft>{menu === 'profile' && (
             <div className="gh-menu gh-profile" role="menu" aria-label={opLabel}>
               <div className="gh-who"><b>{userName}</b>{userEmail && <span>{userEmail}</span>}</div>
               <button type="button" role="menuitem" className="gh-item" disabled={signingOut} onClick={() => onSignOut(false)}>{T('Sign out', 'تسجيل الخروج')}</button>
               <button type="button" role="menuitem" className="gh-item" disabled={signingOut} onClick={() => onSignOut(true)}>{T('Sign out of all devices', 'تسجيل الخروج من جميع الأجهزة')}</button>
             </div>
-          )}
+          )}</Soft>
         </div>
       </div>
     </header>
