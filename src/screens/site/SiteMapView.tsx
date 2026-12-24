@@ -92,12 +92,12 @@ export function SiteMapView({ w, view, issues, look, place = -1, kit = false, sh
         // A name that is on the screen keeps its place; a new one needs a little more room, so that names do not flicker.
         const free = (p: readonly number[] | null, wd: number, el: HTMLElement) => { if (!p) return null; const m = el.style.visibility === 'visible' ? 0 : 9, b = [p[0] - wd / 2 - m, p[1] - 13 - m, p[0] + wd / 2 + m, p[1] + 13 + m]; if (taken.some((q) => b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1])) return null; taken.push(b); return p; };
         const calm = s.act < 0 && !s.lighting && L.mode !== 'street';
+        const V = VIEW[L.sector], q = QIBLA[L.sector] * Math.PI / 180, qx = V.x + Math.sin(q) * V.r * 1.12, qz = V.z - Math.cos(q) * V.r * 1.12, sign = s.look !== 'real' && s.far > V.r ? inside(s.project(qx, 20, qz)) : null; put(qib.current, sign); if (sign) taken.push([sign[0] - 60, sign[1] - 15, sign[0] + 60, sign[1] + 15]);
         order.forEach((i) => { const el = names.current[i]; if (!el) return; const of = L.camp >= 0 ? i === L.camp : L.country < 0 || countryOf(i) === L.country, [x, z] = L.mids[i], ok = calm && (of || s.far < 900) && !(L.mode === 'auto' && !s.wide); put(el, ok ? free(inside(s.project(x, s.ground(x, z) + (s.far > 900 ? 6 : 12), z)), i === L.camp ? 120 : 74, el) : null); });
         roads.current.forEach((el, i) => { const r = L.streets[i]; if (!el || !r) return put(el, null); put(el, calm && s.far > 300 && !(L.mode === 'auto' && !s.wide) ? free(inside(s.project(r[2], s.ground(r[2], r[3]) + 1, r[3])), (widths.get(el) ?? widths.set(el, (el.firstElementChild as HTMLElement).offsetWidth).get(el)!) + 14, el) : null); });
         pins.current.forEach((el, i) => { const p = POIS[L.sector][i]; put(el, p ? inside(s.project(p.x, s.ground(p.x, p.z) + 6, p.z)) : null); });
         const at = L.spot >= 0 ? TENTS[L.spot] : null; put(sight.current, at ? inside(s.project(at.x, s.ground(at.x, at.z) + 2, at.z)) : null);
         const h = s.hover >= 0 ? TENTS[s.hover] : null; put(tip.current, h ? s.project(h.x, s.ground(h.x, h.z) + 4.6, h.z) : null);
-        const V = VIEW[L.sector], q = QIBLA[L.sector] * Math.PI / 180, qx = V.x + Math.sin(q) * V.r * 1.12, qz = V.z - Math.cos(q) * V.r * 1.12; put(qib.current, s.look !== 'real' && s.far > V.r ? inside(s.project(qx, 20, qz)) : null);
         const [px, pz] = s.panned(); setPan(across.current, px); setPan(ahead.current, pz);
       } });
     } catch { setFailed(true); return; }

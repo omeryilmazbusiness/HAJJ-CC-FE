@@ -1,4 +1,4 @@
-/** Dashboard 2: the 3D map of the Tents screen with the real camps, the places in their tents, the tents with an issue and the contractors beside it. */
+/** Dashboard 2: the map of the Tents screen, as a radar or in daylight, with the real camps, the places in their tents, the tents with an issue and the contractors beside it. */
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import './dashboard2.css';
 import { Stage } from '../dc/Stage';
@@ -11,9 +11,14 @@ import { MODES, SiteMapView, useSiteView } from '../screens/site/SiteMapView';
 import { TentDetail } from '../screens/site/TentDetail';
 import { CAMPS, COUNTRIES, SECTORS, SECTOR_NAMES, TENTS, areaOf, countryOf, openIssues, words, type Words } from '../screens/site/data';
 import { Icon, tint, useDialog } from '../screens/site/ui';
+import { ViewSwitch, type TentsView } from '../screens/tents/ViewSwitch';
 import { byContractor, faultsOf, logoOf, type ContractorFaults, type Fault } from './faults';
 
-const SKY = '#38BDF8', OK = '#34D399', WARN = '#F59E0B', BAD = '#FB7185';
+/** Named in dashboard2.css, because the radar has its own set of colours. */
+const SKY = 'var(--sky)', OK = 'var(--ok)', WARN = 'var(--warn)', BAD = 'var(--bad)';
+const LOOKS: readonly TentsView[] = ['radar', 'real'];
+/** The view in use, kept while the user moves between screens; a new visit starts with the radar. */
+let lastLook: TentsView = 'radar';
 const ALL = CAMPS.map((_, i) => i);
 /** The map moves aside for the cards, which are at the end of the line. */
 const MAP_SHIFT = -0.2;
@@ -97,6 +102,8 @@ export function Dashboard2(shell: ShellProps) {
   const issues = useMemo(() => openIssues(all), [all]);
   const faults = useMemo(() => faultsOf(issues, now), [issues, now]);
   const contractors = useMemo(() => byContractor(faults), [faults]);
+  const [look, setLook] = useState(lastLook);
+  const holo = look !== 'real';
   const map = useSiteView(issues, sector);
   const { mode, country, camp, tour, spot } = map;
 
@@ -135,12 +142,13 @@ export function Dashboard2(shell: ShellProps) {
   const dir = ar ? 'rtl' : 'ltr';
 
   return (
-    <Stage className="sc-site real sc-dash2" onNavigate={shell.onNavigate}>
+    <Stage className={`sc-site ${holo ? 'holo' : 'real'} sc-dash2`} onNavigate={shell.onNavigate}>
       <div dir={dir} className={`scr ${ar ? 'rtl' : ''}`}>
         <GpmHeader {...shell} active="dash2" />
         <main>
-          <SiteMapView w={w} view={map} issues={issues} look="real" shift={MAP_SHIFT} room={room} paused={open >= 0 || openFault >= 0} onOpen={setOpen} />
+          <SiteMapView w={w} view={map} issues={issues} look={look} shift={MAP_SHIFT} room={room} paused={open >= 0 || openFault >= 0} onOpen={setOpen} />
 
+          <ViewSwitch view={look} lang={shell.lang} only={LOOKS} onView={(v) => { lastLook = v; setLook(v); }} />
           <nav className="regs" aria-label={T('Countries', 'الدول')}>
             <div>
               {SECTORS.map((s, i) => <button key={s} type="button" className="sec" aria-pressed={i === sector && country < 0} onClick={() => { map.showAll(); shell.onSector(s); }}>{X(SECTOR_NAMES[i])}</button>)}
@@ -221,9 +229,10 @@ export function Dashboard2(shell: ShellProps) {
                 ))}
               </ul>
             </section>
+            {holo && <div className="scan" aria-hidden="true"><i /></div>}
           </div>
         </main>
-        {open >= 0 && <TentDetail key={open} tent={open} holo={false} issues={issues} w={w} onClose={closeTent} />}
+        {open >= 0 && <TentDetail key={open} tent={open} holo={holo} issues={issues} w={w} onClose={closeTent} />}
         {shownFault && <FaultPopup fault={shownFault} contractor={firmOf(shownFault)} w={w} onLocate={() => { setOpenFault(-1); pickTent(shownFault.tent); }} onClose={closeFault} />}
       </div>
     </Stage>
