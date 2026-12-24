@@ -52,6 +52,23 @@ void main(){vec3 c=texture(s,uv).rgb+texture(b,uv).rgb*.35+texture(g,uv).rgb*.3;
   }
 }
 
+/** Lays the last picture of one shot over the start of the next and lets it fade. */
+export class Dissolve {
+  private tex: WebGLTexture; private p: Prog; private none: WebGLVertexArrayObject;
+  constructor(private gl: WebGL2RenderingContext) {
+    this.tex = gl.createTexture()!; this.none = gl.createVertexArray()!; gl.bindTexture(gl.TEXTURE_2D, this.tex);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    this.p = program(gl, QUAD, 'in vec2 uv;out vec4 o;uniform sampler2D s;uniform float a,z;void main(){o=vec4(texture(s,(uv-.5)*z+.5).rgb,a);}');
+  }
+  /** Keeps the picture just drawn on the canvas. */
+  keep(w: number, h: number) { const { gl } = this; gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tex); gl.copyTexImage2D(gl.TEXTURE_2D, 0, gl.RGB, 0, 0, w, h, 0); }
+  /** `left` runs from 1 down to 0. The old picture keeps moving in a little, so that it does not freeze. */
+  draw(left: number) {
+    const { gl, p } = this; gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.useProgram(p.p);
+    gl.uniform1i(p.u('s'), 0); gl.uniform1f(p.u('a'), left * left * (3 - 2 * left)); gl.uniform1f(p.u('z'), .97 + .03 * left); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tex); gl.bindVertexArray(this.none); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disable(gl.BLEND);
+  }
+}
+
 export class Shadow {
   readonly tex: WebGLTexture; private f: WebGLFramebuffer; vp: Mat = new Float32Array(16);
   constructor(private gl: WebGL2RenderingContext, readonly size = 2048) {

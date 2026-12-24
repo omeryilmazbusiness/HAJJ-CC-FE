@@ -1,5 +1,5 @@
 /** One tent with its real plan, contents and measures, and who delivers them. */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type SyntheticEvent } from 'react';
 import './site.css';
 import { CompanyLogo } from '../contractor/logos';
 import type { Issue } from '../qms/issues';
@@ -18,14 +18,17 @@ export type SideTab = 'items' | 'firms';
 export function TentDetail({ tent, holo, issues, w, first = 'exterior', firstDims = false, firstPart = '', firstTab = 'items', onScene, onClose }: { tent: number; holo: boolean; issues: IssueMap; w: Words; first?: TentViewName; firstDims?: boolean; firstPart?: string; firstTab?: SideTab; onScene?: (s: TentScene) => void; onClose: () => void }) {
   const { T, X, n, N, ar } = w, t = TENTS[tent], tpl = t.tpl!, issue = issues.get(tent);
   const [view, setView] = useState<TentViewName>(first), [dims, setDims] = useState(firstDims), [part, setPart] = useState(firstPart), [tab, setTab] = useState<SideTab>(firstTab), [failed, setFailed] = useState(false);
+  // The tour runs until the viewer touches the window, and goes on from there with Auto.
+  const [auto, setAuto] = useState(() => !still());
   const rows = useMemo(() => rowsOf(t), [t]);
-  const canvas = useRef<HTMLCanvasElement>(null), scene = useRef<TentScene | null>(null), tags = useRef<(HTMLElement | null)[]>([]), tag = useRef<HTMLElement>(null), live = useRef({ part });
+  const canvas = useRef<HTMLCanvasElement>(null), scene = useRef<TentScene | null>(null), tags = useRef<(HTMLElement | null)[]>([]), tag = useRef<HTMLElement>(null), labels = useRef<HTMLDivElement>(null), bar = useRef<HTMLDivElement>(null), live = useRef({ part });
   useEffect(() => { live.current = { part }; });
   const [list, setList] = useState<Dim[]>([]);
   useEffect(() => {
     let s: TentScene;
     try {
-      s = new TentScene(canvas.current!, { holo, still: still(), onFrame: (v) => {
+      s = new TentScene(canvas.current!, { holo, still: still(), onTurn: setView, onFrame: (v) => {
+        labels.current!.style.opacity = v.lamp.toFixed(2); bar.current!.style.setProperty('--leg', v.passed.toFixed(3));
         // Labels that would cover each other slide up or down, with a line back to the measure.
         const placed: number[][] = [];
         v.dimList.forEach((d, i) => {
@@ -44,8 +47,10 @@ export function TentDetail({ tent, holo, issues, w, first = 'exterior', firstDim
     scene.current = s; s.setTent(tent); setList(s.dimList); onScene?.(s);
     return () => { s.destroy(); scene.current = null; };
   }, [tent, holo, onScene]);
+  useEffect(() => { scene.current?.tour(auto); }, [auto, tent, holo]);
   useEffect(() => { const s = scene.current; if (!s) return; s.setView(view); s.dims = dims || view === 'plan'; s.ar = ar; s.part = part ? PART[part] : -1; s.bad = issue ? PART[issueLine(issue, t)] : -1; }, [view, dims, part, issue, t, ar, tent, holo]);
   useKeys(scene, true);
+  const hold = (e: SyntheticEvent) => { if (!(e.target as Element).closest('.auto')) setAuto(false); };
   const box = useDialog(onClose);
   const views: [TentViewName, string][] = [['exterior', holo ? T('Whole tent', 'الخيمة كاملة') : T('Exterior', 'من الخارج')], ['open', T('Roof lifted', 'رفع السقف')], ['interior', T('Interior', 'من الداخل')], ['plan', T('Plan', 'المخطط')]];
   const m = (v: number) => `${N(Number.isInteger(v) ? v : v.toFixed(2))} ${T('m', 'م')}`;
@@ -55,13 +60,13 @@ export function TentDetail({ tent, holo, issues, w, first = 'exterior', firstDim
   const picked = firms.flatMap((f) => f.rows).find((r) => r.key === part) ?? rows.find((r) => r.key === part);
   const row = (r: Row, bad: boolean) => <button key={r.key} type="button" className={`rw${bad ? ' bad' : ''}`} aria-pressed={part === r.key} onClick={() => setPart(part === r.key ? '' : r.key)} title={THINGS[r.key].rule ? N(X(THINGS[r.key].rule!)) : undefined}><span>{N(X(THINGS[r.key].name))}</span>{r.src !== 'doc' && r.key !== 'shell' && <em>{X(SRC[r.src])}</em>}<b>{n(r.count)}</b></button>;
   return (
-    <div className="pop" role="dialog" aria-modal="true" aria-label={`${w.tent(tent)}, ${w.place(tent)}`} tabIndex={-1} ref={box}>
+    <div className="pop" role="dialog" aria-modal="true" aria-label={`${w.tent(tent)}, ${w.place(tent)}`} tabIndex={-1} ref={box} onPointerDownCapture={hold} onClickCapture={hold} onKeyDownCapture={(e) => { if (e.key.startsWith('Arrow')) setAuto(false); }}>
       <div className="popbg" onClick={onClose} />
       <div className="popc">
-        <canvas ref={canvas} role="img" aria-label={T('3D model of the tent with everything in it. Drag to turn, scroll to zoom, arrow keys to walk inside.', 'نموذج ثلاثي الأبعاد للخيمة بكل محتوياتها. اسحب للتدوير، ومرّر للتكبير، واستخدم الأسهم للمشي في الداخل.')} />
+        <canvas ref={canvas} role="img" onWheel={hold} aria-label={T('3D model of the tent with everything in it. Drag to turn, scroll to zoom, arrow keys to walk inside.', 'نموذج ثلاثي الأبعاد للخيمة بكل محتوياتها. اسحب للتدوير، ومرّر للتكبير، واستخدم الأسهم للمشي في الداخل.')} />
         <div className="popv" aria-hidden="true" />
         {failed && <p className="nogl">{T('3D view is not available on this device', 'العرض ثلاثي الأبعاد غير متاح على هذا الجهاز')}</p>}
-        <div className="labs" dir="ltr">
+        <div className="labs" dir="ltr" ref={labels}>
           {list.map((d, i) => <span key={d.key} className="dim" ref={(el) => { tags.current[i] = el; }}><span dir={ar ? 'rtl' : 'ltr'}><b>{m(d.m)}</b>{X(DIMS[d.key])}</span></span>)}
           <span className="ptag" ref={tag}>{picked && <span dir={ar ? 'rtl' : 'ltr'}><b>{n(picked.count)}</b>{X(THINGS[picked.key].name)}</span>}</span>
         </div>
@@ -91,11 +96,13 @@ export function TentDetail({ tent, holo, issues, w, first = 'exterior', firstDim
           )}
           <p className="rule">{tab === 'firms' ? T('Contractors are sample data until the contracts are entered.', 'المقاولون بيانات تجريبية إلى حين إدخال العقود.') : picked?.rule ? `${T('Rule', 'القاعدة')}: ${N(X(picked.rule))}` : t.kind === 'wc' ? T('Placeholder: the existing toilet blocks still have to be counted on site.', 'مؤقت: يلزم حصر دورات المياه القائمة في الموقع.') : T('Quantities follow the camp documents; "assumed" ones have no clause.', 'الكميات حسب وثائق المخيم، والتقديري منها بلا بند.')}</p>
         </aside>
-        <div className="seg" role="group" aria-label={T('View', 'العرض')}>
-          {views.map(([id, name]) => <button key={id} type="button" aria-pressed={view === id} onClick={() => setView(id)}>{name}</button>)}
+        <div className={`seg${auto ? ' on' : ''}`} role="group" aria-label={T('View', 'العرض')} ref={bar}>
+          <button type="button" className="auto" aria-pressed={auto} title={auto ? T('Stop', 'إيقاف') : T('Go on by itself', 'متابعة تلقائية')} onClick={() => setAuto(!auto)}><Icon size={17} d={auto ? 'M8 5v14M16 5v14' : 'M7 4l13 8-13 8z'} />{T('Auto', 'تلقائي')}</button>
+          <i />
+          {views.map(([id, name]) => <button key={id} type="button" className="vw" aria-pressed={view === id} onClick={() => setView(id)}>{name}</button>)}
           <i />
           <button type="button" aria-pressed={dims || view === 'plan'} disabled={view === 'interior' || view === 'plan'} onClick={() => setDims(!dims)}><Icon size={17} d="M3 8h18v8H3zM7 8v3M11 8v4M15 8v3M19 8v4" />{T('Measures', 'المقاسات')}</button>
-          {view === 'interior' && <span className="hint">{T('Drag to look around, arrow keys to walk, scroll to zoom', 'اسحب للنظر حولك، والأسهم للمشي، ومرّر للتكبير')}</span>}
+          {view === 'interior' && !auto && <span className="hint">{T('Drag to look around, arrow keys to walk, scroll to zoom', 'اسحب للنظر حولك، والأسهم للمشي، ومرّر للتكبير')}</span>}
         </div>
         <button type="button" className="x" aria-label={T('Close', 'إغلاق')} onClick={onClose}><Icon d="M6 6l12 12M18 6L6 18" size={22} /></button>
       </div>

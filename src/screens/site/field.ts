@@ -1,7 +1,7 @@
 /** The camps at their real place and size: terrain, roads, neighbours and every tent, in three looks. */
 import { CAMPS, COUNTRIES, KIND_ORDER, PARCELS, TENTS, areaOf, areaWorld, countryOf, shorts, type Parcel, type Template } from './data';
 import { Glow, LINE_FN, LINE_FS, LINE_IN, Lines, Pace, lookAt, mul, perspective, program, strokes, type Mat, type Prog, type V3 } from './gl';
-import { Film, Shadow, glyphStrip, ortho, painted } from './film';
+import { Dissolve, Film, Shadow, glyphStrip, ortho, painted } from './film';
 import { floorOf, land } from './land';
 import { MAT, Mesh, STRIDE } from './mesh';
 import { INST, LIT, NUMBER, PAINT, SHADE } from './shaders';
@@ -17,7 +17,7 @@ export interface MapOptions { look: Look; still: boolean; onFrame: (f: SiteMap) 
 export const VIEW = [{ x: -110, z: -90, r: 2550 }, { x: -60, z: -40, r: 1450 }] as const;
 export const QIBLA = [294, 274] as const;
 export const BOOT = 3.6;
-const TURN = 9, RUN = 5, EVERY = 45;
+const TURN = 9, RUN = 5, EVERY = 45, MELT = 1.1;
 const SUN: V3 = [-.62, .56, .42];
 const hex = (c: string) => [1, 3, 5].map((i) => (parseInt(c.slice(i, i + 2), 16) / 255) ** 2.2);
 const KIND_REAL = ['#E9E6DF', '#2F7FC4', '#8A5A35', '#E0912F', '#4FA3A5', '#8A94A3'].flatMap(hex);
@@ -74,14 +74,14 @@ export class SiteMap {
   private scenes: (Scene | undefined)[] = [];
   private hot = new Set<number>();
   private vp: Mat = new Float32Array(16); private raf = 0; private last = 0; private pace = new Pace(); private off: (() => void)[] = []; private seen = true; private steerBy = [0, 0];
-  private reel: Shot[] = []; private shot = -1; private shotAt = 0; private round = 0; private cam: DroneView | null = null; private lamp = 1; private rest = 0; private calm = 0; private shake = 0;
+  private reel: Shot[] = []; private shot = -1; private shotAt = 0; private round = 0; private cam: DroneView | null = null; private rest = 0; private mix: Dissolve; /** Seconds since the last cut. */ private cut = 9; private calm = 0; private shake = 0;
  
 
   constructor(private cv: HTMLCanvasElement, private opt: MapOptions) {
     const gl = cv.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
     if (!gl) throw new Error('webgl2');
     this.gl = gl; this.look = opt.look;
-    this.film = new Film(gl); this.glow = new Glow(gl, true); this.shadow = new Shadow(gl, 2048); this.none = gl.createVertexArray()!;
+    this.film = new Film(gl); this.glow = new Glow(gl, true); this.shadow = new Shadow(gl, 2048); this.mix = new Dissolve(gl); this.none = gl.createVertexArray()!;
     this.glyphs = glyphStrip(gl);
     this.signs = painted(gl, 2048, 640, (c) => CAMPS.forEach((k, i) => { const x = (i % 5) * 409.6 + 204.8, y = Math.floor(i / 5) * 80 + 41; c.font = '600 46px Inter,system-ui,sans-serif'; c.fillText(`${k.code}  ${COUNTRIES[countryOf(i)].name[0].split(',')[0]}`, x, y, 390); }));
     const vs = `${INST}uniform mat4 VP;uniform float on[40],grow;GROW out vec3 vN,vL,vW,vM;flat out vec4 vI;flat out vec3 vK;
@@ -277,11 +277,11 @@ void main(){vec3 p=a,q=b;vec2 c=(p.xz+q.xz)*.5;float w=mix(max(wave(c),rest*.55)
   }
 
   /* ---------- camera ---------- */
-  power(sector: number) { const first = !this.scenes[sector]; this.sector = sector; this.scene(sector); if (first) this.dress(sector); this.boot = this.opt.still ? BOOT : 0; this.rest = 0; this.reel = []; this.shot = -1; this.round = 0; this.shake = this.opt.still ? 0 : 1; const V = VIEW[sector]; Object.assign(this.pose, { x: V.x, z: V.z, d: V.r * 2.6, yaw: -.5, pitch: 1.2 }); }
+  power(sector: number) { const first = !this.scenes[sector]; this.sector = sector; this.scene(sector); if (first) this.dress(sector); this.boot = this.opt.still ? BOOT : 0; this.rest = 0; this.reel = []; this.shot = -1; this.round = 0; this.drawn = null; this.shake = this.opt.still ? 0 : 1; const V = VIEW[sector]; Object.assign(this.pose, { x: V.x, z: V.z, d: V.r * 2.6, yaw: -.5, pitch: 1.2 }); }
   setLook(l: Look) { if (l === this.look) return; this.look = l; this.shake = this.opt.still ? 0 : .8; if (l !== 'real' && !this.opt.still) { this.boot = 0; this.rest = .35; } }
   go(mode: Mode, country: number, camp: number, act: number) {
     if (mode !== this.mode || act !== this.act || camp !== this.camp) this.shake = Math.max(this.shake, this.opt.still ? 0 : .3);
-    Object.assign(this, { mode, country, camp }); if (mode !== 'auto') { this.act = mode === 'target' ? act : -1; this.cam = null; this.lamp = 1; }
+    Object.assign(this, { mode, country, camp }); if (mode !== 'auto') { this.act = mode === 'target' ? act : -1; this.cam = null; }
     this.reel = []; this.shot = -1; this.idle = 0; this.aim();
   }
   /** Turns the camera to a tent. */
@@ -340,7 +340,7 @@ void main(){vec3 p=a,q=b;vec2 c=(p.xz+q.xz)*.5;float w=mix(max(wave(c),rest*.55)
   /** Stops the clock; frames are then drawn by calling frame(). */
   hold() { cancelAnimationFrame(this.raf); }
   frame(dt: number) {
-    this.t += dt; this.shake = Math.max(0, this.shake - dt * 1.6); this.idle += dt; this.lamp = 1;
+    this.t += dt; this.shake = Math.max(0, this.shake - dt * 1.6); this.idle += dt; this.cut += dt;
     this.boot = Math.min(BOOT, this.boot + dt * (this.rest > 0 && this.boot > 0 ? .62 : 1)); if (this.boot >= BOOT) this.rest = 0;
     this.calm = this.mode === 'auto' ? 0 : this.calm + dt;
     if (this.steerBy[0] || this.steerBy[1]) { this.idle = -6; this.move(this.steerBy[0] * this.pose.d * dt * .7, this.steerBy[1] * this.pose.d * dt * .7); }
@@ -358,21 +358,24 @@ void main(){vec3 p=a,q=b;vec2 c=(p.xz+q.xz)*.5;float w=mix(max(wave(c),rest*.55)
     const span = Math.hypot(eye[0] - look[0], eye[1] - look[1], eye[2] - look[2]), near = Math.max(.35, Math.min(40, span * .02)), up: V3 = p.pitch > 1.5 && !this.cam ? [-Math.sin(p.yaw), 0, -Math.cos(p.yaw)] : roll ? [Math.cos(p.yaw) * Math.sin(roll), Math.cos(roll), -Math.sin(p.yaw) * Math.sin(roll)] : [0, 1, 0];
     const V = lookAt(eye, look, up); this.vp = mul(perspective(fov, this.w / this.h, near, 14000), V);
     if (this.shift) for (let i = 0; i < 16; i += 4) this.vp[i] += this.shift * this.vp[i + 3];
-    this.draw(eye, look, span, fov, V);
+    this.drawn = [eye, look, span, fov, V]; this.paint(); if (this.cut < MELT) this.mix.draw(1 - this.cut / MELT);
     this.opt.onFrame(this);
   }
+  private drawn: [V3, V3, number, number, Mat] | null = null;
+  private paint() { this.draw(...this.drawn!); }
   /** The automatic view: a drone flies its loop of shots. */
   private film_(dt: number) {
     if (this.opt.still) return;
     if (this.idle < 0) { this.cam = null; return; }
+    // Every cut melts into the next shot, also when the drone takes over again from the viewer.
+    if (this.drawn && (!this.cam || this.shot < 0 || this.t - this.shotAt > this.reel[this.shot].len)) { this.paint(); this.mix.keep(this.cv.width, this.cv.height); this.cut = 0; }
     if (this.shot < 0 || this.t - this.shotAt > this.reel[this.shot].len) {
       if (this.shot < 0 || this.shot + 1 >= this.reel.length) { if (this.shot >= 0) this.round++; this.shot = -1; this.reel = shots(this.sector, this.tour, this.round, this.country, this.camp, land(this.sector).at); }
       this.shot++; this.shotAt = this.t; const s = this.reel[this.shot];
-      if (s.wave && this.boot >= BOOT && this.look !== 'real') { this.boot = -1.1; this.rest = 1; } else if (this.boot >= BOOT) this.shake = .3;
+      if (s.wave && this.boot >= BOOT && this.look !== 'real') { this.boot = -1.1; this.rest = 1; } 
       this.act = s.tent; this.wide = s.wide; this.opt.onShot(s.tent, s.camp);
     }
     const s = this.reel[this.shot], at = this.t - this.shotAt; if (this.boot < 0) this.rest = Math.max(.1, this.rest - dt * 1.1);
-    this.lamp = (this.round || this.shot ? Math.min(1, .1 + at / .45) : 1) * Math.min(1, Math.max(0, (s.len - at) / .35));
     this.cam = s.at(Math.min(1, at / s.len));
   }
 
@@ -413,7 +416,7 @@ void main(){vec3 p=a,q=b;vec2 c=(p.xz+q.xz)*.5;float w=mix(max(wave(c),rest*.55)
     const l = use(this.line); gl.uniform1f(l('real'), real ? 1 : 0); gl.uniform2f(l('px'), w / 2, h / 2); gl.uniform3fv(l('tints'), CAMPS.flatMap((_, i) => hex(COUNTRIES[countryOf(i)].color))); sc.lines.draw();
     if (!real) for (const [at, q] of [[reach, 1], [pulse, .55]]) if (at > 1 && at < C.r * 2.4) { const o = use(this.wall); gl.uniform1f(o('at'), at); gl.uniform1f(o('power'), q * (1 - at / (C.r * 2.4))); gl.uniform1f(o('y0'), this.sector ? 30 : 18); gl.bindVertexArray(this.none); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 322); }
     gl.depthMask(true); gl.disable(gl.BLEND);
-    if (real) this.film.end(this.t, this.lamp); else this.glow.end(this.t, this.shake, 1, this.lamp);
+    if (real) this.film.end(this.t); else this.glow.end(this.t, this.shake, 1, 1);
   }
   destroy() { cancelAnimationFrame(this.raf); this.off.forEach((f) => f()); this.gl.getExtension('WEBGL_lose_context')?.loseContext(); }
 }
