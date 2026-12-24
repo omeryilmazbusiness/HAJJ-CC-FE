@@ -55,7 +55,7 @@ vec3 lit(vec3 tint,vec3 N,vec3 V,float tone,float y,float near){
 `;
 /** Shadow lookup with soft edges. */
 export const SHADE = `uniform highp sampler2DShadow sun;uniform mat4 SM;uniform float soft;
-float shade(vec3 w,vec3 N){vec4 q=SM*vec4(w+N*soft*1.4,1.);vec3 s=q.xyz/q.w*.5+.5;if(any(greaterThan(abs(s-.5),vec3(.5))))return 1.;float a=0.,x=1./float(textureSize(sun,0).x);for(int i=-1;i<2;i++)for(int j=-1;j<2;j++)a+=texture(sun,vec3(s.xy+vec2(i,j)*x*1.2,s.z-.0008));return a/9.;}
+float shade(vec3 w,vec3 N){vec4 q=SM*vec4(w+N*soft*1.4,1.);vec3 s=q.xyz/q.w*.5+.5;if(any(greaterThan(abs(s-.5),vec3(.5))))return 1.;float a=0.,x=1./float(textureSize(sun,0).x);for(int i=-1;i<2;i++)for(int j=-1;j<2;j++)a+=texture(sun,vec3(s.xy+vec2(i,j)*x*1.2,s.z-.0008));vec2 b=abs(s.xy-.5);return mix(a/9.,1.,smoothstep(.43,.5,max(b.x,b.y)));}
 `;
 /** Tent numbers, drawn from a strip of digits: \`q\` runs from the middle of the number, one digit is one high. */
 export const NUMBER = `uniform sampler2D glyphs;uniform float arab;

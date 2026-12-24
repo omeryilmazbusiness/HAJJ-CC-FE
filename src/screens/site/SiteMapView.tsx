@@ -83,14 +83,17 @@ export function SiteMapView({ w, view, issues, look, place = -1, kit = false, sh
   const live = useRef({ spot, mode, camp, country, mids, streets, sector, ar, room, onOpen }); useEffect(() => { live.current = { spot, mode, camp, country, mids, streets, sector, ar, room, onOpen }; });
 
   useEffect(() => {
-    let f: SiteMap;
+    let f: SiteMap, known: unknown = null;
+    const widths = new Map<HTMLElement, number>();
     try {
       f = new SiteMap(canvas.current!, { look, still: still(), onPick: (t) => { if (TENTS[t].tpl) live.current.onOpen(t); }, onHover: setHover, onShot: setFilmed, onFrame: (s) => {
+        if (known !== live.current.streets) { known = live.current.streets; widths.clear(); }
         const L = live.current, inside = (p: readonly number[] | null) => { if (!p) return null; const x = L.ar ? 1920 - p[0] : p[0]; return L.room(x, p[1]) ? p : null; }, taken: number[][] = [];
-        const free = (p: readonly number[] | null, wd: number) => { if (!p) return null; const b = [p[0] - wd / 2, p[1] - 13, p[0] + wd / 2, p[1] + 13]; if (taken.some((q) => b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1])) return null; taken.push(b); return p; };
+        // A name that is on the screen keeps its place; a new one needs a little more room, so that names do not flicker.
+        const free = (p: readonly number[] | null, wd: number, el: HTMLElement) => { if (!p) return null; const m = el.style.visibility === 'visible' ? 0 : 9, b = [p[0] - wd / 2 - m, p[1] - 13 - m, p[0] + wd / 2 + m, p[1] + 13 + m]; if (taken.some((q) => b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1])) return null; taken.push(b); return p; };
         const calm = s.act < 0 && !s.lighting && L.mode !== 'street';
-        order.forEach((i) => { const el = names.current[i]; if (!el) return; const of = L.camp >= 0 ? i === L.camp : L.country < 0 || countryOf(i) === L.country, [x, z] = L.mids[i], ok = calm && (of || s.far < 900) && !(L.mode === 'auto' && !s.wide && s.far < 90); put(el, ok ? free(inside(s.project(x, s.ground(x, z) + (s.far > 900 ? 6 : 12), z)), i === L.camp ? 120 : 74) : null); });
-        roads.current.forEach((el, i) => { const r = L.streets[i]; if (!el || !r) return put(el, null); put(el, calm && s.far > 300 ? free(inside(s.project(r[2], s.ground(r[2], r[3]) + 1, r[3])), (el.firstElementChild as HTMLElement).offsetWidth + 14) : null); });
+        order.forEach((i) => { const el = names.current[i]; if (!el) return; const of = L.camp >= 0 ? i === L.camp : L.country < 0 || countryOf(i) === L.country, [x, z] = L.mids[i], ok = calm && (of || s.far < 900) && !(L.mode === 'auto' && !s.wide); put(el, ok ? free(inside(s.project(x, s.ground(x, z) + (s.far > 900 ? 6 : 12), z)), i === L.camp ? 120 : 74, el) : null); });
+        roads.current.forEach((el, i) => { const r = L.streets[i]; if (!el || !r) return put(el, null); put(el, calm && s.far > 300 && !(L.mode === 'auto' && !s.wide) ? free(inside(s.project(r[2], s.ground(r[2], r[3]) + 1, r[3])), (widths.get(el) ?? widths.set(el, (el.firstElementChild as HTMLElement).offsetWidth).get(el)!) + 14, el) : null); });
         pins.current.forEach((el, i) => { const p = POIS[L.sector][i]; put(el, p ? inside(s.project(p.x, s.ground(p.x, p.z) + 6, p.z)) : null); });
         const at = L.spot >= 0 ? TENTS[L.spot] : null; put(sight.current, at ? inside(s.project(at.x, s.ground(at.x, at.z) + 2, at.z)) : null);
         const h = s.hover >= 0 ? TENTS[s.hover] : null; put(tip.current, h ? s.project(h.x, s.ground(h.x, h.z) + 4.6, h.z) : null);

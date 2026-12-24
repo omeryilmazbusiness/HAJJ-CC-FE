@@ -1,36 +1,55 @@
-/** The drone of the automatic view: a film in one loop over the real camps, from the whole sector down to a lane and a tent. */
-import { CAMPS, COUNTRIES, TENTS, areaWorld, countryOf, shorts } from './data';
+/**
+ * The drone of the automatic view: a calm film in one loop. It opens on the whole map, then shows the camps from one side
+ * after another, and ends by rising back to the picture it began with.
+ *
+ * Every shot is one single movement at an even speed, either along a straight line or round a point. Nothing in it follows
+ * the bumps of the ground, leans or shakes.
+ */
+import { CAMPS, COUNTRIES, TENTS, areaWorld, shorts } from './data';
 import type { V3 } from './gl';
-import { VIEW, gateOf } from './field';
+import { gateOf, type Pose } from './field';
 import { floorOf } from './land';
 import { topOf } from './tents';
 
 export interface DroneView { eye: V3; look: V3; fov: number; roll: number }
+/** `wide` shots show the names of the camps. */
 export interface Shot { name: string; len: number; tent: number; camp: number; wave: boolean; wide: boolean; at: (k: number) => DroneView }
 type P2 = [number, number];
 type Ground = (x: number, z: number) => number;
+/** A camera that looks at a point from a distance. */
+interface Seat { at: V3; d: number; yaw: number; pitch: number; fov?: number }
 
-const ease = (k: number) => k * k * (3 - 2 * k), mix = (a: number, b: number, k: number) => a + (b - a) * k, clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
-/** A smooth curve through the points. */
-const curve = (p: V3[], k: number): V3 => { const n = p.length - 1, f = Math.min(.9999, Math.max(0, k)) * n, i = Math.floor(f), t = f - i, q = [p[Math.max(0, i - 1)], p[i], p[i + 1], p[Math.min(n, i + 2)]]; return [0, 1, 2].map((c) => { const [a, b, d, e] = q.map((x) => x[c]); return .5 * (2 * b + (d - a) * t + (2 * a - 5 * b + 4 * d - e) * t * t + (3 * b - a - 3 * d + e) * t * t * t); }) as V3; };
-/** The same curve flown at one speed, whatever the gaps between the points. */
-const flight = (p: V3[]) => {
-  const N = 120, run = [0]; let last = curve(p, 0);
-  for (let i = 1; i <= N; i++) { const q = curve(p, i / N); run.push(run[i - 1] + Math.hypot(q[0] - last[0], q[1] - last[1], q[2] - last[2])); last = q; }
-  return (k: number): V3 => { const s = clamp(k, 0, 1) * run[N]; let i = 1; while (i < N && run[i] < s) i++; return curve(p, (i - 1 + (s - run[i - 1]) / (run[i] - run[i - 1] || 1)) / N); };
-};
+const mix = (a: number, b: number, k: number) => a + (b - a) * k, mix3 = (a: V3, b: V3, k: number): V3 => [mix(a[0], b[0], k), mix(a[1], b[1], k), mix(a[2], b[2], k)];
+/** Even speed, with a soft start and a soft end that never quite stand still. */
+const RAMP = .24, area = (x: number) => x ** 3 - x ** 4 / 2;
+const glide = (k: number) => mix(k, (k < RAMP ? RAMP * area(k / RAMP) : k > 1 - RAMP ? 1 - RAMP - RAMP * area((1 - k) / RAMP) : k - RAMP / 2) / (1 - RAMP), .7);
+
+/** How far the drone turns round the whole map. */
+export const TURNED = .3;
+const memo = new Map<string, unknown>();
+/** Searches over the whole map are made once for each choice. */
+const once = <T,>(key: string, make: () => T): T => { if (!memo.has(key)) memo.set(key, make()); return memo.get(key) as T; };
+
 /** Middle of a camp in a sector. */
 export const middle = (camp: number, sector: number): P2 => { let a = 0, x = 0, z = 0; TENTS.forEach((t) => { if (t.camp === camp && t.sector === sector) { a++; x += t.x; z += t.z; } }); return [x / a, z / a]; };
 
-/** Whether a shot stays clear of every tent and building. */
+/** Whether a shot stays clear of the ground and of every tent and building. */
 function clear(sector: number, H: Ground, s: Shot): boolean {
   const eyes = Array.from({ length: 61 }, (_, i) => s.at(i / 60).eye), xs = eyes.map((e) => e[0]), zs = eyes.map((e) => e[2]), [x0, x1, z0, z1] = [Math.min(...xs) - 25, Math.max(...xs) + 25, Math.min(...zs) - 25, Math.max(...zs) + 25];
+  if (eyes.some(([x, y, z]) => y < H(x, z) + 1.6)) return false;
   const inTent = TENTS.some((t, i) => {
     if (t.sector !== sector || t.x < x0 || t.x > x1 || t.z < z0 || t.z > z1) return false;
     const c = Math.cos(t.rot), q = Math.sin(t.rot), y = floorOf(i) + (t.tpl ? topOf(t.tpl) : 4.5) + 1.5;
     return eyes.some(([x, h, z]) => h < y && Math.abs((x - t.x) * c + (z - t.z) * q) < t.w / 2 + .8 && Math.abs((z - t.z) * c - (x - t.x) * q) < t.l / 2 + .8);
   });
-  return !inTent && !areaWorld(sector).blocks.some((b) => {
+  if (inTent) return false;
+  const near = once(`near${sector}`, () => shorts(areaWorld(sector).near));
+  for (let i = 0; i < near.length; i += 6) {
+    const x = near[i] / 10, z = near[i + 1] / 10; if (x < x0 || x > x1 || z < z0 || z > z1) continue;
+    const c = Math.cos(near[i + 4] / 1000), q = Math.sin(near[i + 4] / 1000), y = H(x, z) + near[i + 5] / 10 + 1.5;
+    if (eyes.some((e) => e[1] < y && Math.abs((e[0] - x) * c + (e[2] - z) * q) < near[i + 2] / 20 + .8 && Math.abs((e[2] - z) * c - (e[0] - x) * q) < near[i + 3] / 20 + .8)) return false;
+  }
+  return !areaWorld(sector).blocks.some((b) => {
     if (b.length < 7 || Math.abs(b[1] / 10 - (x0 + x1) / 2) > (x1 - x0) / 2 + 100 || Math.abs(b[2] / 10 - (z0 + z1) / 2) > (z1 - z0) / 2 + 100) return false;
     return eyes.some(([x, h, z]) => {
       if (h > H(x, z) + (b[0] / 10 || 3.2) + 1.5) return false;
@@ -40,115 +59,147 @@ function clear(sector: number, H: Ground, s: Shot): boolean {
     });
   });
 }
-/** Stretches of road at ground level near a place, the best first: long, close by and without bridges. */
-function roadsNear(sector: number, [x, z]: P2): P2[][] {
-  const found: { score: number; part: P2[] }[] = [];
-  for (const [cls, , pts] of areaWorld(sector).roads) {
-    if (cls > 2) continue;
-    const q = shorts(pts), at: P2[] = [];
-    let raised = false;
-    for (let i = 0; i < q.length; i += 3) { if (q[i + 2]) raised = true; at.push([q[i] / 10, q[i + 1] / 10]); }
-    if (raised) continue;
-    // One point every 45 m, and of those the nine nearest to the place.
-    const even: P2[] = [at[0]]; let need = 45;
-    for (let i = 1; i < at.length; i++) { let [a, b] = at[i - 1]; const [c, d] = at[i]; for (let l = Math.hypot(c - a, d - b); l >= need; l = Math.hypot(c - a, d - b)) { a += (c - a) * need / l; b += (d - b) * need / l; even.push([a, b]); need = 45; } need -= Math.hypot(c - a, d - b); }
-    if (even.length < 6) continue;
-    const near = even.reduce((m, p, i) => (Math.hypot(p[0] - x, p[1] - z) < Math.hypot(even[m][0] - x, even[m][1] - z) ? i : m), 0), from = clamp(near - 4, 0, Math.max(0, even.length - 9)), part = even.slice(from, from + 9);
-    const score = part.length * 45 - Math.hypot(even[near][0] - x, even[near][1] - z) * 1.6 + (2 - cls) * 30;
-    if (score > 0) found.push({ score, part });
+const apart = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+
+/** The roads at ground level, with one point every 10 m. */
+const roads = (sector: number) => once(`roads${sector}`, () => areaWorld(sector).roads.flatMap(([cls, , pts]) => {
+  const q = shorts(pts);
+  if (cls > 3 || q.some((v, i) => i % 3 === 2 && v)) return [];
+  const even: P2[] = [[q[0] / 10, q[1] / 10]]; let need = 10;
+  for (let i = 3; i < q.length; i += 3) { let a = q[i - 3] / 10, b = q[i - 2] / 10; const c = q[i] / 10, d = q[i + 1] / 10; for (let l = Math.hypot(c - a, d - b); l >= need; l = Math.hypot(c - a, d - b)) { a += (c - a) * need / l; b += (d - b) * need / l; even.push([a, b]); need = 10; } need -= Math.hypot(c - a, d - b); }
+  return [even];
+}));
+const middleOf = ([a, b]: [P2, P2]): P2 => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+/** The best straight stretches of road between the tents of the camps, the best first. */
+function streets(sector: number, camps: readonly number[], length: number): [P2, P2][] {
+  const found: { score: number; line: [P2, P2] }[] = [], tents = TENTS.filter((t) => t.sector === sector && camps.includes(t.camp));
+  const mids = camps.map((c) => middle(c, sector));
+  for (const even of roads(sector)) {
+    const n = Math.round(length / 10);
+    for (let i = 0; i + n < even.length; i += 3) {
+      const a = even[i], b = even[i + n], half: P2 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      if (!mids.some((m) => apart(m, half) < 350)) continue;
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1]), f = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], side = (p: readonly number[]) => (p[0] - a[0]) * f[1] - (p[1] - a[1]) * f[0];
+      if (l < length * .97 || even.slice(i, i + n).some((p) => Math.abs(side(p)) > 2.5)) continue;
+      // Tents on both sides, close to the road and along all of it.
+      const seen = [0, 0, 0, 0, 0, 0];
+      for (const t of tents) { const u = (t.x - a[0]) * f[0] + (t.z - a[1]) * f[1], v = side([t.x, t.z]); if (u < 0 || u >= l + 50 || Math.abs(v) > 45) continue; seen[Math.floor(u / (l + 50) * 3) * 2 + (v > 0 ? 1 : 0)] += 1 - Math.abs(v) / 60; }
+      const score = Math.min(...seen) * 6 + Math.min(seen[0] + seen[2] + seen[4], seen[1] + seen[3] + seen[5]) * 2 + seen.reduce((p, v) => p + v, 0) * .5;
+      if (score > 3) found.push({ score, line: [a, b] }, { score: score * .98, line: [b, a] });
+    }
   }
-  return found.sort((a, b) => b.score - a.score).slice(0, 8).map((f) => f.part);
+  return found.sort((a, b) => b.score - a.score).filter((f, i, all) => all.findIndex((g) => apart(middleOf(g.line), middleOf(f.line)) < 80) === i).slice(0, 10).map((f) => f.line);
+}
+/** Lanes inside the camps, with tents close on both sides: where they start and where they end. */
+function lanes(sector: number, camps: readonly number[], length: number, fits: (line: [P2, P2]) => boolean): [P2, P2][] {
+  const all = TENTS.filter((t) => t.sector === sector && camps.includes(t.camp)), every = Math.max(1, Math.round(all.length / 160)), found: { score: number; line: [P2, P2] }[] = [];
+  for (let i = 0; i < all.length; i += every) for (const turn of [0, 1, 2, 3]) for (const gap of [2.8, 1.9]) {
+    const t = all[i], a = t.rot + turn * Math.PI / 2, f = [Math.cos(a), Math.sin(a)], n = [-f[1], f[0]], [out, back] = turn % 2 ? [t.w / 2, t.l / 2] : [t.l / 2, t.w / 2], from: P2 = [t.x + n[0] * (out + gap) - f[0] * back, t.z + n[1] * (out + gap) - f[1] * back], line: [P2, P2] = [from, [from[0] + f[0] * length, from[1] + f[1] * length]];
+    let left = 0, right = 0;
+    for (const q of all) { const u = (q.x - from[0]) * f[0] + (q.z - from[1]) * f[1], v = (q.x - from[0]) * n[0] + (q.z - from[1]) * n[1]; if (u < 0 || u > length + 25 || Math.abs(v) > 16) continue; if (v > 0) left += q.l; else right += q.l; }
+    const score = Math.min(left, right);
+    if (score > length * .6 && (found.length < 8 || score > found[found.length - 1].score) && !found.some((g) => apart(middleOf(g.line), middleOf(line)) < 25 && g.score >= score) && fits(line)) { found.push({ score, line }); found.sort((x, y) => y.score - x.score); break; }
+  }
+  return found.slice(0, 8).map((x) => x.line);
+}
+/** High ground with a free view over the camps: where to stand, or null on a plain. */
+function summit(target: P2, H: Ground): P2 | null {
+  const base = H(...target); let best: P2 | null = null, top = .06;
+  for (let r = 450; r <= 1700; r += 50) for (let i = 0; i < 48; i++) {
+    const a = i * Math.PI / 24, x = target[0] + Math.sin(a) * r, z = target[1] + Math.cos(a) * r, y = H(x, z) + 16, rise = (y - base) / r;
+    // Steep enough to look down, not so near the top of the list only because it is close.
+    const score = Math.min(rise, .3) - r * .00006;
+    if (score <= top) continue;
+    let free = true;
+    for (let k = .05; k < .95 && free; k += .05) free = mix(y, base + 4, k) > H(mix(x, target[0], k), mix(z, target[1], k)) + 3;
+    if (free) { top = score; best = [x, z]; }
+  }
+  return best;
 }
 
-interface Plan { len: number; fov?: number | [number, number]; /** Lowest height over the ground. */ up?: number; wide?: boolean; wave?: boolean; tent?: number; camp?: number; /** How much of the speed is lost at both ends, from 0 to 1. */ soft?: number; /** How strongly the drone leans into its turns. */ bank?: number; /** Each stretch between two points takes the same time, so that the drone speeds up as they lie further apart. */ paced?: boolean }
-
-export function shots(sector: number, tents: readonly number[], round: number, country: number, camp: number, H: Ground): Shot[] {
-  const V = VIEW[sector], own = camp >= 0 ? [camp] : country >= 0 ? COUNTRIES[country].camps : null;
-  const pickCamp = (i: number) => (own ? own[(round + i) % own.length] : (sector ? [17, 31, 24, 10, 9, 20] : [35, 28, 24, 17, 33, 0])[(round * 2 + i) % 6]);
+export function shots(sector: number, tents: readonly number[], round: number, country: number, camp: number, H: Ground, whole: Pose): Shot[] {
+  const own = camp >= 0 ? [camp] : country >= 0 ? COUNTRIES[country].camps : null, key = [sector, country, camp].join();
   const on = (x: number, z: number, up: number): V3 => [x, H(x, z) + up, z];
-
-  /** Rises gently over high ground instead of cutting it; `soft` is how early, in metres. */
-  const keepUp = (e: V3, up: number, soft: number) => { const floor = H(e[0], e[2]) + up, d = e[1] - floor; e[1] = floor + (d + Math.sqrt(d * d + soft * soft)) / 2; };
-  /** A shot along a path of the drone and a path of what it looks at. The lean comes from the turn itself, as in a real flight. */
-  const film = (name: string, eyes: V3[], looks: V3[], { len, fov = .62, up = 8, wide = false, wave = false, tent = -1, camp: of = -1, soft = .55, bank = .5, paced = false }: Plan): Shot => {
-    const fly = (p: V3[]) => (paced ? (k: number) => curve(p, k) : flight(p)), eye = fly(eyes), look = fly(looks), [f0, f1] = Array.isArray(fov) ? fov : [fov, fov], go = (k: number) => mix(k, ease(k), soft);
-    const heading = (k: number) => { const a = eye(go(clamp(k - .03, 0, 1))), b = eye(go(clamp(k + .03, 0, 1))); return [b[0] - a[0], b[2] - a[2]]; };
-    const lean = (k: number) => { const [ax, az] = heading(k - .05), [bx, bz] = heading(k + .05), l = Math.hypot(ax, az) * Math.hypot(bx, bz); return l < .5 ? 0 : clamp(Math.asin(clamp((ax * bz - az * bx) / l, -1, 1)) / (.1 * len) * bank, -.13, .13); };
-    return { name, len, tent, camp: of, wave, wide, at: (k) => {
-      const e = eye(go(k)), l = look(go(k)), s = k * len, far = Math.hypot(e[0] - l[0], e[1] - l[1], e[2] - l[2]) * .0016;
-      keepUp(e, up, 3);
-      // Breathes a little, as if held by a pilot.
-      l[0] += Math.sin(s * .9) * far; l[1] += Math.sin(s * 1.27 + 1) * far;
-      return { eye: e, look: l, fov: mix(f0, f1, ease(k)), roll: lean(k) + Math.sin(s * .7) * .003 };
-    } };
-  };
+  const pick = <T,>(list: readonly T[], i: number) => list[(round + i) % list.length];
   const free = (s: Shot) => clear(sector, H, s);
-  /** Points on a spiral round a place. */
-  const spiral = ([x, z]: P2, r: P2, h: P2, a: P2, bend = 1): V3[] => Array.from({ length: 9 }, (_, i) => { const k = i / 8, q = k ** bend, R = mix(r[0], r[1], q), A = mix(a[0], a[1], k); return [x + Math.sin(A) * R, H(x, z) + mix(h[0], h[1], q), z + Math.cos(A) * R]; });
+
+  /** Round a point, nearer or further on the way. */
+  const orbit = (name: string, len: number, a: Seat, b: Seat, more: Partial<Shot> = {}): Shot => ({ name, len, tent: -1, camp: -1, wave: false, wide: false, ...more, at: (k) => {
+    const p = glide(k), look = mix3(a.at, b.at, p), d = Math.exp(mix(Math.log(a.d), Math.log(b.d), p)), yaw = mix(a.yaw, b.yaw, p), pitch = mix(a.pitch, b.pitch, p);
+    return { eye: [look[0] + Math.sin(yaw) * Math.cos(pitch) * d, look[1] + Math.sin(pitch) * d, look[2] + Math.cos(yaw) * Math.cos(pitch) * d], look, fov: mix(a.fov ?? .62, b.fov ?? .62, p), roll: 0 };
+  } });
+  /** Along a straight line. */
+  const line = (name: string, len: number, eye: [V3, V3], look: [V3, V3], fov: number, more: Partial<Shot> = {}): Shot => ({ name, len, tent: -1, camp: -1, wave: false, wide: false, ...more, at: (k) => { const p = glide(k); return { eye: mix3(...eye, p), look: mix3(...look, p), fov, roll: 0 }; } });
+  /** Lifts the whole line as far as the ground under it asks for, so that it stays straight. */
+  const lifted = ([a, b]: [V3, V3], up: number): [V3, V3] => { let lift = 0; for (let i = 0; i <= 40; i++) { const e = mix3(a, b, i / 40); lift = Math.max(lift, H(e[0], e[2]) + up - e[1]); } return [[a[0], a[1] + lift, a[2]], [b[0], b[1] + lift, b[2]]]; };
+
+  /* ---------- what to film ---------- */
+  // Without a choice each loop turns to other camps: those of Iraq, of Malaysia, of Egypt, of Syria.
+  const group = own ?? COUNTRIES[[0, 1, 4, 2][round % 4]].camps, mids = new Map(group.map((c) => [c, middle(c, sector)]));
+  /** The camp of the group with the most tents within 300 m, and the middle of those around it. */
+  const core = once(`core${key}${group[0]}`, (): P2 => {
+    const near = (c: number) => group.filter((q) => Math.hypot(mids.get(q)![0] - mids.get(c)![0], mids.get(q)![1] - mids.get(c)![1]) < 300), best = group.reduce((a, b) => (near(b).length > near(a).length ? b : a)), all = near(best).map((c) => mids.get(c)!);
+    return [all.reduce((a, p) => a + p[0], 0) / all.length, all.reduce((a, p) => a + p[1], 0) / all.length];
+  });
+  const start: Seat = { at: on(whole.x, whole.z, 2), d: whole.d, yaw: whole.yaw, pitch: whole.pitch }, small = whole.d < 1100, heart = on(core[0], core[1], 2);
+  /** The side with the highest hills behind the camps. */
+  const back = once(`back${key}${group[0]}`, () => { const rise = (a: number) => Math.max(...[500, 700, 1000, 1400, 1900].map((d) => (H(core[0] - Math.sin(a) * d, core[1] - Math.cos(a) * d) - heart[1]) / d)); return Array.from({ length: 24 }, (_, i) => i * Math.PI / 12).reduce((p, q) => (rise(q) > rise(p) ? q : p)); });
 
   /* ---------- the shots ---------- */
-  const group = own ?? (round % 2 ? COUNTRIES[1].camps.filter((c) => CAMPS[c].code !== '19/68') : COUNTRIES[0].camps.filter((c) => !sector || /\/(56|62)$/.test(CAMPS[c].code)));
-  const mids = group.map((c) => middle(c, sector)), core: P2 = [mids.reduce((a, p) => a + p[0], 0) / mids.length, mids.reduce((a, p) => a + p[1], 0) / mids.length], heart: P2 = own ? core : [V.x, V.z];
-  const reach = own ? Math.max(260, ...mids.map((p) => Math.hypot(p[0] - heart[0], p[1] - heart[1]) + 170)) : V.r;
+  /** The whole map, turning slowly. */
+  const all = orbit('whole map', 18, start, { ...start, yaw: start.yaw + TURNED }, { wave: true, wide: true });
+  /** A slow approach to the camps with the hills behind them. */
+  const approach = [0, .06, .12].map((more) => orbit('approach', 16, { at: heart, d: small ? 420 : 900, yaw: back - .3, pitch: .42 + more }, { at: heart, d: small ? 250 : 480, yaw: back + .12, pitch: .27 + more }, { wide: true })).find(free);
+  /** From the top of a hill, over its ridge. */
+  const mountain = () => {
+    // Where no hill stands over these camps, the one over any other camp of the sector.
+    const seen = once(`summit${key}${group[0]}`, (): [P2, P2] | null => { for (const to of [core, ...(own ? [] : CAMPS.map((_, c) => middle(c, sector)))]) { const from = summit(to, H); if (from) return [from, to]; } return null; }); if (!seen) return;
+    const [top, to] = seen, l = apart(top, to), f = [(to[0] - top[0]) / l, (to[1] - top[1]) / l], at = (ahead: number, side: number, up: number) => on(top[0] + f[0] * ahead - f[1] * side, top[1] + f[1] * ahead + f[0] * side, up);
+    const look: [V3, V3] = [on(to[0] + f[1] * 70, to[1] - f[0] * 70, 2), on(to[0] - f[1] * 40, to[1] + f[0] * 40, 2)];
+    /** The ridge may stand in the foreground, but not in front of the camps. */
+    const open = (s: Shot) => [0, .25, .5, .75, 1].every((k) => { const v = s.at(k); return Array.from({ length: 24 }, (_, i) => (i + .5) / 25).every((q) => { const p = mix3(v.eye, v.look, q); return p[1] > H(p[0], p[2]) + 2; }); });
+    // Far hills are filmed through a longer lens.
+    return [14, 20, 28, 40, 55, 75].map((up) => line('mountain', 18, lifted([at(-40, -45, up), at(10, 45, up)], 12), look, Math.min(.6, Math.max(.28, 480 / l)), { wide: true })).find((s) => free(s) && open(s));
+  };
+  const ahead = (name: string, len: number, [a, b]: [P2, P2], up: number, far: number, fov: number) => {
+    const l = apart(a, b), f = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], eye = lifted([on(...a, up), on(...b, up)], up - .5), to = (e: V3): V3 => [e[0] + f[0] * far, e[1] - up * .45, e[2] + f[1] * far];
+    return line(name, len, eye, [to(eye[0]), to(eye[1])], fov);
+  };
+  const longer = ([a, b]: [P2, P2], k: number): [P2, P2] => [a, [mix(a[0], b[0], k), mix(a[1], b[1], k)]], everyCamp = CAMPS.map((_, c) => c);
+  /** Down a road between the camps, at the height of a lamp post. */
+  const street = () => {
+    const good = once(`street${key}${group[0]}`, () => { for (const from of own ? [group] : [group, everyCamp]) for (const l of [100, 70]) { const fit = streets(sector, from, l).filter((q) => free(ahead('', 1, longer(q, 1.4), 4.4, 90, .8))); if (fit.length) return fit.slice(0, 4); } return []; });
+    return good.length ? ahead('street', 15, pick(good, 0), 4.4, 90, .8) : undefined;
+  };
+  /** Through a lane between the tents, at the height of the eyes. */
+  const lane = () => {
+    const good = once(`lane${key}${group[0]}`, () => { for (const l of [56, 36]) { const fit = lanes(sector, group, l, (q) => free(ahead('', 1, q, 2.5, 40, .9))); if (fit.length) return fit; } return []; });
+    return good.length ? ahead('lane', 14, pick(good, 0), 2.5, 40, .9) : undefined;
+  };
+  /** Straight ahead, low over the roofs. */
+  const roofs = () => {
+    const f = [-Math.sin(back + .5), -Math.cos(back + .5)], at = (t: number, up: number): V3 => [core[0] + f[0] * t, heart[1] + up, core[1] + f[1] * t], eye = lifted([at(-250, 44), at(-60, 36)], 26);
+    return line('roofs', 16, eye, eye.map((e) => [e[0] + f[0] * 200, e[1] - 46, e[2] + f[1] * 200]) as [V3, V3], .72);
+  };
+  /** Up to the gate of a camp. */
+  const gate = (i: number) => {
+    const c = pick(group, i), g = gateOf(c, sector); if (!g) return;
+    const n = [-Math.sin(g.rot), Math.cos(g.rot)], y = H(g.x, g.z), out = (d: number, up: number): V3 => [g.x + n[0] * d, y + up, g.z + n[1] * d];
+    return [0, 3, 7, 12].map((up) => line('gate', 12, lifted([out(58, 8 + up), out(17, 4 + up * .5)], 2.6), [out(0, 4), out(0, 4)], .62, { camp: c })).find(free);
+  };
+  /** Slowly round a tent with an issue. */
+  const tent = (i: number) => {
+    if (!tents.length) return;
+    const id = pick(tents, i), t = TENTS[id], at = on(t.x, t.z, 2.4), big = t.w > 10, a = back + (i % 2 ? .9 : -.5);
+    return orbit('tent', 14, { at, d: big ? 84 : 62, yaw: a, pitch: .62 }, { at, d: big ? 50 : 36, yaw: a + .6, pitch: .46 }, { tent: id, camp: t.camp });
+  };
+  /** Straight down on the plan of a camp. */
+  const above = (i: number) => {
+    const c = pick(group, i), m = mids.get(c)!, at = on(m[0], m[1], 0);
+    return orbit('plan', 14, { at, d: 300, yaw: .12, pitch: 1.54 }, { at, d: 215, yaw: -.12, pitch: 1.54 }, { camp: c });
+  };
+  /** Rises from the camps back to the whole map. */
+  const rise = orbit('rise', 18, { at: heart, d: small ? 240 : 420, yaw: start.yaw - .3, pitch: .42 }, start, { wide: true });
 
-  /** Straight down from the sky, then levelling out until the hills stand on the horizon. */
-  const descent = () => film('descent', spiral(heart, [reach * .16, reach * 1.32], [Math.max(reach * 2.7, V.r), reach * .5], [-1, .45], 1.25), [on(heart[0], heart[1], 0), on(mix(heart[0], core[0], .35), mix(heart[1], core[1], .35), 0), on(mix(heart[0], core[0], .85), mix(heart[1], core[1], .85), reach * .02)], { len: 12, fov: [.7, .56], up: 60, wide: true, wave: true, bank: .25 });
-  /** Low over the roofs from one camp of a country to the next. */
-  const along = (cs: number[]) => {
-    const m = cs.map((c) => middle(c, sector)), a = m.reduce((p, q) => (p[0] + p[1] < q[0] + q[1] ? p : q)), b = m.reduce((p, q) => (p[0] + p[1] > q[0] + q[1] ? p : q)), l = Math.hypot(b[0] - a[0], b[1] - a[1]), f = l > 1 ? [(b[0] - a[0]) / l, (b[1] - a[1]) / l] : [.8, .6];
-    // The way swings from side to side, so that the picture opens on both.
-    const at = (t: number, side: number, up: number) => on(a[0] + f[0] * t - f[1] * side, a[1] + f[1] * t + f[0] * side, up), L = Math.max(l, 220);
-    return film('along', [at(-230, 120, 120), at(-80, 60, 46), at(L * .3, -45, 30), at(L * .65, 40, 32), at(L * .95, -20, 58)], [at(-30, 0, 2), at(L * .35, 10, 2), at(L * .7, 0, 2), at(L + 90, 10, 2), at(L + 260, 0, 6)], { len: clamp(L / 60, 10, 14), fov: [.66, .8], up: 22, wide: L > 700, bank: .8 });
-  };
-  /** Down in a spiral to a tent, or in low over the roofs and round it. */
-  const tent = (i: number): Shot | null => {
-    if (!tents.length) return null;
-    const id = tents[(round * 2 + i) % tents.length], t = TENTS[id], big = t.w > 10, s = i % 2 ? 1 : -1, near = big ? 38 : 26, to = [on(t.x, t.z, 6), on(t.x, t.z, 2.2)];
-    const eyes = i % 2 ? spiral([t.x, t.z], [230, near], [26, big ? 15 : 12], [s * .5, s * 2.1], .6) : spiral([t.x, t.z], [120, near], [190, big ? 17 : 13], [s * 2.4, s * .4], .62);
-    return film(i % 2 ? 'low pass' : 'dive', eyes, to, { len: 9, fov: [.74, .56], up: big ? 9 : 8, tent: id, camp: t.camp, soft: .35, bank: .4 });
-  };
-  /** Down the road to the gate, through it, and up over the tents. */
-  const enter = (c: number): Shot | undefined => [0, 3, 6].flatMap((lift) => [gate(c, 1, lift), gate(c, -1, lift)]).find(free);
-  const gate = (c: number, side: number, lift: number): Shot => {
-    const g = gateOf(c, sector)!, n = [-Math.sin(g.rot), Math.cos(g.rot)], [mx, mz] = middle(c, sector), y = H(g.x, g.z), L = Math.hypot(mx - g.x, mz - g.z);
-    const out = (d: number, s: number, up: number): V3 => [g.x + n[0] * d + n[1] * s * side, y + up, g.z + n[1] * d - n[0] * s * side];
-    const p: V3[] = [out(90, 50, 34 + lift), out(46, 16, 13 + lift * 1.6), out(20, 3, lift ? 8 + lift : 4.6), out(9, 0, lift ? 7 + lift * .6 : 3.4), out(3, 0, 6.8 + lift * .5), [mix(g.x, mx, .3), y + 13, mix(g.z, mz, .3)], [mix(g.x, mx, 1), y + 17, mix(g.z, mz, 1)], [mix(g.x, mx, 1.3), y + 30, mix(g.z, mz, 1.3)]];
-    return { name: 'gate', len: 12, tent: -1, camp: c, wave: false, wide: false, at: (k) => { const e = curve(p, mix(k, ease(k), .3)), a = clamp((k - .42) * 2.4, 0, 1), far: V3 = [mix(g.x, mx, 2.1 + 40 / L), y + 1, mix(g.z, mz, 2.1 + 40 / L)]; keepUp(e, 2.6, 1); return { eye: e, look: [mix(g.x - n[0] * 3, far[0], ease(a)), mix(y + 4.2, far[1], ease(a)), mix(g.z - n[1] * 3, far[2], ease(a))], fov: mix(.7, .8, ease(a)), roll: .03 * Math.sin(k * 6) }; } };
-  };
-  /** Straight down on the plan of a camp, turning slowly while it sinks. */
-  const above = (c: number): Shot => {
-    const [x, z] = middle(c, sector), y = H(x, z), a0 = round % 2 ? .5 : -.6;
-    return { name: 'above', len: 9, tent: -1, camp: c, wave: false, wide: false, at: (k) => { const e = mix(k, ease(k), .5), a = a0 + e * .75, h = mix(300, 105, e), s = mix(-46, 40, e); return { eye: [x + s + Math.sin(a) * h * .035, y + h, z + s * .4 + Math.cos(a) * h * .035], look: [x + s, y, z + s * .4], fov: .62, roll: 0 }; } };
-  };
-  /** Along a real road between the camps at the height of a bus, then up on the crane. */
-  const road = (c: number): Shot | undefined => { for (const r of roadsNear(sector, middle(c, sector))) { const s = drive(c, r); if (free(s)) return s; } };
-  const drive = (c: number, r: P2[]): Shot => {
-    const way = round % 2 ? r : r.slice().reverse(), n = way.length - 1, e = way.slice(0, n - 1).map(([x, z], i) => on(x, z, i < n - 3 ? 5.2 + i * .5 : i < n - 2 ? 14 : 34)), l = way.slice(1).map(([x, z], i) => on(x, z, i < n - 2 ? 4 : 2));
-    return film('road', e, l, { len: 11, fov: [.86, .7], up: 3.5, camp: c, soft: .4, bank: .7 });
-  };
-  /** From far away through a long lens: the roofs stand close behind each other and slide past. */
-  const lens = (c: number): Shot | undefined => {
-    const [x, z] = middle(c, sector), sees = (a: number) => [.2, .4, .6, .8, 1].every((k) => H(x + Math.sin(a) * 620 * k, z + Math.cos(a) * 620 * k) < H(x, z) + 2 + 50 * k);
-    const a = [2.3, -2.2, .7, -.7, 1.5, 3.1, -1.5, 0].map((_, i, all) => all[(i + round + c) % 8]).find(sees); if (a === undefined) return;
-    const s = [Math.cos(a), -Math.sin(a)], f = [Math.sin(a), Math.cos(a)], R = 620, y = H(x, z);
-    const at = (t: number, h: number): V3 => [x + f[0] * R + s[0] * t, y + h, z + f[1] * R + s[1] * t];
-    return film('long lens', [at(-170, 58), at(0, 64), at(170, 82)], [on(x - s[0] * 62, z - s[1] * 62, 2), on(x + s[0] * 62, z + s[1] * 62, 3)], { len: 9, fov: [.17, .21], up: 16, camp: c, bank: 0 });
-  };
-  /** From the hill above Mina, with the ridge passing in front. */
-  const hill = () => film('hill', [on(-430, -500, 60), on(-330, -430, 95), on(-170, -290, 80)], [on(-60, 360, 0), on(-380, 440, 0)], { len: 10, fov: [.78, .6], up: 16, wide: true, bank: .3 });
-  /** Arafat is a plain: a wide sweep over its largest camps, with the highest hill standing behind them. */
-  const backdrop = () => {
-    const [x, z] = core, rise = (a: number) => Math.max(...[700, 1000, 1400, 1900, 2400].map((d) => (H(x - Math.sin(a) * d, z - Math.cos(a) * d) - H(x, z)) / d)), a = Array.from({ length: 24 }, (_, i) => i * Math.PI / 12).reduce((p, q) => (rise(q) > rise(p) ? q : p));
-    return film('hill', spiral(core, [640, 430], [150, 62], [a - .38, a + .3]), [on(x, z, 6), on(x, z, 24)], { len: 11, fov: [.62, .52], up: 30, wide: true, bank: .4 });
-  };
-  /** Starts at the tents, pulls back and rises until the whole place lies below. */
-  const reveal = (c: number): Shot => {
-    const [x, z] = middle(c, sector), a = Math.atan2(x - heart[0], z - heart[1]) + (own ? .6 : 0), D = reach * .95, at = (r: number, h: number, t: number): V3 => [x + Math.sin(a + t) * r, H(x, z) + h, z + Math.cos(a + t) * r];
-    return film('reveal', [at(38, 13, -.5), at(75, 24, -.42), at(D * .16 + 80, D * .09 + 40, -.28), at(D * .5, D * .27 + 40, -.1), at(D, D * .52, .1)], [on(x, z, 2), on(mix(x, heart[0], .12), mix(z, heart[1], .12), 2), on(mix(x, heart[0], .5), mix(z, heart[1], .5), 0)], { len: 12, fov: [.72, .62], up: 9, wide: true, camp: c, bank: .2, paced: true });
-  };
-  /** Half round a camp, sinking towards it. */
-  const orbit = (c: number) => { const m = middle(c, sector); return film('orbit', spiral(m, [330, 150], [210, 58], [-1.2, .9]), [on(m[0], m[1], 2), on(m[0], m[1], 2)], { len: 10, fov: [.6, .7], up: 20, camp: c, bank: .35 }); };
-
-  const list = [descent(), along(group.length > 1 ? group : COUNTRIES[countryOf(group[0])].camps), tent(0), above(pickCamp(1)), enter(pickCamp(0)), own ? orbit(pickCamp(2)) : sector ? hill() : backdrop(), road(pickCamp(3)), tent(1), lens(pickCamp(1)), reveal(pickCamp(4))];
-  return list.filter((s): s is Shot => !!s);
+  return [all, approach, mountain(), lane(), tent(0), roofs(), gate(0), above(1), street(), rise].filter((s): s is Shot => !!s);
 }

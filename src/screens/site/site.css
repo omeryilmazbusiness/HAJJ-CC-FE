@@ -25,6 +25,8 @@
 /* names over the scene */
 .sc-site .labs{position:absolute;inset:0;overflow:hidden;pointer-events:none}
 .sc-site .labs>*{position:absolute;left:0;top:0;visibility:hidden;white-space:nowrap;will-change:transform}
+.sc-site .labs>:is(.cl,.st){opacity:0;transition:opacity .5s,visibility .5s}
+.sc-site .labs>:is(.cl,.st)[style*=visible]{opacity:1}
 .sc-site .labs button{pointer-events:auto}
 .sc-site .cl>span{position:absolute;transform:translate(-50%,-50%);padding:0 7px 0 14px;font:600 16px/24px var(--hud);color:#fff;background:linear-gradient(var(--c),var(--c)) 6px 50%/3px 14px no-repeat,rgba(var(--bg),.82);transition:background-color .2s}
 .sc-site.real .cl>span{border-radius:7px}

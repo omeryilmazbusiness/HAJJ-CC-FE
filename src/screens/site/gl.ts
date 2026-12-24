@@ -107,11 +107,15 @@ if(zz<=0.||k==0.)discard;float e=max(smoothstep(.22,.75,n)*.75,smoothstep(.012,.
     this.blur = program(gl, QUAD, 'in vec2 uv;out vec4 o;uniform sampler2D s;uniform vec2 d;void main(){vec3 c=texture(s,uv).rgb*.204;c+=(texture(s,uv+d*1.4).rgb+texture(s,uv-d*1.4).rgb)*.305;c+=(texture(s,uv+d*3.3).rgb+texture(s,uv-d*3.3).rgb)*.093;o=vec4(c,1.);}');
     this.last = program(gl, QUAD, `in vec2 uv;out vec4 o;uniform sampler2D s,b,g;uniform float t,shake,amount,lamp;uniform vec2 px;
 float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+// Softens the steps of thin bright lines, which would crawl while the camera moves.
+vec3 calm(vec2 u,vec3 m){vec2 e=1./px;const vec3 W=vec3(.3,.59,.11);vec3 a=texture(s,u+vec2(-e.x,-e.y)*.5).rgb,b=texture(s,u+vec2(e.x,-e.y)*.5).rgb,c=texture(s,u+vec2(-e.x,e.y)*.5).rgb,d=texture(s,u+e*.5).rgb;
+float A=min(dot(a,W),1.),B=min(dot(b,W),1.),C=min(dot(c,W),1.),D=min(dot(d,W),1.),M=min(dot(m,W),1.),lo=min(M,min(min(A,B),min(C,D))),hi=max(M,max(max(A,B),max(C,D)));if(hi-lo<max(.02,hi*.1))return m;
+vec2 t=vec2(C+D-A-B,A+C-B-D);t=clamp(t/max(min(abs(t.x),abs(t.y)),.04),-4.,4.)*e;vec3 r=(texture(s,u+t*.17).rgb+texture(s,u-t*.17).rgb)*.5,q=r*.5+(texture(s,u+t*.5).rgb+texture(s,u-t*.5).rgb)*.25;float Q=min(dot(q,W),1.);return Q<lo||Q>hi?r:q;}
 void main(){vec2 u=uv,c=uv-.5;float row=floor(uv.y*46.);
 u.x+=(h(vec2(row,floor(t*24.)))-.5)*.05*shake*step(.62,h(vec2(row*1.7,floor(t*18.))));
 float ab=dot(c,c)*.0032+shake*.004;
 vec3 k=vec3(texture(s,u+c*ab).r,texture(s,u).g,texture(s,u-c*ab).b);
-k=max(k,0.);k+=(texture(b,u).rgb*.62+texture(g,u).rgb*.85)*amount;
+k=mix(k,calm(u,k),step(shake,0.));k=max(k,0.);k+=(texture(b,u).rgb*.62+texture(g,u).rgb*.85)*amount;
 k=1.-exp(-k*1.25);
 k*=.955+.045*sin(uv.y*px.y*2.094);
 k*=(1.-dot(c,c)*.75)*lamp;k+=(h(uv*px+fract(t))-.5)*.014;o=vec4(k,1.);}`);
@@ -238,22 +242,42 @@ export function strokes(text: string, size: number, seg: (x0: number, y0: number
 }
 export const arabic = (s: string | number) => String(s).replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[+d]);
 
-/** Keeps the page responsive on a slow graphics card: a coarser picture first, then fewer frames. */
+/**
+ * Keeps the motion smooth on any graphics card. The picture gets coarser in small steps until frames come fast enough;
+ * only when that does not help at all, as without a graphics card, are frames left out so that the page still answers.
+ */
 export class Pace {
   scale = 1;
   private rest = 0;
   private last = 0;
   private drawn = 0;
-  private slow = 0;
+  private sum = 0;
+  private count = -10;
+  private before = 0;
+  private vain = 0;
+  private beat = 1 / 60;
   /** Whether to leave this frame out. */
   skip(now: number) {
     const gap = now - this.last;
     this.last = now;
     // A long gap is a hidden tab, not a slow card.
-    if (!this.rest && gap < 1500) this.slow = Math.max(0, this.slow + (gap > 45 ? 1 : -1));
-    if (this.slow > 5) { this.slow = 0; if (this.scale > .5) this.scale *= .7; else this.rest = 160; }
+    if (!this.rest && gap < 1500 && ++this.count > 0) this.sum += gap;
+    if (this.count >= 30 || this.sum > 1000) this.judge(this.sum / this.count);
     if (now - this.drawn < this.rest) return true;
     this.drawn = now;
     return false;
   }
+  private judge(ms: number) {
+    this.sum = 0; this.count = -6;
+    if (ms < 21) { this.before = 0; return; }
+    // Twice no gain: the screen or the processor sets the pace, not the size of the picture.
+    this.vain = this.before && ms > this.before * .94 ? this.vain + 1 : 0;
+    this.before = ms;
+    if (this.vain < 2 && this.scale > .5) this.scale = ms > 100 ? .5 : Math.max(.5, this.scale * .85);
+    else if (ms > 100) this.rest = 160;
+  }
+  /** Seconds to move on in this frame: the running average, so that one late frame does not show as a jolt. */
+  step(seconds: number) { return (this.beat += (Math.min(seconds, .16) - this.beat) * .1); }
+  /** Pixels of the picture for each unit of the page: sharp, but never more of them than a small graphics card can fill. */
+  sharpness(w: number, h: number, zoom: number) { return this.scale * Math.min(2, window.devicePixelRatio * zoom, Math.sqrt(3e6 / (w * h))); }
 }
