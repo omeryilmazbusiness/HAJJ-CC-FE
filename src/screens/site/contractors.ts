@@ -4,7 +4,7 @@
  */
 import { CTR, type Contractor } from '../contractor/roster';
 import type { Issue } from '../qms/issues';
-import { rowsOf, type Row, type Tent } from './data';
+import { TENTS, rowsOf, type IssueMap, type Row, type Tent } from './data';
 
 /** Contractor key to the lines of the equipment list. */
 const TRADE: Record<string, readonly string[]> = {
@@ -34,4 +34,21 @@ export function firmsOf(tent: Tent, issue?: Issue): TentFirm[] {
     rows: rows.filter((r) => OWNER.get(r.key) === firm.k),
     issue: issue?.contractor[0] === firm.n[0] ? issue : undefined,
   })).filter((f) => f.rows.length || f.issue).sort((a, b) => Number(!!b.issue) - Number(!!a.issue));
+}
+
+export interface CampFirm { firm: Contractor; /** Tents of the camp in which the firm has work. */ tents: number; /** Tents (index into TENTS) with an open issue that the firm has to solve. */ issues: number[] }
+
+/** The contractors of one camp: those with open issues first, then those with work in the most tents. */
+export function firmsOfCamp(camp: number, sector: number, issues: IssueMap): CampFirm[] {
+  const out = new Map<string, CampFirm>();
+  TENTS.forEach((t, i) => {
+    if (t.camp !== camp || t.sector !== sector) return;
+    for (const { firm, rows, issue } of firmsOf(t, issues.get(i))) {
+      const f = out.get(firm.k) ?? { firm, tents: 0, issues: [] };
+      if (rows.length) f.tents++;
+      if (issue) f.issues.push(i);
+      out.set(firm.k, f);
+    }
+  });
+  return [...out.values()].sort((a, b) => b.issues.length - a.issues.length || b.tents - a.tents);
 }

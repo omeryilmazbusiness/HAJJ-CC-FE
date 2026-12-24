@@ -1,14 +1,15 @@
-/** Dashboard 2: the map of the Tents screen, as a radar or in daylight, with the real camps, the places in their tents, the tents with an issue and the contractors beside it. */
-import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+/** Dashboard 2: the map of the Tents screen, as a radar or in daylight, with the real camps. The cards beside it tell about one camp after the other. */
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type FocusEvent } from 'react';
 import './dashboard2.css';
 import { Stage } from '../dc/Stage';
 import type { ShellProps } from '../dc/types';
 import { GpmHeader } from '../shell/GpmHeader';
-import { Soft } from '../shell/Soft';
+import { Soft, Switch } from '../shell/Soft';
 import { CompanyLogo } from '../screens/contractor/logos';
 import { useIssues } from '../screens/qms/issues';
 import { PRIORITY, STATUS } from '../screens/qms/ui';
 import { MODES, SiteMapView, useSiteView } from '../screens/site/SiteMapView';
+import { firmsOfCamp } from '../screens/site/contractors';
 import { TentDetail } from '../screens/site/TentDetail';
 import { CAMPS, COUNTRIES, SECTORS, SECTOR_NAMES, TENTS, areaOf, countryOf, openIssues, words, type Words } from '../screens/site/data';
 import { Icon, tint, useDialog } from '../screens/site/ui';
@@ -21,6 +22,10 @@ const LOOKS: readonly TentsView[] = ['radar', 'real'];
 /** The view in use, kept while the user moves between screens; a new visit starts with the radar. */
 let lastLook: TentsView = 'radar';
 const ALL = CAMPS.map((_, i) => i);
+/** The order in which the cards go through the camps: country by country. */
+const ROUND = COUNTRIES.flatMap((k) => k.camps);
+/** Milliseconds that the cards stay with one camp; the beam of the radar takes the same time. */
+const TURN = 9000;
 /** The map moves aside for the cards, which are at the end of the line. */
 const MAP_SHIFT = -0.2;
 /** Clear of the cards, the countries, the title and the figures below. */
@@ -89,6 +94,18 @@ function FaultPopup({ fault, contractor, w, onLocate, onClose }: { fault: Fault;
   );
 }
 
+/** Calls `next` when `turn` has been shown for TURN milliseconds. While it does not run, the time left is kept. */
+function useTurns(turn: string, running: boolean, next: () => void) {
+  const left = useRef({ turn, ms: TURN }), go = useRef(next);
+  useEffect(() => { go.current = next; });
+  useEffect(() => {
+    if (left.current.turn !== turn) left.current = { turn, ms: TURN };
+    if (!running) return;
+    const mine = left.current, from = performance.now(), id = window.setTimeout(() => go.current(), mine.ms);
+    return () => { window.clearTimeout(id); mine.ms = Math.max(0, mine.ms - (performance.now() - from)); };
+  }, [turn, running]);
+}
+
 export function Dashboard2(shell: ShellProps) {
   const w = useMemo(() => words(shell.lang), [shell.lang]);
   const { T, N, X, n, ar } = w;
@@ -96,8 +113,6 @@ export function Dashboard2(shell: ShellProps) {
   /** Open window: a tent, or the issue of a tent. */
   const [open, setOpen] = useState(-1);
   const [openFault, setOpenFault] = useState(-1);
-  /** The tent with an issue on the card: the last one that the drone filmed or the user picked. */
-  const [held, setHeld] = useState(-1);
   const [now, setNow] = useState(Date.now);
   const all = useIssues();
   const issues = useMemo(() => openIssues(all), [all]);
@@ -106,7 +121,7 @@ export function Dashboard2(shell: ShellProps) {
   const [look, setLook] = useState(lastLook);
   const holo = look !== 'real';
   const map = useSiteView(issues, sector);
-  const { mode, country, camp, tour, spot } = map;
+  const { mode, country, camp, contacts, tour, spot } = map;
 
   useEffect(() => {
     const id = window.setInterval(() => { if (!document.hidden) setNow(Date.now()); }, 60000);
@@ -115,21 +130,51 @@ export function Dashboard2(shell: ShellProps) {
   const [closeTent] = useState(() => () => setOpen(-1));
   const [closeFault] = useState(() => () => setOpenFault(-1));
 
-  if (spot >= 0 && spot !== held) setHeld(spot);
-  const tent = tour.includes(held) ? held : tour[0] ?? -1;
-  const fault = faults.find((f) => f.tent === tent);
   const shownFault = faults.find((f) => f.tent === openFault);
   const firmOf = (f: Fault) => contractors.find((c) => c.faults.includes(f))!;
-  /** The country whose camps are listed: the one selected, else that of the tent on the card. */
-  const listed = country >= 0 ? country : fault ? countryOf(fault.camp) : 0;
-  const { camps } = COUNTRIES[listed];
+
+  /** The camp that the cards have reached, whether the user stopped them, and whether the user is reading them. */
+  const [at, setAt] = useState(ROUND[0]);
+  const [stopped, setStopped] = useState(false);
+  const [reading, setReading] = useState(false);
+  /** The filmed tent that the user stepped away from. */
+  const [left, setLeft] = useState(-1);
+  /** The cards follow the camera to a tent with an issue; else they go through the camps in view. */
+  const filmed = spot >= 0 && spot !== left && !(stopped && mode === 'auto') ? spot : -1;
+  const round = country >= 0 ? COUNTRIES[country].camps : ROUND;
+  const shown = camp >= 0 ? camp : filmed >= 0 ? TENTS[filmed].camp : round.includes(at) ? at : round[0];
+  const listed = countryOf(shown);
+  const turns = camp < 0 && round.length > 1;
+  const running = turns && filmed < 0 && !stopped && !reading && open < 0 && openFault < 0;
+  const step = (by: number) => {
+    const list = camp >= 0 ? COUNTRIES[listed].camps : round;
+    const next = list[(list.indexOf(shown) + by + list.length) % list.length];
+    if (camp >= 0) map.pickCamp(next);
+    else { setLeft(spot); setAt(next); }
+  };
+  const turn = `${sector}-${shown}`;
+  useTurns(turn, running, () => step(1));
+
+  const area = areaOf(shown, sector);
+  const placed = placedOf([shown], sector);
+  const troubled = contacts.filter((t) => TENTS[t].camp === shown);
+  const [picked, setPicked] = useState(-1);
+  const tent = troubled.includes(filmed) ? filmed : troubled.includes(picked) ? picked : troubled[0] ?? -1;
+  const fault = faults.find((f) => f.tent === tent);
+  const turnTent = (by: number) => { setLeft(spot); setAt(shown); setPicked(troubled[(troubled.indexOf(tent) + by + troubled.length) % troubled.length]); };
+  const firms = useMemo(() => firmsOfCamp(shown, sector, issues), [shown, sector, issues]);
+  const facts: [string, string][] = [
+    [T('Pilgrims', 'الحجاج'), n(CAMPS[shown].pilgrims)],
+    [T('Official places', 'الأماكن الرسمية'), n(CAMPS[shown].official_capacity)],
+    [T('Tents', 'الخيام'), n(area.tents_total)],
+    [T('Ground per pilgrim', 'الأرض لكل حاج'), `${n(area.m2_per_pilgrim_parcel, 2)} ${T('m²', 'م²')}`],
+  ];
 
   const pickTent = (t: number) => {
     shell.onSector(SECTORS[TENTS[t].sector]);
+    setLeft(-1);
     map.pickTent(t);
-    setHeld(t);
   };
-  const step = (by: number) => pickTent(tour[(tour.indexOf(tent) + by + tour.length) % tour.length]);
 
   const inView = camp >= 0 ? [camp] : country >= 0 ? COUNTRIES[country].camps : ALL;
   const short = shortOf(inView, sector);
@@ -147,7 +192,7 @@ export function Dashboard2(shell: ShellProps) {
       <div dir={dir} className={`scr ${ar ? 'rtl' : ''}`}>
         <GpmHeader {...shell} active="dash2" />
         <main>
-          <SiteMapView w={w} view={map} issues={issues} look={look} shift={MAP_SHIFT} room={room} paused={open >= 0 || openFault >= 0} onOpen={setOpen} />
+          <SiteMapView w={w} view={map} issues={issues} look={look} shift={MAP_SHIFT} marked={shown} room={room} paused={open >= 0 || openFault >= 0} onOpen={setOpen} />
 
           <ViewSwitch view={look} lang={shell.lang} only={LOOKS} onView={(v) => { lastLook = v; setLook(v); }} />
           <nav className="regs" aria-label={T('Countries', 'الدول')}>
@@ -172,65 +217,71 @@ export function Dashboard2(shell: ShellProps) {
           </div>
           <p className="src" dir="ltr">© OpenStreetMap contributors, Overture Maps. Heights: SRTM</p>
 
-          <div className="cards">
-            <section aria-label={T('Pilgrims with a place', 'حجاج لهم مكان')}>
-              <h2 style={tint(SKY)}>{T('Pilgrims with a place', 'حجاج لهم مكان')}<span>{X(COUNTRIES[listed].name)}</span><b>{N(`${placedOf(camps, sector)}%`)}</b></h2>
-              <div className="cmps">
-                {camps.map((c) => {
-                  const p = placedOf([c], sector);
-                  const missing = shortOf([c], sector);
-                  return (
-                    <button key={`${sector}-${c}`} type="button" aria-pressed={camp === c} style={tint(placedColor(p))} onClick={() => map.pickCamp(c)}>
-                      <span>{N(CAMPS[c].code)}</span>
-                      <strong>{N(p)}<small>{N('%')}</small></strong>
-                      <i className="bar" style={bar(placedColor(p), p)} />
-                      {missing > 0 && <em>{T(`${n(missing)} short`, `ينقص ${n(missing)}`)}</em>}
-                    </button>
-                  );
-                })}
+          <div
+            className={`cards${running ? '' : ' held'}`}
+            style={{ '--turn': `${TURN}ms` } as CSSProperties}
+            onPointerEnter={() => setReading(true)}
+            onPointerLeave={() => setReading(false)}
+            onFocus={(e: FocusEvent<HTMLDivElement>) => { if (e.target.matches(':focus-visible')) setReading(true); }}
+            onBlur={(e: FocusEvent<HTMLDivElement>) => { if (!e.currentTarget.contains(e.relatedTarget) && !e.currentTarget.matches(':hover')) setReading(false); }}
+          >
+            <div className="who">
+              <Switch id={turn}><div className="name">
+                <h2 style={tint(COUNTRIES[listed].color)}><i />{w.camp(shown)}</h2>
+                <p>{X(COUNTRIES[listed].name)}{T(', ', '، ')}{X(SECTOR_NAMES[sector])}</p>
+              </div></Switch>
+              <div className="turn" role="group" aria-label={T('Camps', 'المخيمات')}>
+                <button type="button" aria-label={T('Previous camp', 'المخيم السابق')} onClick={() => step(-1)}><Icon d="M15 5l-7 7 7 7" /></button>
+                {turns && <button type="button" aria-label={stopped ? T('Go through the camps', 'تنقّل بين المخيمات') : T('Stop at this camp', 'توقف عند هذا المخيم')} onClick={() => { setAt(shown); setStopped(!stopped); }}><Icon d={stopped ? 'M8 5l11 7-11 7z' : 'M9 5v14M15 5v14'} /></button>}
+                <button type="button" aria-label={T('Next camp', 'المخيم التالي')} onClick={() => step(1)}><Icon d="M9 5l7 7-7 7" /></button>
               </div>
-            </section>
+              <i key={`t${turn}`} className={`until${turns && filmed < 0 ? '' : ' off'}`} />
+            </div>
 
-            <section aria-label={T('Tent with a QMS issue', 'خيمة بها مشكلة جودة')}>
-              <h2 style={tint(BAD)}>
-                {T('QMS issues', 'مشكلات الجودة')}
-                {fault && <span>{N(tour.indexOf(tent) + 1)} / {N(tour.length)}</span>}
-                {tour.length > 1 && (
-                  <span className="turn">
-                    <button type="button" aria-label={T('Previous tent', 'الخيمة السابقة')} onClick={() => step(-1)}><Icon d="M15 5l-7 7 7 7" /></button>
-                    <button type="button" aria-label={T('Next tent', 'الخيمة التالية')} onClick={() => step(1)}><Icon d="M9 5l7 7-7 7" /></button>
-                  </span>
-                )}
-              </h2>
-              {fault ? (
-                <button key={tent} type="button" className="issue" aria-haspopup="dialog" onClick={() => setOpenFault(tent)}>
-                  <span className="top"><strong>{w.tent(tent)}</strong><span className="pri" style={tint(PRIORITY[fault.issue.priority].c)}><i />{X(PRIORITY[fault.issue.priority].t)}</span></span>
-                  <span className="what">{X(fault.issue.title)}</span>
-                  <span className="grid">
-                    <span><small>{T('Camp', 'المخيم')}</small>{w.place(tent)}</span>
-                    <span><small>{T('Responsible contractor', 'المقاول المسؤول')}</small>{X(fault.issue.contractor)}</span>
-                  </span>
-                  <i className="bar" style={bar(limitColor(fault), used(fault))} />
-                  <span className="time"><span>{T('Elapsed', 'المنقضي')} <b>{span(w, fault.elapsed)}</b></span><span style={tint(limitColor(fault))}>{limitText(w, fault)}</span></span>
-                </button>
-              ) : <p className="none">{T('No open QMS issue here', 'لا توجد مشكلة جودة مفتوحة هنا')}</p>}
-            </section>
+            <Switch id={turn}><div className="one">
+              <section aria-label={T('Pilgrims with a place', 'حجاج لهم مكان')}>
+                <h3 style={tint(SKY)}>{T('Pilgrims with a place', 'حجاج لهم مكان')}</h3>
+                <div className="full" style={tint(placedColor(placed))}>
+                  <strong>{N(placed)}<small>{N('%')}</small></strong>
+                  {area.shortfall > 0 && <em>{T(`${n(area.shortfall)} without a place`, `${n(area.shortfall)} بلا مكان`)}</em>}
+                  <i className="bar" style={bar(placedColor(placed), placed)} />
+                </div>
+                <dl className="facts">{facts.map(([name, v]) => <div key={name}><dt>{name}</dt><dd>{v}</dd></div>)}</dl>
+              </section>
 
-            <section className="cons" aria-label={T('Contractor faults', 'أعطال المقاولين')}>
-              <h2 style={tint(WARN)}>{T('Contractor faults', 'أعطال المقاولين')}<span className="cols"><i>{T('Issues', 'المشكلات')}</i><i>{T('Critical', 'حرجة')}</i></span></h2>
-              <ul>
-                {contractors.map((c) => (
-                  <li key={c.name[0]}>
-                    <button type="button" className="crow" aria-haspopup="dialog" aria-current={fault?.issue.contractor[0] === c.name[0]} onClick={() => setOpenFault(c.faults[0].tent)}>
-                      <Logo of={c.name} />
-                      <span className="nm"><b>{X(c.name)}</b><small>{[...new Set(c.faults.map((f) => X(f.issue.category)))].join(T(', ', '، '))}</small></span>
-                      <span className="n">{N(c.faults.length)}</span><span className={`n${c.critical ? ' bad' : ' nil'}`}>{N(c.critical)}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </section>
-            {holo && <div className="scan" aria-hidden="true"><i /></div>}
+              <section aria-label={T('QMS issues', 'مشكلات الجودة')}>
+                <h3 style={tint(BAD)}>
+                  {T('QMS issues', 'مشكلات الجودة')}
+                  {troubled.length > 1 && (
+                    <span className="turn">
+                      {N(troubled.indexOf(tent) + 1)} / {N(troubled.length)}
+                      <button type="button" aria-label={T('Previous tent', 'الخيمة السابقة')} onClick={() => turnTent(-1)}><Icon d="M15 5l-7 7 7 7" /></button>
+                      <button type="button" aria-label={T('Next tent', 'الخيمة التالية')} onClick={() => turnTent(1)}><Icon d="M9 5l7 7-7 7" /></button>
+                    </span>
+                  )}
+                </h3>
+                {fault ? (
+                  <button key={tent} type="button" className="issue" aria-haspopup="dialog" onClick={() => setOpenFault(tent)}>
+                    <span className="top"><strong>{w.tent(tent)}</strong><span className="pri" style={tint(PRIORITY[fault.issue.priority].c)}><i />{X(PRIORITY[fault.issue.priority].t)}</span></span>
+                    <span className="what">{X(fault.issue.title)}<small>{X(fault.issue.contractor)}</small></span>
+                    <i className="bar" style={bar(limitColor(fault), used(fault))} />
+                    <span className="time"><span>{T('Elapsed', 'المنقضي')} <b>{span(w, fault.elapsed)}</b></span><span style={tint(limitColor(fault))}>{limitText(w, fault)}</span></span>
+                  </button>
+                ) : <p className="none">{T('No open QMS issue in this camp', 'لا توجد مشكلة جودة مفتوحة في هذا المخيم')}</p>}
+              </section>
+
+              <section className="cons" aria-label={T('Contractors of the camp', 'مقاولو المخيم')}>
+                <h3 style={tint(WARN)}>{T('Contractors', 'المقاولون')}<span className="cols"><i>{T('Tents', 'الخيام')}</i><i>{T('Issues', 'المشكلات')}</i></span></h3>
+                <ul tabIndex={0} aria-label={T('Contractors of the camp', 'مقاولو المخيم')}>
+                  {firms.map(({ firm, tents, issues: own }) => {
+                    const row = <><CompanyLogo id={firm.k} /><span className="nm"><b>{X(firm.n)}</b><small>{X(firm.spec)}</small></span><span className="n">{N(tents)}</span><span className={`n${own.length ? ' bad' : ' nil'}`}>{N(own.length)}</span></>;
+                    return <li key={firm.k}>{own.length ? <button type="button" className="crow" aria-haspopup="dialog" onClick={() => setOpenFault(own[0])}>{row}</button> : <div className="crow">{row}</div>}</li>;
+                  })}
+                </ul>
+              </section>
+            </div>
+            </Switch>
+            {holo && <div className="scan" aria-hidden="true"><i key={turn} /></div>}
           </div>
         </main>
         <Soft>{open >= 0 && <TentDetail key={open} tent={open} holo={holo} issues={issues} w={w} onClose={closeTent} />}</Soft>

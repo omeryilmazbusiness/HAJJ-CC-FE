@@ -143,7 +143,7 @@ export function DashboardPage() {
         </main>
       }
     >
-      <Switch id={view}><Screen {...shell} /></Switch>
+      <Switch id={view} load><Screen {...shell} /></Switch>
     </Suspense>
   );
 }
