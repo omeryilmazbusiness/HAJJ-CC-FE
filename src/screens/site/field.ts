@@ -6,7 +6,7 @@ import { floorOf, land } from './land';
 import { MAT, Mesh, STRIDE } from './mesh';
 import { INST, LIT, NUMBER, PAINT, SHADE } from './shaders';
 import { farTent, mapTent, topOf } from './tents';
-import { shots, type DroneView, type Shot } from './drone';
+import { TURNED, shots, type DroneView, type Shot } from './drone';
 
 export type Look = 'radar' | 'detailed' | 'real';
 export type Mode = 'auto' | 'overview' | 'top' | 'street' | 'target' | 'hill';
@@ -17,7 +17,7 @@ export interface MapOptions { look: Look; still: boolean; onFrame: (f: SiteMap) 
 export const VIEW = [{ x: -110, z: -90, r: 2550 }, { x: -60, z: -40, r: 1450 }] as const;
 export const QIBLA = [294, 274] as const;
 export const BOOT = 3.6;
-const TURN = 9, RUN = 5, EVERY = 45, MELT = 1.1;
+const TURN = 9, RUN = 5, EVERY = 45, MELT = 1.6;
 const SUN: V3 = [-.62, .56, .42];
 const hex = (c: string) => [1, 3, 5].map((i) => (parseInt(c.slice(i, i + 2), 16) / 255) ** 2.2);
 const KIND_REAL = ['#E9E6DF', '#2F7FC4', '#8A5A35', '#E0912F', '#4FA3A5', '#8A94A3'].flatMap(hex);
@@ -26,8 +26,9 @@ const KIND_HOLO = ['#7FE3FF', '#6FA8FF', '#FFC27A', '#FFD66B', '#6FF2D8', '#6C84
 interface Batch { vao: WebGLVertexArrayObject; n: number; count: number; inst?: WebGLBuffer; data?: Float32Array; kind: 'near' | 'far' | 'rest' | 'kit' | 'neighbour'; /** For the lanes: the camp they belong to. */ camp?: number }
 interface Scene { batches: Batch[]; earth: { vao: WebGLVertexArrayObject; n: number }; flat: { vao: WebGLVertexArrayObject; n: number }; lines: Lines; tents: number[] }
 
-const SWEEP = `uniform vec2 C;uniform float S,boot,rest,pulse,still,R;
-float sweep(vec2 p){vec2 d=p-C;float t=mod(S-atan(d.x,-d.y),6.28318);return mix(exp(-t*1.25),.34,still)*(1.-smoothstep(R,R*1.05,length(d)));}
+// `close` is 1 near the ground: there the beam comes up slowly and faint, for its sharp edge would flash over the whole picture.
+const SWEEP = `uniform vec2 C;uniform float S,boot,rest,pulse,still,R,close;
+float sweep(vec2 p){vec2 d=p-C;float t=mod(S-atan(d.x,-d.y),6.28318);return mix(exp(-t*1.25)*mix(1.,smoothstep(0.,1.3,t)*.8,close),.34,still)*(1.-smoothstep(R,R*1.05,length(d)));}
 float wave(vec2 p){return 1.-smoothstep(boot-R*.06,boot,length(p-C));}
 float ridge(float r,float at){float d=(r-at)*270./R;return d>0.?exp(-d*.16):exp(d*.026)*.75+exp(d*.2)*.25;}
 float front(vec2 p){float r=length(p-C);return ridge(r,boot)*(1.-smoothstep(R*1.2,R*2.3,boot))+.55*ridge(r,pulse)*(1.-smoothstep(R*1.1,R*2.,pulse));}
@@ -74,7 +75,7 @@ export class SiteMap {
   private scenes: (Scene | undefined)[] = [];
   private hot = new Set<number>();
   private vp: Mat = new Float32Array(16); private raf = 0; private last = 0; private pace = new Pace(); private off: (() => void)[] = []; private seen = true; private steerBy = [0, 0];
-  private reel: Shot[] = []; private shot = -1; private shotAt = 0; private round = 0; private cam: DroneView | null = null; private rest = 0; private mix: Dissolve; /** Seconds since the last cut. */ private cut = 9; private calm = 0; private shake = 0;
+  private reel: Shot[] = []; private shot = -1; private shotAt = 0; private round = 0; private cam: DroneView | null = null; private rest = 0; private mix: Dissolve; /** Seconds since the last cut. */ private cut = 9; private calm = 0; /** What the shadows on the card were drawn for. */ private cast_ = '';
  
 
   constructor(private cv: HTMLCanvasElement, private opt: MapOptions) {
@@ -125,14 +126,15 @@ void main(){int m=int(vK.x+.5);vec3 N=normalize(vN),d=eye-vW,V=normalize(d);floa
     this.cast = program(gl, `${INST}uniform mat4 VP;void main(){gl_Position=VP*vec4(stand(p),1.);}`, 'out vec4 o;void main(){o=vec4(1.);}');
     const ev = 'layout(location=0) in vec3 p;layout(location=1) in vec3 n;uniform mat4 VP;out vec3 w,N0;void main(){w=p;N0=n;gl_Position=VP*vec4(p,1.);}';
     this.earth = {
-      real: program(gl, ev, `in vec3 w,N0;out vec4 o;uniform vec3 SUN;${PAINT}${SHADE}${AIR}
+      real: program(gl, ev, `in vec3 w,N0;out vec4 o;uniform vec3 SUN;uniform vec4 land;${PAINT}${SHADE}${AIR}
 void main(){vec3 N=normalize(N0);float sl=1.-N.y,px=length(fwidth(w.xz)),g1=grain(w.xz*.013),g2=mix(grain(w.xz*.11),.5,smoothstep(2.,6.,px)),g3=mix(grain(w.xz*1.3),.5,smoothstep(.2,.7,px));
   float rock=smoothstep(.018,.085,sl+(g1-.5)*.03);
   // Finer relief than the survey grid has, on the rock only.
   vec2 e=vec2(2.5,0.);float b=grain(w.xz*.05)*9.;vec3 M=normalize(N+rock*vec3(b-grain((w.xz+e.xy)*.05)*9.,0.,b-grain((w.xz+e.yx)*.05)*9.)*.42*(1.-.75*smoothstep(2.,8.,px)));
   vec3 dust=mix(vec3(.235,.205,.17),vec3(.31,.275,.23),g1)*(.86+.2*g2+.1*g3),stone=mix(vec3(.135,.108,.088),vec3(.255,.205,.165),g2*.7+g1*.4)*(.8+.35*g3);
   vec3 c=mix(dust,stone,rock);float s=max(dot(M,SUN),0.)*shade(w,N);
-  o=vec4(air(c*(vec3(1.34,1.10,.80)*s*1.25+vec3(.22,.27,.36)*(.55+.3*N.y)),w),1.);}`),
+  // The survey ends in haze, not in an edge.
+  vec2 rim=min(w.xz-land.xy,land.zw-w.xz);o=vec4(mix(vec3(.21,.17,.145),air(c*(vec3(1.34,1.10,.80)*s*1.25+vec3(.22,.27,.36)*(.55+.3*N.y)),w),smoothstep(0.,650.,min(rim.x,rim.y))),1.);}`),
       holo: program(gl, ev, `in vec3 w,N0;out vec4 o;uniform vec3 eye;uniform float haze;${SWEEP}
 float ln(float v,float t){float f=fwidth(v);float d=abs(fract(v-.5)-.5);return (1.-smoothstep(0.,1.,d/max(f,1e-5)-t))*clamp(1.4-f*2.2,0.,1.);}
 void main(){vec2 d=w.xz-C;float r=length(d),g=sweep(w.xz),on=max(wave(w.xz),rest*.5),D=length(w-eye),fog=exp(-max(D-haze*.5,0.)/(haze*1.5));vec3 N=normalize(N0),c=vec3(.003,.0075,.014);
@@ -145,7 +147,7 @@ void main(){vec2 d=w.xz-C;float r=length(d),g=sweep(w.xz),on=max(wave(w.xz),rest
   c+=vec3(.07,.6,.85)*ln(w.y/50.,.25)*hills*.34*on*fog;
   c+=vec3(.03,.34,.5)*ln(r/500.,.1)*(.6+g)*inr*on;
   c+=vec3(.012,.09,.135)*g*inr*on;
-  float t=mod(S-atan(d.x,-d.y),6.28318);c+=vec3(.25,.85,1.)*exp(-t*r*.09)*inr*on*(1.-still)*.55*smoothstep(10.,120.,r);
+  float t=mod(S-atan(d.x,-d.y),6.28318);c+=vec3(.25,.85,1.)*exp(-t*r*.09)*inr*on*(1.-still)*(1.-close)*.55*smoothstep(10.,120.,r);
   c+=vec3(.16,.7,1.)*front(w.xz)*(.14+.5*grid+.6*hills*ln(w.y/10.,0.));
   o=vec4(c,1.);}`),
     };
@@ -277,26 +279,35 @@ void main(){vec3 p=a,q=b;vec2 c=(p.xz+q.xz)*.5;float w=mix(max(wave(c),rest*.55)
   }
 
   /* ---------- camera ---------- */
-  power(sector: number) { const first = !this.scenes[sector]; this.sector = sector; this.scene(sector); if (first) this.dress(sector); this.boot = this.opt.still ? BOOT : 0; this.rest = 0; this.reel = []; this.shot = -1; this.round = 0; this.drawn = null; this.shake = this.opt.still ? 0 : 1; const V = VIEW[sector]; Object.assign(this.pose, { x: V.x, z: V.z, d: V.r * 2.6, yaw: -.5, pitch: 1.2 }); }
-  setLook(l: Look) { if (l === this.look) return; this.look = l; this.shake = this.opt.still ? 0 : .8; if (l !== 'real' && !this.opt.still) { this.boot = 0; this.rest = .35; } }
+  power(sector: number) { const first = !this.scenes[sector]; this.sector = sector; this.scene(sector); if (first) this.dress(sector); this.boot = this.opt.still ? BOOT : 0; this.rest = 0; this.reel = []; this.shot = -1; this.round = 0; this.drawn = null; const V = VIEW[sector]; Object.assign(this.pose, { x: V.x, z: V.z, d: V.r * 2.6, yaw: -.5, pitch: 1.2 }); }
+  setLook(l: Look) { if (l === this.look) return; this.look = l; if (l !== 'real' && !this.opt.still) { this.boot = 0; this.rest = .35; } }
   go(mode: Mode, country: number, camp: number, act: number) {
-    if (mode !== this.mode || act !== this.act || camp !== this.camp) this.shake = Math.max(this.shake, this.opt.still ? 0 : .3);
     Object.assign(this, { mode, country, camp }); if (mode !== 'auto') { this.act = mode === 'target' ? act : -1; this.cam = null; }
-    this.reel = []; this.shot = -1; this.idle = 0; this.aim();
+    this.reel = []; this.shot = -1; this.idle = 0; this.kept = false; this.aim();
   }
   /** Turns the camera to a tent. */
   private aim() {
-    const g = this.goal, s = this.sector, V = VIEW[s], fov = .62;
+    const g = this.goal, s = this.sector;
     if (this.mode === 'target' && this.act >= 0) { const t = TENTS[this.act]; Object.assign(g, { x: t.x, z: t.z, d: t.w > 10 ? 88 : 60, pitch: .62, yaw: -.55 }); return; }
     if (this.mode === 'street') { const c = this.camp >= 0 ? this.camp : (this.country >= 0 ? COUNTRIES[this.country].camps[0] : [17, 10][s]), q = gateOf(c, s)!; const n = [-Math.sin(q.rot), Math.cos(q.rot)]; Object.assign(g, { x: q.x - n[0] * 4, z: q.z - n[1] * 4, d: 25, pitch: .1, yaw: Math.atan2(n[0], n[1]) + .32 }); return; }
     if (this.mode === 'hill') { const { from: [x, up, z], to: [tx, tz] } = HILL[s], H = land(s).at, e = H(x, z) + up, ty = H(tx, tz) + 2, dx = x - tx, dy = e - ty, dz = z - tz, d = Math.hypot(dx, dy, dz); Object.assign(g, { x: tx, z: tz, d, pitch: Math.asin(dy / d), yaw: Math.atan2(dx, dz) }); return; }
-    const camps = this.camp >= 0 ? [this.camp] : this.country >= 0 ? COUNTRIES[this.country].camps : null;
-    let box = [V.x - V.r, V.x + V.r, V.z - V.r, V.z + V.r];
-    if (camps) { box = [1e9, -1e9, 1e9, -1e9]; PARCELS.forEach((p) => { if (p.sector === s && camps.includes(p.camp)) p.ring.forEach(([x, z]) => { box = [Math.min(box[0], x), Math.max(box[1], x), Math.min(box[2], z), Math.max(box[3], z)]; }); }); }
-    const top = this.mode === 'top', w = (box[1] - box[0]) / 2, h = (box[3] - box[2]) / 2;
-    if (!camps && !top) { Object.assign(g, s ? { x: -80, z: 60, d: 3150, pitch: .74, yaw: -.12 } : { x: -40, z: 120, d: 5200, pitch: .86, yaw: -.3 }); return; }
-    const need = Math.max(h / Math.tan(fov / 2) * (top ? 1.22 : .95), w / Math.tan(fov / 2) / (this.w / this.h) * 1.75) + 30;
-    Object.assign(g, { x: (box[0] + box[1]) / 2, z: (box[2] + box[3]) / 2, d: camps ? need : V.r * 3.9, pitch: top ? 1.553 : .74, yaw: top ? 0 : -.28 });
+    Object.assign(g, this.frameAll(this.mode === 'top'));
+  }
+  /** The camera that shows everything selected: the sector, the camps of a country, or one camp. */
+  private frameAll(top: boolean): Pose {
+    const s = this.sector, V = VIEW[s], H = land(s).at, camps = this.camp >= 0 ? [this.camp] : this.country >= 0 ? COUNTRIES[this.country].camps : null, fov = Math.tan(.31), wide = fov * this.w / this.h;
+    if (top && !camps) return { x: V.x, z: V.z, d: V.r * 3.9, pitch: 1.553, yaw: 0 };
+    const spots = PARCELS.filter((p) => p.sector === s && (!camps || camps.includes(p.camp))).flatMap((p) => p.ring.filter((_, i) => i % 3 === 0).map(([x, z]): V3 => [x, H(x, z), z]));
+    const pose: Pose = { x: V.x, z: V.z, d: V.r * 2, pitch: top ? 1.553 : camps ? .74 : .92, yaw: top ? 0 : s ? -.2 : -.35 }, sp = Math.sin(pose.pitch), cp = Math.cos(pose.pitch);
+    // Every camp stays between the lists, the title and the figures, all the while the drone turns round the map.
+    for (let i = 0; i < 24; i++) {
+      let [l, r, b, t] = [1e9, -1e9, 1e9, -1e9]; const y0 = H(pose.x, pose.z) + 2;
+      for (const yaw of top ? [0] : [pose.yaw, pose.yaw + TURNED / 2, pose.yaw + TURNED]) { const si = Math.sin(yaw), co = Math.cos(yaw); for (const [x, y, z] of spots) { const dx = x - pose.x, dz = z - pose.z, dy = y - y0, side = dx * co - dz * si, on = dx * si + dz * co, far = Math.max(1, pose.d - on * cp - dy * sp), u = side / far / wide, v = (dy * cp - on * sp) / far / fov; l = Math.min(l, u); r = Math.max(r, u); b = Math.min(b, v); t = Math.max(t, v); } }
+      const yaw = pose.yaw + (top ? 0 : TURNED / 2), move = ((l + r) / 2 - .01) * pose.d * wide, up = ((b + t) / 2 - .1) * pose.d * fov / sp;
+      pose.x += move * Math.cos(yaw) - up * Math.sin(yaw); pose.z += -move * Math.sin(yaw) - up * Math.cos(yaw);
+      pose.d = Math.max(150, pose.d * (.3 + .7 * Math.max((r - l) / 1.06, (t - b) / 1.36)));
+    }
+    return pose;
   }
   /** Place on the map, from -1 to 1 in each direction, and a way to set it. */
   panned(): [number, number] { const V = VIEW[this.sector]; return [(this.pose.x - V.x) / V.r, (V.z - this.pose.z) / V.r]; }
@@ -323,8 +334,9 @@ void main(){vec3 p=a,q=b;vec2 c=(p.xz+q.xz)*.5;float w=mix(max(wave(c),rest*.55)
     for (const i of this.scene(this.sector).tents) { const t = TENTS[i], y = floorOf(i), p = this.project(t.x, y + 2.4, t.z); if (!p) continue; const q = Math.max(5, Math.min(t.w, t.l) * .62 * this.h / (2 * Math.tan(.31) * p[2])), k = Math.hypot(p[0] - mx, p[1] - my) / q; if (k < near) { near = k; best = i; } }
     return best;
   }
-  get w() { return this.cv.clientWidth || 1; }
-  get h() { return this.cv.clientHeight || 1; }
+  /** Size of the picture on the page, read once a frame: every other read would make the browser lay the page out again. */
+  w = 1; h = 1; private sharp = 1;
+  private measure() { const { cv } = this; this.w = cv.clientWidth || 1; this.h = cv.clientHeight || 1; this.sharp = this.pace.sharpness(this.w, this.h, cv.getBoundingClientRect().width / this.w || 1); }
   project(x: number, y: number, z: number): V3 | null { const m = this.vp, w = m[3] * x + m[7] * y + m[11] * z + m[15]; if (w < .3) return null; return [((m[0] * x + m[4] * y + m[8] * z + m[12]) / w * .5 + .5) * this.w, (.5 - (m[1] * x + m[5] * y + m[9] * z + m[13]) / w * .5) * this.h, w]; }
   ground(x: number, z: number) { return land(this.sector).at(x, z); }
   get bearing() { return ((this.t / TURN) * 360) % 360; }
@@ -334,13 +346,13 @@ void main(){vec3 p=a,q=b;vec2 c=(p.xz+q.xz)*.5;float w=mix(max(wave(c),rest*.55)
   private tick = (now: number) => {
     this.raf = requestAnimationFrame(this.tick);
     if (this.pace.skip(now)) return;
-    const dt = Math.min(this.pace.scale < 1 ? .15 : .05, (now - (this.last || now)) / 1000); this.last = now;
+    const dt = this.pace.step((now - (this.last || now)) / 1000); this.last = now;
     if (this.seen && !this.paused && !document.hidden) this.frame(dt);
   };
   /** Stops the clock; frames are then drawn by calling frame(). */
   hold() { cancelAnimationFrame(this.raf); }
   frame(dt: number) {
-    this.t += dt; this.shake = Math.max(0, this.shake - dt * 1.6); this.idle += dt; this.cut += dt;
+    this.measure(); this.t += dt; this.idle += dt; this.cut += dt;
     this.boot = Math.min(BOOT, this.boot + dt * (this.rest > 0 && this.boot > 0 ? .62 : 1)); if (this.boot >= BOOT) this.rest = 0;
     this.calm = this.mode === 'auto' ? 0 : this.calm + dt;
     if (this.steerBy[0] || this.steerBy[1]) { this.idle = -6; this.move(this.steerBy[0] * this.pose.d * dt * .7, this.steerBy[1] * this.pose.d * dt * .7); }
@@ -359,18 +371,22 @@ void main(){vec3 p=a,q=b;vec2 c=(p.xz+q.xz)*.5;float w=mix(max(wave(c),rest*.55)
     const V = lookAt(eye, look, up); this.vp = mul(perspective(fov, this.w / this.h, near, 14000), V);
     if (this.shift) for (let i = 0; i < 16; i += 4) this.vp[i] += this.shift * this.vp[i + 3];
     this.drawn = [eye, look, span, fov, V]; this.paint(); if (this.cut < MELT) this.mix.draw(1 - this.cut / MELT);
+    // The last picture of a shot is kept while it is still on the canvas; drawing it again would cost a frame.
+    else if (this.cam && this.shot >= 0 && !this.kept && this.t + dt * 1.5 > this.shotAt + this.reel[this.shot].len) { this.mix.keep(this.cv.width, this.cv.height); this.kept = true; }
     this.opt.onFrame(this);
   }
-  private drawn: [V3, V3, number, number, Mat] | null = null;
+  private drawn: [V3, V3, number, number, Mat] | null = null; private kept = false;
   private paint() { this.draw(...this.drawn!); }
   /** The automatic view: a drone flies its loop of shots. */
   private film_(dt: number) {
     if (this.opt.still) return;
     if (this.idle < 0) { this.cam = null; return; }
     // Every cut melts into the next shot, also when the drone takes over again from the viewer.
-    if (this.drawn && (!this.cam || this.shot < 0 || this.t - this.shotAt > this.reel[this.shot].len)) { this.paint(); this.mix.keep(this.cv.width, this.cv.height); this.cut = 0; }
+    if (this.drawn && (!this.cam || this.shot < 0 || this.t - this.shotAt > this.reel[this.shot].len)) { if (!this.kept) { this.paint(); this.mix.keep(this.cv.width, this.cv.height); } this.kept = false; this.cut = 0; }
     if (this.shot < 0 || this.t - this.shotAt > this.reel[this.shot].len) {
-      if (this.shot < 0 || this.shot + 1 >= this.reel.length) { if (this.shot >= 0) this.round++; this.shot = -1; this.reel = shots(this.sector, this.tour, this.round, this.country, this.camp, land(this.sector).at); }
+      if (this.shot < 0 || this.shot + 1 >= this.reel.length) { if (this.shot >= 0) this.round++; this.shot = -1; const plan = (round: number) => shots(this.sector, this.tour, round, this.country, this.camp, land(this.sector).at, this.frameAll(false)); this.reel = plan(this.round);
+        // The searches for the next loops are made now, while the picture is still coming up, and not in the middle of the film.
+        if (!this.round) for (let i = 1; i < 4; i++) plan(i); }
       this.shot++; this.shotAt = this.t; const s = this.reel[this.shot];
       if (s.wave && this.boot >= BOOT && this.look !== 'real') { this.boot = -1.1; this.rest = 1; } 
       this.act = s.tent; this.wide = s.wide; this.opt.onShot(s.tent, s.camp);
@@ -380,35 +396,39 @@ void main(){vec3 p=a,q=b;vec2 c=(p.xz+q.xz)*.5;float w=mix(max(wave(c),rest*.55)
   }
 
   private draw(eye: V3, look: V3, span: number, fov: number, V: Mat) {
-    const { gl, cv } = this, k = this.pace.scale * Math.min(2, window.devicePixelRatio * (cv.getBoundingClientRect().width / this.w || 1)), w = Math.max(2, Math.round(this.w * k)), h = Math.max(2, Math.round(this.h * k));
+    const { gl, cv } = this, k = this.sharp, w = Math.max(2, Math.round(this.w * k)), h = Math.max(2, Math.round(this.h * k));
     if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
-    const real = this.look === 'real', key = real ? 'real' : 'holo', sc = this.scene(this.sector), C = VIEW[this.sector], haze = Math.max(700, Math.min(5200, span * 1.15)), nearOn = span < 620 || !!(this.cam && !this.wide);
+    const real = this.look === 'real', key = real ? 'real' : 'holo', sc = this.scene(this.sector), C = VIEW[this.sector], haze = Math.max(700, Math.min(5200, span * 1.15)), nearOn = span < 1100;
     const on = new Float32Array(40); on[0] = this.camp < 0 && this.country < 0 ? 1 : 0; CAMPS.forEach((_, i) => { on[i + 1] = this.camp >= 0 ? +(i === this.camp) : this.country >= 0 ? +COUNTRIES[this.country].camps.includes(i) : 1; });
     const e = Math.max(0, this.boot) / BOOT, reach = this.boot >= BOOT ? 9e4 : this.boot < 0 ? 0 : C.r * (.03 + e * e * 2.4), soft = this.calm % EVERY, pulse = this.opt.still || soft > RUN || this.calm < EVERY ? 9e4 : C.r * (.03 + (soft / RUN) ** 1.6 * 2.2);
     let SM: Mat = this.shadow.vp; const sun = (() => { const l = Math.hypot(...SUN); return SUN.map((v) => v / l) as V3; })();
     const show = (b: Batch) => b.count > 0 && (b.kind === 'near' ? nearOn : b.kind === 'far' ? !nearOn : b.kind === 'kit' ? this.kit && b.camp === this.camp && span < 900 : true);
-    const paintAll = () => sc.batches.forEach((b) => { if (!show(b)) return; gl.uniform1f(gl.getUniformLocation(gl.getParameter(gl.CURRENT_PROGRAM), 'peak'), this.sector ? 1 : 0); gl.bindVertexArray(b.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, b.n, b.count); });
+    const paintAll = () => sc.batches.forEach((b) => { if (!show(b)) return; gl.bindVertexArray(b.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, b.n, b.count); });
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
     let softness = 0;
     if (real) {
-      const half = Math.max(70, Math.min(1700, span * .85)), c: V3 = [look[0] + (look[0] - eye[0]) * .12, look[1], look[2] + (look[2] - eye[2]) * .12]; softness = half * 2 / this.shadow.size;
-      SM = mul(ortho(half, half, 1, half * 4 + 1600), lookAt([c[0] + sun[0] * (half * 2 + 800), c[1] + sun[1] * (half * 2 + 800), c[2] + sun[2] * (half * 2 + 800)], c));
-      this.shadow.begin(SM); gl.useProgram(this.cast.p); gl.uniformMatrix4fv(this.cast.u('VP'), false, SM); paintAll(); this.shadow.end();
+      // The light covers a square in steps of size and place, so that the edges of the shadows stand still while the camera moves, and most frames can keep the shadows of the last.
+      const half = 90 * 1.3 ** Math.max(0, Math.ceil(Math.log(Math.min(1900, span * 1.05) / 90) / Math.log(1.3))), axes = lookAt(sun, [0, 0, 0]), c = [0, 1, 2].map((i) => look[i] + (look[i] - eye[i]) * .12), step = half / 8, at = [0, 1, 2].map((i) => Math.round((axes[i] * c[0] + axes[i + 4] * c[1] + axes[i + 8] * c[2]) / step) * step);
+      const mid = [0, 1, 2].map((i) => axes[i * 4] * at[0] + axes[i * 4 + 1] * at[1] + axes[i * 4 + 2] * at[2]) as V3, key = [this.sector, half, ...at, nearOn, this.kit, this.camp].join(); softness = half * 2 / this.shadow.size;
+      if (key !== this.cast_) {
+        this.cast_ = key; SM = mul(ortho(half, half, 1, half * 4 + 1600), lookAt([mid[0] + sun[0] * (half * 2 + 800), mid[1] + sun[1] * (half * 2 + 800), mid[2] + sun[2] * (half * 2 + 800)], mid));
+        this.shadow.begin(SM); gl.useProgram(this.cast.p); gl.uniformMatrix4fv(this.cast.u('VP'), false, SM); paintAll(); this.shadow.end();
+      }
       this.film.begin(w, h, [.1, .12, .17]);
     } else { this.glow.begin(w, h); }
     const use = (p: Prog) => {
       const { u } = p; gl.useProgram(p.p); gl.uniformMatrix4fv(u('VP'), false, this.vp); gl.uniform3fv(u('eye'), eye); gl.uniform1f(u('haze'), haze); gl.uniform1fv(u('on'), on); gl.uniform1f(u('T'), this.t);
       if (real) { gl.uniform3fv(u('SUN'), sun); gl.uniformMatrix4fv(u('SM'), false, SM); gl.uniform1f(u('soft'), softness); gl.uniform1i(u('sun'), 2); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.shadow.tex); }
-      else { gl.uniform2f(u('C'), C.x, C.z); gl.uniform1f(u('R'), C.r); gl.uniform1f(u('S'), this.t / TURN * 6.28318); gl.uniform1f(u('boot'), reach); gl.uniform1f(u('rest'), this.rest); gl.uniform1f(u('pulse'), pulse); gl.uniform1f(u('still'), this.opt.still ? 1 : 0); gl.uniform1f(u('plain'), this.look === 'radar' ? 1 : 0); }
+      else { gl.uniform2f(u('C'), C.x, C.z); gl.uniform1f(u('R'), C.r); gl.uniform1f(u('close'), Math.min(1, Math.max(0, (2200 - span) / 1200))); gl.uniform1f(u('S'), this.t / TURN * 6.28318); gl.uniform1f(u('boot'), reach); gl.uniform1f(u('rest'), this.rest); gl.uniform1f(u('pulse'), pulse); gl.uniform1f(u('still'), this.opt.still ? 1 : 0); gl.uniform1f(u('plain'), this.look === 'radar' ? 1 : 0); }
       return u;
     };
     if (real) { const t = Math.tan(fov / 2), a = this.w / this.h, u = use(this.sky); gl.uniform3f(u('fx'), V[0] * t * a, V[4] * t * a, V[8] * t * a); gl.uniform3f(u('fy'), V[1] * t, V[5] * t, V[9] * t); const s = this.shift * t * a; gl.uniform3f(u('fz'), -V[2] - V[0] * s, -V[6] - V[4] * s, -V[10] - V[8] * s); gl.depthMask(false); gl.bindVertexArray(this.none); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.depthMask(true); }
     const flush = Math.max(1, span * .004);
     gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5 + Math.min(3, flush), 4 + flush * 8);
-    use(this.earth[key]); gl.bindVertexArray(sc.earth.vao); gl.drawElements(gl.TRIANGLES, sc.earth.n, gl.UNSIGNED_INT, 0);
+    const ground = use(this.earth[key]), { grid } = land(this.sector); gl.uniform4f(ground('land'), grid.x, grid.z, grid.x + grid.s * (grid.nx - 1), grid.z + grid.s * (grid.nz - 1)); gl.bindVertexArray(sc.earth.vao); gl.drawElements(gl.TRIANGLES, sc.earth.n, gl.UNSIGNED_INT, 0);
     gl.polygonOffset(.6, 1); use(this.flat[key]); gl.bindVertexArray(sc.flat.vao); gl.drawArrays(gl.TRIANGLES, 0, sc.flat.n); gl.disable(gl.POLYGON_OFFSET_FILL);
     if (!real) this.glow.solid(true);
-    const u = use(this.solid[key]); gl.uniform3fv(u('kinds'), real ? KIND_REAL : KIND_HOLO); gl.uniform1f(u('hov'), this.hover); gl.uniform1f(u('act'), this.act); gl.uniform1f(u('arab'), this.ar ? 1 : 0);
+    const u = use(this.solid[key]); gl.uniform3fv(u('kinds'), real ? KIND_REAL : KIND_HOLO); gl.uniform1f(u('hov'), this.hover); gl.uniform1f(u('act'), this.act); gl.uniform1f(u('peak'), this.sector ? 1 : 0); gl.uniform1f(u('arab'), this.ar ? 1 : 0);
     gl.uniform1i(u('glyphs'), 0); gl.uniform1i(u('signs'), 1); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.glyphs); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.signs); gl.activeTexture(gl.TEXTURE0);
     paintAll();
     if (!real) { this.glow.solid(false); this.glow.edges(); }
@@ -416,7 +436,7 @@ void main(){vec3 p=a,q=b;vec2 c=(p.xz+q.xz)*.5;float w=mix(max(wave(c),rest*.55)
     const l = use(this.line); gl.uniform1f(l('real'), real ? 1 : 0); gl.uniform2f(l('px'), w / 2, h / 2); gl.uniform3fv(l('tints'), CAMPS.flatMap((_, i) => hex(COUNTRIES[countryOf(i)].color))); sc.lines.draw();
     if (!real) for (const [at, q] of [[reach, 1], [pulse, .55]]) if (at > 1 && at < C.r * 2.4) { const o = use(this.wall); gl.uniform1f(o('at'), at); gl.uniform1f(o('power'), q * (1 - at / (C.r * 2.4))); gl.uniform1f(o('y0'), this.sector ? 30 : 18); gl.bindVertexArray(this.none); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 322); }
     gl.depthMask(true); gl.disable(gl.BLEND);
-    if (real) this.film.end(this.t); else this.glow.end(this.t, this.shake, 1, 1);
+    if (real) this.film.end(this.t); else this.glow.end(this.t, 0);
   }
   destroy() { cancelAnimationFrame(this.raf); this.off.forEach((f) => f()); this.gl.getExtension('WEBGL_lose_context')?.loseContext(); }
 }

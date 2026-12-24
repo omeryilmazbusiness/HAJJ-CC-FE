@@ -177,15 +177,16 @@ void main(){int m=int(vK.x+.5),pt=int(vK.y+.5);vec3 N=normalize(vN),V=normalize(
     on('pointermove', (e) => { if (!from) return; const dx = e.clientX - from[0], dy = e.clientY - from[1], g = this.goal; from = [e.clientX, e.clientY]; if (this.view === 'plan') { const k = this.d * .00028; g.x -= dx * k; g.z -= dy * k; } else if (this.view === 'interior') { g.yaw += dx * .0034 * this.fov; g.pitch = Math.max(-1.3, Math.min(1.3, g.pitch + dy * .0034 * this.fov)); } else { g.yaw -= dx * .006; g.pitch = Math.max(.04, Math.min(1.5, g.pitch + dy * .005)); } });
     on('wheel', (e) => { e.preventDefault(); this.zoom(Math.exp(e.deltaY * .001)); });
   }
-  get w() { return this.cv.clientWidth || 1; }
-  get h() { return this.cv.clientHeight || 1; }
+  /** Size of the picture on the page, read once a frame. */
+  w = 1; h = 1; private sharp = 1;
+  private measure() { const { cv } = this; this.w = cv.clientWidth || 1; this.h = cv.clientHeight || 1; this.sharp = this.pace.sharpness(this.w, this.h, cv.getBoundingClientRect().width / this.w || 1); }
   project(p: readonly number[]): V3 | null { const m = this.vp, w = m[3] * p[0] + m[7] * p[1] + m[11] * p[2] + m[15]; if (w < .2) return null; return [((m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12]) / w * .5 + .5) * this.w, (.5 - (m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13]) / w * .5) * this.h, w]; }
   /** Whether a measure is worth showing from here. */
   shows(d: Dim) { return this.dims && this.view !== 'interior' ? this.view === 'exterior' ? ['width', 'length', 'wall', 'top'].includes(d.key) : this.view === 'plan' ? !['wall', 'top'].includes(d.key) : d.key !== 'top' : false; }
   hold() { cancelAnimationFrame(this.raf); }
-  private tick = (now: number) => { this.raf = requestAnimationFrame(this.tick); if (this.pace.skip(now)) return; const dt = Math.min(this.pace.scale < 1 ? .15 : .05, (now - (this.last || now)) / 1000); this.last = now; if (!this.paused && !document.hidden) this.frame(dt); };
+  private tick = (now: number) => { this.raf = requestAnimationFrame(this.tick); if (this.pace.skip(now)) return; const dt = this.pace.step((now - (this.last || now)) / 1000); this.last = now; if (!this.paused && !document.hidden) this.frame(dt); };
   frame(dt: number) {
-    if (!this.vao) return; const g = this.goal, k = this.opt.still ? 1 : 1 - Math.exp(-dt * 3.2), inn = this.view === 'interior'; this.t += dt; this.show = Math.min(1, this.show + dt / 1.5);
+    if (!this.vao) return; this.measure(); const g = this.goal, k = this.opt.still ? 1 : 1 - Math.exp(-dt * 3.2), inn = this.view === 'interior'; this.t += dt; this.show = Math.min(1, this.show + dt / 1.5);
     if (inn && (this.walk[0] || this.walk[1])) { const s = Math.sin(g.yaw), c = Math.cos(g.yaw), v = 1.7 * dt, x = g.x + (this.walk[0] * c - this.walk[1] * s) * v, z = g.z + (-this.walk[0] * s - this.walk[1] * c) * v; if (this.free(x, g.z)) g.x = x; if (this.free(g.x, z)) g.z = z; }
     else if (this.view === 'plan' && (this.walk[0] || this.walk[1])) { g.x += this.walk[0] * dt * 5; g.z -= this.walk[1] * dt * 5; }
     if (this.touring && this.stop) { this.leg += dt; if (this.leg >= this.stop.len) this.next(TOUR.indexOf(this.stop) + 1); else this.direct(); }
@@ -197,7 +198,7 @@ void main(){int m=int(vK.x+.5),pt=int(vK.y+.5);vec3 N=normalize(vN),V=normalize(
   /** Sets the camera directly, for films. */
   pose(at: V3, yaw: number, pitch: number, d: number, fov?: number) { Object.assign(this.goal, { x: at[0], y: at[1], z: at[2], yaw, pitch, d }); this.jump(); if (fov) this.fov = fov; }
   private draw() {
-    const { gl, cv } = this, k = this.pace.scale * Math.min(2, window.devicePixelRatio * (cv.getBoundingClientRect().width / this.w || 1)), w = Math.max(2, Math.round(this.w * k)), h = Math.max(2, Math.round(this.h * k)); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+    const { gl, cv } = this, k = this.sharp, w = Math.max(2, Math.round(this.w * k)), h = Math.max(2, Math.round(this.h * k)); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
     const t = this.tent.tpl!, holo = this.opt.holo, view = VIEWS.indexOf(this.view), s = Math.sin(this.yaw), c = Math.cos(this.yaw), cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
     let eye: V3, look: V3; if (view === 2) { eye = [this.at[0], this.at[1], this.at[2]]; look = [eye[0] - s * cp, eye[1] + sp, eye[2] - c * cp]; } else { look = this.at; eye = [look[0] + s * cp * this.d, Math.max(.4, look[1] + sp * this.d), look[2] + c * cp * this.d]; }
     this.vp = mul(perspective(this.fov, this.w / this.h, view === 2 ? .06 : Math.max(.3, this.d * .05), view === 2 ? 60 : this.d + 160), lookAt(eye, look, this.pitch > 1.5 ? [-s, 0, -c] : [0, 1, 0]));
