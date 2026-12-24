@@ -1,6 +1,10 @@
 /* Dashboard 2: builds on the tent map screen (site.css), scoped to .sc-dash2. Frameless like the contractors screen: hairlines and light, no boxes. */
 @keyframes dash2-rise{from{opacity:0;transform:translateY(8px)}}
 
+/* what the colours of the cards stand for */
+.sc-dash2{--sky:#38BDF8;--ok:#34D399;--warn:#F59E0B;--bad:#FB7185}
+.sc-dash2.holo{--sky:#7FE3FF;--ok:#4FC3E0;--warn:#FFC46B;--bad:#FF4D61}
+
 /* the cards are at the end of the line, so the shade is too */
 .sc-dash2 .veil{background:linear-gradient(270deg,rgb(var(--bg)) 0,rgba(var(--bg),.95) 420px,rgba(var(--bg),.6) 510px,rgba(var(--bg),0) 720px),linear-gradient(0deg,rgb(var(--bg)) 0,rgba(var(--bg),.86) 90px,rgba(var(--bg),0) 240px),linear-gradient(180deg,rgba(var(--bg),.9) 0,rgba(var(--bg),.6) 90px,rgba(var(--bg),0) 230px)}
 .sc-dash2 .rtl .veil{background:linear-gradient(90deg,rgb(var(--bg)) 0,rgba(var(--bg),.95) 420px,rgba(var(--bg),.6) 510px,rgba(var(--bg),0) 720px),linear-gradient(0deg,rgb(var(--bg)) 0,rgba(var(--bg),.86) 90px,rgba(var(--bg),0) 240px),linear-gradient(180deg,rgba(var(--bg),.9) 0,rgba(var(--bg),.6) 90px,rgba(var(--bg),0) 230px)}
@@ -67,7 +71,7 @@
 .sc-dash2 .cards .cols{display:flex;margin-inline-start:auto}
 .sc-dash2 .cols i{width:62px;font-size:12px;font-style:normal;text-align:end}
 .sc-dash2 .cons ul{flex:1;min-height:0;margin:0 -14px;padding:6px 0;list-style:none;overflow-y:auto;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.1) transparent}
-.sc-dash2 .cons .crow{display:flex;align-items:center;gap:14px;width:100%;min-height:46px;padding:0 14px;border-radius:12px}
+.sc-dash2 .cons .crow{display:flex;align-items:center;gap:14px;width:100%;min-height:42px;padding:0 14px;border-radius:12px}
 .sc-dash2 .cons .crow:hover{background:rgba(255,255,255,.035)}
 .sc-dash2 .nm{flex:1;min-width:0}
 .sc-dash2 .cons .crow:focus-visible{outline-offset:-2px}
@@ -104,3 +108,52 @@
 .sc-dash2 .act .lnk:hover{color:#E0F2FE}
 .sc-dash2 .act .go{padding:0 26px;border-radius:22px;background:var(--ac);font-weight:700;color:#04121C}
 .sc-dash2 .act .go:hover{background:#7DD3FC}
+
+/* radar or daylight */
+.sc-dash2 div.tents-views[role]{top:12px;left:auto;inset-inline-end:510px;transform:none}
+.sc-dash2 div.tents-views[role] button[type]{height:36px;min-width:92px;padding:0 14px;font-size:14px}
+.sc-dash2.holo div.tents-views[role]{border-radius:0;background:rgba(var(--bg),.86)}
+.sc-dash2.holo div.tents-views[role] button[type]{border-radius:0;font:600 15px/24px var(--hud)}
+.sc-dash2.holo div.tents-views[role] button[type][aria-pressed=true]{clip-path:polygon(8px 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%,0 8px)}
+
+/* radar: the cards read like the display of an army radar, in one cool colour; only QMS issues are red */
+@keyframes dash2-scan{0%{transform:translateY(-100%);opacity:0}6%,82%{opacity:1}92%,100%{transform:translateY(0);opacity:0}}
+@keyframes dash2-blip{50%{opacity:.35}}
+.sc-dash2.holo .regs button{font:500 15px/24px var(--hud);color:#B4CEDC}
+.sc-dash2.holo .regs button:hover{color:#fff}
+.sc-dash2.holo .regs button[aria-pressed=true]{color:var(--ac)}
+.sc-dash2.holo .regs i{width:12px;height:4px;border-radius:0}
+.sc-dash2.holo .regs span{color:var(--warn)}
+.sc-dash2.holo .cards{isolation:isolate}
+.sc-dash2.holo .cards h2{font:600 18px/24px var(--hud);color:var(--ac);background:repeating-linear-gradient(90deg,rgba(var(--line),.55) 0 1px,transparent 1px 10px) 0 100%/100% 4px no-repeat,linear-gradient(rgba(var(--line),.35),rgba(var(--line),.35)) 0 100%/100% 1px no-repeat}
+.sc-dash2.holo .cards h2 span,.sc-dash2.holo .cards small,.sc-dash2.holo .cmps span,.sc-dash2.holo .time{color:var(--mute)}
+.sc-dash2.holo .cards h2 b{font:600 17px/24px var(--hud);color:#fff}
+.sc-dash2.holo .cmps span{font-family:var(--hud)}
+.sc-dash2.holo .cmps button:hover span,.sc-dash2.holo .cmps button[aria-pressed=true] span{color:var(--ac)}
+.sc-dash2.holo .cmps button[aria-pressed=true]{background:linear-gradient(180deg,rgba(var(--line),.16),transparent 80%)}
+.sc-dash2.holo .cmps strong{font:500 26px/32px var(--hud);color:#fff}
+.sc-dash2.holo .cmps small{font-weight:400}
+.sc-dash2.holo .bar{height:5px;border-radius:0;mask-image:repeating-linear-gradient(90deg,#000 0 5px,transparent 5px 7px)}
+.sc-dash2.holo .top strong{font:500 40px/50px var(--hud);letter-spacing:0;color:#fff}
+.sc-dash2.holo .pri{font-family:var(--hud)}
+.sc-dash2.holo .pri i{border-radius:0;animation:dash2-blip 1.8s ease-in-out infinite}
+.sc-dash2.holo .cards .issue{border-radius:0;color:var(--ink);--k:linear-gradient(var(--bad),var(--bad));background:var(--k) 0 0/14px 1.5px,var(--k) 0 0/1.5px 14px,var(--k) 100% 0/14px 1.5px,var(--k) 100% 0/1.5px 14px,var(--k) 0 100%/14px 1.5px,var(--k) 0 100%/1.5px 14px,var(--k) 100% 100%/14px 1.5px,var(--k) 100% 100%/1.5px 14px;background-repeat:no-repeat}
+.sc-dash2.holo .cards .issue:hover{background-color:rgba(255,77,97,.1)}
+.sc-dash2.holo .cons .crow{border-radius:0}
+.sc-dash2.holo .cons .crow:hover{background:linear-gradient(90deg,rgba(var(--line),.1),transparent)}
+.sc-dash2.holo .cons .crow[aria-current=true]{background:linear-gradient(var(--ac),var(--ac)) 0 50%/3px 60% no-repeat,linear-gradient(90deg,rgba(var(--line),.18),transparent)}
+.sc-dash2.holo .rtl .cons .crow:hover{background:linear-gradient(270deg,rgba(var(--line),.1),transparent)}
+.sc-dash2.holo .rtl .cons .crow[aria-current=true]{background:linear-gradient(var(--ac),var(--ac)) 100% 50%/3px 60% no-repeat,linear-gradient(270deg,rgba(var(--line),.18),transparent)}
+.sc-dash2.holo .clg{filter:grayscale(1) brightness(1.15) sepia(1) hue-rotate(150deg) saturate(2.2)}
+.sc-dash2.holo .n{font:500 20px/26px var(--hud);color:#fff}
+.sc-dash2.holo .n.bad{color:var(--bad)}
+.sc-dash2.holo .n.nil{color:#5F8296}
+/* a rule along the cards, and the beam that runs down them: it only moves one layer, so it costs no layout and no paint */
+.sc-dash2 .scan{position:absolute;inset:0;inset-inline:-34px -14px;overflow:hidden;pointer-events:none;mix-blend-mode:color-dodge;--e:0;background:repeating-linear-gradient(rgba(var(--line),.5) 0 1px,transparent 1px 60px) var(--e) 0/14px 100% no-repeat,repeating-linear-gradient(rgba(var(--line),.3) 0 1px,transparent 1px 12px) var(--e) 0/7px 100% no-repeat}
+.sc-dash2 .rtl .scan{--e:100%}
+.sc-dash2 .scan i{position:absolute;inset:0;background:linear-gradient(90deg,var(--ac),rgba(var(--line),.35)) 0 100%/100% 1px no-repeat,linear-gradient(rgba(var(--line),0),rgba(var(--line),.04) 60%,rgba(var(--line),.2)) 0 100%/100% 230px no-repeat;animation:dash2-scan 9s linear infinite;opacity:0}
+.sc-dash2 .rtl .scan i{background:linear-gradient(270deg,var(--ac),rgba(var(--line),.35)) 0 100%/100% 1px no-repeat,linear-gradient(rgba(var(--line),0),rgba(var(--line),.04) 60%,rgba(var(--line),.2)) 0 100%/100% 230px no-repeat}
+.sc-dash2.holo .popc.small{width:640px;height:auto;border-top:1.5px solid var(--bad);border-radius:0;background:rgb(var(--bg))}
+.sc-dash2.holo .small :is(h2,h3,.nums dd){font-family:var(--hud)}
+.sc-dash2.holo .small h3{color:var(--ac)}
+.sc-dash2.holo .act .go{border-radius:0;color:var(--on)}

@@ -9,10 +9,11 @@ const VIEWS: { id: TentsView; en: string; ar: string }[] = [
   { id: 'real', en: 'Realistic', ar: 'واقعي' },
 ];
 
-export function ViewSwitch({ view, lang, onView }: { view: TentsView; lang: ShellProps['lang']; onView: (view: TentsView) => void }) {
+/** `only` leaves out the other views. */
+export function ViewSwitch({ view, lang, only, onView }: { view: TentsView; lang: ShellProps['lang']; only?: readonly TentsView[]; onView: (view: TentsView) => void }) {
   return (
     <div className="tents-views" role="group" aria-label={lang === 'ar' ? 'مظهر الخريطة' : 'Map view'}>
-      {VIEWS.map((v) => <button key={v.id} type="button" aria-pressed={view === v.id} onClick={() => onView(v.id)}>{lang === 'ar' ? v.ar : v.en}</button>)}
+      {VIEWS.filter((v) => !only || only.includes(v.id)).map((v) => <button key={v.id} type="button" aria-pressed={view === v.id} onClick={() => onView(v.id)}>{lang === 'ar' ? v.ar : v.en}</button>)}
     </div>
   );
 }
