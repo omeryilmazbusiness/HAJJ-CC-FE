@@ -11,8 +11,9 @@ import {
 } from '../camp/camps';
 import { GROUPS, SHARED_INFO } from '../camp/sharedInfo';
 import { SHARED_TYPES } from '../camp/areas';
-import { QIBLA, RadarField, regionOf, type Mode } from './field';
-import { HoloTent, drawMini } from './holo';
+import { QIBLA, regionOf, type Mode, type RadarMap } from './map';
+import type { HoloScene } from './holoScene';
+import type { RadarKit } from './kit';
 import { arabic } from './gl';
 import { ViewSwitch, type TentsView } from '../tents/ViewSwitch';
 
@@ -89,42 +90,48 @@ function Dial({ w, sector, value, region }: { w: W; sector: number; value: numbe
   );
 }
 
-function Mini({ tints, clock }: { tints: readonly string[]; clock: { draw: ((t: number) => void) | null } }) {
+function Mini({ draw, tints, clock }: { draw: RadarKit['mini']; tints: readonly string[]; clock: { draw: ((t: number) => void) | null } }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  useEffect(() => { clock.draw = (t) => { if (ref.current) drawMini(ref.current, t, tints); }; clock.draw(1); return () => { clock.draw = null; }; }, [clock, tints]);
+  useEffect(() => { clock.draw = (t) => { if (ref.current) draw(ref.current, t, tints); }; clock.draw(1); return () => { clock.draw = null; }; }, [clock, draw, tints]);
   return <canvas className="mini" ref={ref} width={680} height={340} aria-hidden="true" />;
 }
 
-/** Labels of the parts: four in a column on each side, joined to their part by a line. */
+/** Labels of the parts. The line drawing has four on each side, all joined to their part; the detailed tent has one list, joined only where it matters. */
 const SIDES: readonly (readonly number[])[] = [[0, 2, 5, 4], [1, 3, 7, 6]];
-function Hologram({ tent, issues, w, onClose }: { tent: number; issues: IssueMap; w: W; onClose: () => void }) {
+const LIST: readonly (readonly number[])[] = [[0, 1, 2, 3, 4, 5, 6, 7]];
+function Hologram({ kit, tent, issues, w, onClose }: { kit: RadarKit; tent: number; issues: IssueMap; w: W; onClose: () => void }) {
   const { T, N, X, ar } = w;
-  const [apart, setApart] = useState(true);
+  const detailed = kit.id === 'detailed';
+  const sides = detailed ? LIST : SIDES;
+  const [apart, setApart] = useState(!detailed);
   const [pick, setPick] = useState(-1);
   const [failed, setFailed] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const scene = useRef<HoloTent | null>(null);
+  const scene = useRef<HoloScene | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const tags = useRef<(HTMLElement | null)[]>([]);
   const wires = useRef<(SVGPathElement | null)[]>([]);
   const d = useMemo(() => tentDetail(tent, issues), [tent, issues]);
   const tints = useMemo(() => d.parts.map((p) => PART_TINTS[p]), [d]);
   useEffect(() => {
-    let s: HoloTent;
+    let s: HoloScene;
     try {
-      s = new HoloTent(canvas.current!, {
-        shift: ar ? -.23 : .23, still: still(),
-        onFrame: (h) => SIDES.forEach((side, k) => side.forEach((i) => {
+      const shift = detailed ? .02 : .23;
+      s = new kit.Holo(canvas.current!, {
+        shift: ar ? -shift : shift, still: still(),
+        onFrame: (h) => sides.forEach((side, k) => side.forEach((i) => {
           const el = tags.current[i], wire = wires.current[i], a = h.anchor(i);
           if (!el || !wire || !a) return;
-          const x = k ? el.offsetLeft - 10 : el.offsetLeft + el.offsetWidth + 10, y = el.offsetTop + 22;
-          wire.setAttribute('d', `M${x} ${y}H${k ? x - 34 : x + 34}L${a[0].toFixed(1)} ${a[1].toFixed(1)}m-4 0a4 4 0 108 0 4 4 0 10-8 0`);
+          // The list stands at the start of the line, which is on the right in Arabic.
+          const left = detailed ? ar : k > 0, gap = left ? -1 : 1;
+          const x = left ? el.offsetLeft - 10 : el.offsetLeft + el.offsetWidth + 10, y = el.offsetTop + (detailed ? el.offsetHeight / 2 : 22);
+          wire.setAttribute('d', `M${x} ${y}H${x + gap * 34}L${a[0].toFixed(1)} ${a[1].toFixed(1)}m-4 0a4 4 0 108 0 4 4 0 10-8 0`);
         })),
       });
     } catch { setFailed(true); return; }
     scene.current = s;
     return () => { s.destroy(); scene.current = null; };
-  }, [ar]);
+  }, [ar, kit, detailed, sides]);
   useEffect(() => { scene.current?.setTints(tints); }, [tints, ar]);
   useEffect(() => { if (scene.current) { scene.current.apart = apart; scene.current.pick = pick; } }, [apart, pick, ar]);
   useEffect(() => {
@@ -134,23 +141,27 @@ function Hologram({ tent, issues, w, onClose }: { tent: number; issues: IssueMap
     window.addEventListener('keydown', key);
     return () => { window.removeEventListener('keydown', key); from?.focus?.(); };
   }, [onClose]);
+  /** On the detailed tent only the part in hand and the parts with an issue are joined to their label. */
+  const wireLight = (i: number) => (detailed ? (pick === i || (pick < 0 && d.parts[i] === 3) ? .9 : 0) : pick < 0 || pick === i ? .8 : .2);
+  const views: [string, boolean][] = detailed
+    ? [[T('Whole tent', 'الخيمة كاملة'), false], [T('Roof lifted', 'رفع السقف'), true]]
+    : [[T('Pulled apart', 'مفكّكة'), true], [T('Assembled', 'مجمّعة'), false]];
   const tracks: [string, number][] = [[T('Cahiziye', 'الجاهزية'), d.cahiziye], [T('Quality & quantity', 'الجودة والكمية'), d.quality], [T('Imtithal', 'الامتثال'), d.imtithal]];
   return (
     <div className="holo" ref={box} role="dialog" aria-modal="true" aria-label={w.tent(tent)} tabIndex={-1}>
-      <canvas ref={canvas} role="img" aria-label={T('Line drawing of the tent and its eight parts. Drag to turn, scroll to zoom.', 'رسم خطي للخيمة وأجزائها الثمانية. اسحب للتدوير ومرّر للتكبير.')} />
+      <canvas ref={canvas} role="img" aria-label={detailed ? T('3D model of the tent and its eight parts. Drag to turn, scroll to zoom.', 'نموذج ثلاثي الأبعاد للخيمة وأجزائها الثمانية. اسحب للتدوير ومرّر للتكبير.') : T('Line drawing of the tent and its eight parts. Drag to turn, scroll to zoom.', 'رسم خطي للخيمة وأجزائها الثمانية. اسحب للتدوير ومرّر للتكبير.')} />
       {failed && <p className="nogl">{T('3D view is not available on this device', 'العرض ثلاثي الأبعاد غير متاح على هذا الجهاز')}</p>}
-      <svg className="wires" aria-hidden="true">{PARTS.map((_, i) => <path key={i} ref={(el) => { wires.current[i] = el; }} stroke={tints[i]} opacity={pick < 0 || pick === i ? .8 : .2} fill="none" strokeWidth="1.2" />)}</svg>
-      <div className="tags">
-        {SIDES.map((side, k) => side.map((i, row) => (
-          <button key={i} type="button" dir={ar ? 'rtl' : 'ltr'} ref={(el) => { tags.current[i] = el; }} className={k ? 'r' : 'l'} style={{ ...c(tints[i]), top: 210 + row * 168, opacity: pick < 0 || pick === i ? 1 : .4 }} onPointerEnter={() => setPick(i)} onPointerLeave={() => setPick(-1)} onFocus={() => setPick(i)} onBlur={() => setPick(-1)}>
+      <svg className="wires" aria-hidden="true">{PARTS.map((_, i) => <path key={i} ref={(el) => { wires.current[i] = el; }} stroke={tints[i]} opacity={wireLight(i)} fill="none" strokeWidth="1.2" />)}</svg>
+      <div className={detailed ? 'tags list' : 'tags'}>
+        {sides.map((side, k) => side.map((i, row) => (
+          <button key={i} type="button" dir={ar ? 'rtl' : 'ltr'} ref={(el) => { tags.current[i] = el; }} className={detailed ? (d.parts[i] ? '' : 'fine') : k ? 'r' : 'l'} style={{ ...c(tints[i]), top: detailed ? 176 + row * 62 : 210 + row * 168, opacity: detailed || pick < 0 || pick === i ? 1 : .4 }} onPointerEnter={() => setPick(i)} onPointerLeave={() => setPick(-1)} onFocus={() => setPick(i)} onBlur={() => setPick(-1)}>
             <b>{X(PARTS[i].name)}</b><span>{X(PART_STATES[d.parts[i]])}</span>
           </button>
         )))}
       </div>
       <div className="hh"><h2>{w.tent(tent)}</h2><p>{w.place(tent)}{T(', ', '، ')}{X(SECTOR_NAMES[locate(tent).sector])}</p></div>
       <div className="seg" role="group" aria-label={T('View', 'العرض')}>
-        <button type="button" aria-pressed={apart} onClick={() => setApart(true)}>{T('Pulled apart', 'مفكّكة')}</button>
-        <button type="button" aria-pressed={!apart} onClick={() => setApart(false)}>{T('Assembled', 'مجمّعة')}</button>
+        {views.map(([name, v]) => <button key={name} type="button" aria-pressed={apart === v} onClick={() => setApart(v)}>{name}</button>)}
       </div>
       <aside>
         <p className="big">{N(d.overall)}<small>{N('%')}</small><span>{T('overall', 'الإجمالي')}</span></p>
@@ -165,7 +176,7 @@ function Hologram({ tent, issues, w, onClose }: { tent: number; issues: IssueMap
   );
 }
 
-export function RadarScreen({ onView, ...shell }: ShellProps & { onView: (view: TentsView) => void }) {
+export function RadarScreen({ kit, onView, ...shell }: ShellProps & { kit: RadarKit; onView: (view: TentsView) => void }) {
   const w = useWords(shell.lang);
   const { T, N, X, ar } = w;
   const sector = Math.max(0, SECTORS.indexOf(shell.sector));
@@ -190,7 +201,7 @@ export function RadarScreen({ onView, ...shell }: ShellProps & { onView: (view: 
   const spot = mode === 'target' ? shown : locked;
 
   const canvas = useRef<HTMLCanvasElement>(null);
-  const field = useRef<RadarField | null>(null);
+  const field = useRef<RadarMap | null>(null);
   const names = useRef<(HTMLElement | null)[]>([]);
   const pins = useRef(new Map<number, HTMLElement>());
   const sight = useRef<HTMLButtonElement>(null);
@@ -202,21 +213,21 @@ export function RadarScreen({ onView, ...shell }: ShellProps & { onView: (view: 
   useEffect(() => { live.current = { spot, sector, ar, mode }; });
 
   useEffect(() => {
-    let f: RadarField;
+    let f: RadarMap;
     try {
-      f = new RadarField(canvas.current!, {
+      f = new kit.Map(canvas.current!, {
         still: still(), onPick: setOpen, onHover: setHover, onShot: setFilmed,
         onFrame: (s) => {
           const { spot: on, sector: sec, ar: a, mode: m } = live.current;
           const clear = (p: readonly number[] | null) => (p && p[0] > 400 && p[0] < 1520 && p[1] > 86 && p[1] < 860 ? p : null);
-          names.current.forEach((el, i) => { const [x, z] = regionAt(i); put(el, i >> 2 === sec && s.act < 0 && s.boot > 2.2 && m !== 'street' ? clear(s.project(x, 0, z + (i % 4 > 1 ? 34 : -34))) : null); });
+          names.current.forEach((el, i) => { const [x, z] = regionAt(i); put(el, i >> 2 === sec && s.act < 0 && s.boot > 2.2 && s.wide && m !== 'street' ? clear(s.project(x, 0, z + (i % 4 > 1 ? 34 : -34))) : null); });
           pins.current.forEach((el, i) => { const t = SHARED[i], o = SHARED_TYPES[t.type].o; put(el, clear(s.project(t.x, o.eave + o.rise + 2, t.z))); });
           const at = on >= 0 ? tentAt(on) : null;
           put(sight.current, at && clear(s.project(at[0], 1.8, at[1])));
           const h = s.hover >= 0 ? tentAt(s.hover) : null;
           put(tip.current, h && s.project(h[0], 4, h[1]));
           const [qx, qz] = SECTOR_AT[sec];
-          put(qibla.current, clear(s.project(qx, 0, qz - 305)));
+          put(qibla.current, s.wide ? clear(s.project(qx, 0, qz - 305)) : null);
           if (bearing.current) { const v = String(Math.floor(s.bearing)).padStart(3, '0'); bearing.current.textContent = a ? arabic(v) : v; }
           clock.draw?.(s.t);
         },
@@ -224,12 +235,12 @@ export function RadarScreen({ onView, ...shell }: ShellProps & { onView: (view: 
     } catch { setFailed(true); return; }
     field.current = f;
     return () => { f.destroy(); field.current = null; };
-  }, [clock]);
-  useEffect(() => { field.current?.setData([...issues.keys()], ar); }, [issues, ar]);
-  useEffect(() => { field.current?.power(sector); }, [sector]);
-  useEffect(() => { const f = field.current; if (f) { f.tour = tour; f.go(mode, region, aim); } }, [mode, region, aim, tour, sector]);
-  useEffect(() => { if (field.current) field.current.group = group; }, [group]);
-  useEffect(() => { if (field.current) field.current.paused = open >= 0; }, [open]);
+  }, [clock, kit]);
+  useEffect(() => { field.current?.setData([...issues.keys()], ar); }, [issues, ar, kit]);
+  useEffect(() => { field.current?.power(sector); }, [sector, kit]);
+  useEffect(() => { const f = field.current; if (f) { f.tour = tour; f.go(mode, region, aim); } }, [mode, region, aim, tour, sector, kit]);
+  useEffect(() => { if (field.current) field.current.group = group; }, [group, kit]);
+  useEffect(() => { if (field.current) field.current.paused = open >= 0; }, [open, kit]);
   useEffect(() => {
     if (open >= 0) return;
     const held = new Set<string>();
@@ -257,7 +268,7 @@ export function RadarScreen({ onView, ...shell }: ShellProps & { onView: (view: 
       <div dir={ar ? 'rtl' : 'ltr'} className={`scr ${ar ? 'rtl' : ''}`}>
         <GpmHeader {...shell} active="camp" />
         <main>
-          <canvas ref={canvas} className="map" role="img" aria-label={T('Radar map of the tents. Drag to turn, scroll to zoom, arrow keys to move, click a tent to open it.', 'خريطة رادارية للخيام. اسحب للتدوير ومرّر للتكبير واستخدم الأسهم للتحريك واضغط على خيمة لفتحها.')} />
+          <canvas key={kit.id} ref={canvas} className="map" role="img" aria-label={T('Radar map of the tents. Drag to turn, scroll to zoom, arrow keys to move, click a tent to open it.', 'خريطة رادارية للخيام. اسحب للتدوير ومرّر للتكبير واستخدم الأسهم للتحريك واضغط على خيمة لفتحها.')} />
           <div className="veil" aria-hidden="true" />
           {failed && <p className="nogl">{T('3D view is not available on this device', 'العرض ثلاثي الأبعاد غير متاح على هذا الجهاز')}</p>}
 
@@ -282,7 +293,7 @@ export function RadarScreen({ onView, ...shell }: ShellProps & { onView: (view: 
             <span className={`tip${hover >= 0 && hover !== spot ? '' : ' off'}`} ref={tip}>{hover >= 0 && <span dir={ar ? 'rtl' : 'ltr'}><b>{w.tent(hover)}</b> {X(STATES[stateOf(hover, issues)])}</span>}</span>
           </div>
 
-          <ViewSwitch view="radar" lang={shell.lang} onView={onView} />
+          <ViewSwitch view={kit.id} lang={shell.lang} onView={onView} />
           <nav className="left" aria-label={T('Regions and shared areas', 'المناطق والمرافق المشتركة')}>
             <h1>{X(region >= 0 ? REGIONS[region].name : SECTOR_NAMES[sector])}</h1>
             <Dial key={sector} w={w} sector={sector} value={ready} region={region} />
@@ -304,7 +315,7 @@ export function RadarScreen({ onView, ...shell }: ShellProps & { onView: (view: 
               <button type="button" className="tgt" onClick={() => setOpen(shown)} aria-label={T(`Open ${w.tent(shown)}`, `فتح ${w.tent(shown)}`)}>
                 <span className="tl"><b>{w.tent(shown)}</b><span dir="ltr">{w.fix(shown)}</span></span>
                 <span className="pl">{w.place(shown)}</span>
-                <Mini tints={tints} clock={clock} />
+                <Mini draw={kit.mini} tints={tints} clock={clock} />
                 <span key={shown} className="ti">{X(issue.title)}</span>
                 <span className="st">{X(STATUS[issue.status])}{T(', ', '، ')}{X(issue.contractor)}</span>
               </button>
@@ -327,7 +338,7 @@ export function RadarScreen({ onView, ...shell }: ShellProps & { onView: (view: 
           </div>
           <div className="news"><div>{[...NEWS, ...NEWS].map(([t, when], i) => <span key={i} aria-hidden={i >= NEWS.length}><b>{X(t)}</b>{X(when)}</span>)}</div></div>
         </main>
-        {open >= 0 && <Hologram key={open} tent={open} issues={issues} w={w} onClose={close} />}
+        {open >= 0 && <Hologram key={open} kit={kit} tent={open} issues={issues} w={w} onClose={close} />}
       </div>
     </Stage>
   );

@@ -118,6 +118,12 @@
 .sc-radar .rtl .tags .r{left:1652px}
 .sc-radar .tags b{font:600 20px/26px var(--hud);color:#fff}
 .sc-radar .tags span{font-size:15px;line-height:22px;color:var(--c)}
+.sc-radar .list button{inset-inline-start:48px;justify-content:center;width:236px;height:54px;padding-inline-start:16px;background:linear-gradient(var(--c),var(--c)) 0 50%/3px 34px no-repeat}
+.sc-radar .rtl .list button{background-position:100% 50%}
+.sc-radar .list b{font-size:18px;line-height:23px}
+.sc-radar .list span{font-size:14px;line-height:19px}
+.sc-radar .list .fine span{color:var(--mute)}
+.sc-radar .list button:hover b,.sc-radar .list button:focus b{color:var(--c)}
 .sc-radar .seg{position:absolute;bottom:40px;inset-inline-start:48px;display:flex;gap:4px}
 .sc-radar .seg button{height:46px;padding:0 20px;font:500 16px/24px var(--hud);color:#A9C8D8}
 .sc-radar .seg button[aria-pressed=true]{color:#02131C;background:var(--ice);clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px)}

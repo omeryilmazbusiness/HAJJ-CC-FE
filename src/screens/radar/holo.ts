@@ -1,5 +1,6 @@
 /** One tent as a hologram: its eight parts drawn with lines, together or pulled apart. */
-import { Glow, Pace, LINE_FN, LINE_FS, LINE_IN, Lines, lookAt, mul, perspective, program, type Mat, type Prog, type V3 } from './gl';
+import { LINE_FN, LINE_FS, LINE_IN, program, type Mat, type Prog, type V3 } from './gl';
+import { HoloScene, projector, type HoloOptions } from './holoScene';
 
 export type Seg = readonly [number, number, number, number, number, number, number];
 const W = 3, L = 4.6, E = 2.15, H = 3.95;
@@ -83,32 +84,13 @@ export const TENT: readonly Seg[] = (() => {
   return out;
 })();
 
-export class HoloTent {
-  t = 0;
-  apart = true;
-  /** Part under the pointer, or -1. */
-  pick = -1;
-  private gl: WebGL2RenderingContext;
-  private glow: Glow;
+export class HoloTent extends HoloScene {
+  protected base = '#1B9FD8';
   private prog: Prog;
-  private lines: Lines;
-  private tints = new Float32Array(27);
-  private open = 0;
-  private yaw = -.62;
-  private pitch = .36;
-  private dist = 23.5;
-  private hold = 0;
-  private vp: Mat = new Float32Array(16);
-  private raf = 0;
-  private pace = new Pace();
-  private last = 0;
-  private off: (() => void)[] = [];
 
-  constructor(private cv: HTMLCanvasElement, private opt: { shift: number; still: boolean; onFrame: (h: HoloTent) => void }) {
-    const gl = cv.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
-    if (!gl) throw new Error('webgl2');
-    this.gl = gl;
-    this.glow = new Glow(gl);
+  constructor(cv: HTMLCanvasElement, opt: HoloOptions) {
+    super(cv, opt, false);
+    const { gl } = this;
     this.prog = program(gl, `${LINE_IN}uniform vec3 off[9],tint[9];uniform float open,pick,T,draw,still;out vec4 vc;${LINE_FN}
 void main(){int k=int(m.x);vec3 p=a,q=b;float al=.8,wd=1.5;
   if(k==8){float s=m.z*T*(1.-still);mat2 r=mat2(cos(s),-sin(s),sin(s),cos(s));p.xz=r*p.xz;q.xz=r*q.xz;al=m.w;wd=1.2;}
@@ -117,68 +99,23 @@ void main(){int k=int(m.x);vec3 p=a,q=b;float al=.8,wd=1.5;
     if(pick>-.5){if(abs(m.x-pick)<.5){al+=.7;wd=2.1;}else al*=.35;}
     float e=clamp((draw-m.y)*14.,0.,1.);q=mix(p,q,e);al*=step(.001,e);al+=(1.-smoothstep(0.,.09,draw-m.y))*2.*step(m.y,draw);}
   vc=vec4(tint[k],al);line(p,q,wd);}`, LINE_FS);
-    this.lines = new Lines(gl);
     const out: number[] = [];
     TENT.forEach((s, i) => out.push(...s.slice(1), s[0], i / TENT.length, 0, 0));
-    // The projector under the tent: turning rings, marks and rays of light.
-    const circle = (r: number, n: number, spin: number, al: number, on: (i: number) => boolean) => { for (let i = 0; i < n; i++) if (on(i)) { const a = (i / n) * 6.28319, c = ((i + 1) / n) * 6.28319; out.push(Math.cos(a) * r, -1.5, Math.sin(a) * r, Math.cos(c) * r, -1.5, Math.sin(c) * r, 8, 0, spin, al); } };
-    circle(7.2, 120, .05, .55, () => true);
-    circle(7.7, 120, -.09, .9, (i) => i % 40 < 22);
-    circle(6.3, 90, .14, .4, (i) => i % 9 < 5);
-    circle(4.4, 72, -.2, .3, (i) => i % 24 < 18);
-    for (let i = 0; i < 180; i++) { const a = (i / 180) * 6.28319, r = i % 15 ? 7.02 : 6.75; out.push(Math.cos(a) * r, -1.5, Math.sin(a) * r, Math.cos(a) * 7.2, -1.5, Math.sin(a) * 7.2, 8, 0, .05, .5); }
+    projector(out, -1.5, (spin, al) => [8, 0, spin, al]);
+    // Rays of light from the stand to the corners.
     for (const [x, z] of [[-W, L], [W, L], [W, -L], [-W, -L]]) out.push(x * .2, -1.5, z * .2, x, -.75, z, 8, 0, 0, .25);
     this.lines.set(out);
-    this.listen();
-    if (opt.still) { this.open = 1; this.t = 4; }
-    this.raf = requestAnimationFrame(this.tick);
+    this.start();
   }
-  setTints(c: readonly string[]) { [...c, '#1B9FD8'].forEach((x, i) => [1, 3, 5].forEach((k, j) => { this.tints[i * 3 + j] = (parseInt(x.slice(k, k + 2), 16) / 255) ** 1.7; })); }
-  private listen() {
-    let from: [number, number] | null = null;
-    const on = <K extends keyof HTMLElementEventMap>(k: K, f: (e: HTMLElementEventMap[K]) => void) => { this.cv.addEventListener(k, f, { passive: false }); this.off.push(() => this.cv.removeEventListener(k, f)); };
-    on('pointerdown', (e) => { from = [e.clientX, e.clientY]; this.cv.setPointerCapture(e.pointerId); });
-    on('pointermove', (e) => { if (!from) return; this.yaw -= (e.clientX - from[0]) * .006; this.pitch = Math.max(-.05, Math.min(1.5, this.pitch + (e.clientY - from[1]) * .005)); from = [e.clientX, e.clientY]; this.hold = 1; });
-    on('pointerup', () => { from = null; });
-    on('pointercancel', () => { from = null; });
-    on('wheel', (e) => { e.preventDefault(); this.dist = Math.max(5, Math.min(36, this.dist * Math.exp(e.deltaY * .001))); });
-  }
-  anchor(i: number): V3 | null {
-    const a = ANCHORS[i], o = APART[i], m = this.vp, [x, y, z] = [0, 1, 2].map((k) => a[k] + o[k] * this.open);
-    const w = m[3] * x + m[7] * y + m[11] * z + m[15];
-    if (w < .3) return null;
-    return [((m[0] * x + m[4] * y + m[8] * z + m[12]) / w * .5 + .5) * this.cv.clientWidth, (.5 - (m[1] * x + m[5] * y + m[9] * z + m[13]) / w * .5) * this.cv.clientHeight, w];
-  }
-  private tick = (now: number) => {
-    this.raf = requestAnimationFrame(this.tick);
-    if (this.pace.skip(now)) return;
-    const dt = Math.min(this.pace.scale < 1 ? .15 : .05, (now - (this.last || now)) / 1000);
-    this.last = now;
-    if (!document.hidden) this.frame(dt);
-  };
-  frame(dt: number) {
+  protected at(i: number) { return [0, 1, 2].map((k) => ANCHORS[i][k] + APART[i][k] * this.open) as V3; }
+  protected middle() { return 1.35 + this.open * .55; }
+  protected draw(vp: Mat, _: V3, w: number, h: number) {
     const { gl, opt } = this;
-    if (!opt.still) this.t += dt;
-    const goal = this.apart && this.t > 1.5 ? 1 : 0;
-    this.open += (goal - this.open) * (opt.still ? 1 : 1 - Math.exp(-dt * 2.6));
-    const b = this.cv.getBoundingClientRect();
-    const r = Math.min(window.devicePixelRatio || 1, 2400 / Math.max(1, b.width)) * this.pace.scale;
-    const w = Math.max(2, Math.round(b.width * r)), h = Math.max(2, Math.round(b.height * r));
-    if (this.cv.width !== w || this.cv.height !== h) { this.cv.width = w; this.cv.height = h; }
-    const yaw = this.yaw + (this.hold || opt.still ? 0 : Math.sin(this.t * .23) * .2);
-    const cy = 1.35 + this.open * .55, cp = Math.cos(this.pitch);
-    const eye: V3 = [Math.sin(yaw) * cp * this.dist, cy + Math.sin(this.pitch) * this.dist, Math.cos(yaw) * cp * this.dist];
-    const P = perspective(.62, w / h, .3, 200);
-    // Moves the picture aside for the panel, without turning it.
-    P[8] = opt.shift;
-    this.vp = mul(P, lookAt(eye, [0, cy, 0]));
-    this.glow.begin(w, h);
-    gl.clearColor(.0025, .0065, .012, 1);
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    this.glow.begin(w, h, [.0025, .0065, .012]);
     gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
     const { p, u } = this.prog;
     gl.useProgram(p);
-    gl.uniformMatrix4fv(u('VP'), false, this.vp);
+    gl.uniformMatrix4fv(u('VP'), false, vp);
     gl.uniform2f(u('px'), w / 2, h / 2);
     gl.uniform3fv(u('off'), new Float32Array([...APART.flat(), 0, 0, 0]));
     gl.uniform3fv(u('tint'), this.tints);
@@ -186,9 +123,7 @@ void main(){int k=int(m.x);vec3 p=a,q=b;float al=.8,wd=1.5;
     gl.uniform1f(u('draw'), Math.min(1.2, this.t / 1.5));
     this.lines.draw();
     this.glow.end(this.t, Math.max(0, .8 - this.t * 1.6), .85);
-    opt.onFrame(this);
   }
-  destroy() { cancelAnimationFrame(this.raf); this.off.forEach((f) => f()); this.gl.getExtension('WEBGL_lose_context')?.loseContext(); }
 }
 
 /** The small turning tent of the target panel, on a plain 2D canvas. */

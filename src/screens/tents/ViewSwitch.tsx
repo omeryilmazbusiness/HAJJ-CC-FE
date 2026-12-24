@@ -1,10 +1,11 @@
 import './viewSwitch.css';
 import type { ShellProps } from '../../dc/types';
 
-/** The two pictures of the camps: the radar display and the realistic 3D map. */
-export type TentsView = 'radar' | 'real';
+/** The pictures of the camps: the radar display, the same display with detailed models and a drone, and the realistic 3D map. */
+export type TentsView = 'radar' | 'detailed' | 'real';
 const VIEWS: { id: TentsView; en: string; ar: string }[] = [
   { id: 'radar', en: 'Radar', ar: 'رادار' },
+  { id: 'detailed', en: 'Detailed', ar: 'تفصيلي' },
   { id: 'real', en: 'Realistic', ar: 'واقعي' },
 ];
 
