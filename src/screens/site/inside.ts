@@ -7,10 +7,14 @@ import { STRIDE } from './mesh';
 import { INST, LIT, NUMBER, PAINT, SHADE } from './shaders';
 import { PART, doorsOf, fullTent, mapTent, topOf, type Model } from './tents';
 
+interface Pose { x: number; y: number; z: number; d: number; yaw: number; pitch: number }
 export type TentViewName = 'exterior' | 'open' | 'interior' | 'plan';
 const VIEWS: TentViewName[] = ['exterior', 'open', 'interior', 'plan'];
 export interface Dim { key: 'width' | 'length' | 'wall' | 'top' | 'bedW' | 'bedL' | 'aisle' | 'corridor' | 'door'; a: V3; b: V3; m: number }
-export interface TentOptions { holo: boolean; still: boolean; onFrame: (v: TentScene) => void }
+export interface TentOptions { holo: boolean; still: boolean; onFrame: (v: TentScene) => void; /** The tour went on to this view by itself. */ onTurn: (v: TentViewName) => void }
+/** What the tour shows in turn, and for how many seconds. */
+const TOUR: { view: TentViewName; len: number }[] = [{ view: 'exterior', len: 9 }, { view: 'interior', len: 11 }, { view: 'plan', len: 8 }];
+const mix = (a: number, b: number, k: number) => a + (b - a) * k, ease = (k: number) => k * k * (3 - 2 * k);
 
 /** The measures of a tent, taken from its plan. */
 export function dimsOf(tent: Tent): Dim[] {
@@ -39,7 +43,9 @@ export class TentScene {
   t = 0; view: TentViewName = 'exterior'; dims = false; part = -1; bad = -1; paused = false; ar = false;
   tent!: Tent; model!: Model; dimList: Dim[] = [];
   yaw = .6; pitch = .5; d = 20; private goal = { yaw: .6, pitch: .5, d: 20, x: 0, y: 1.2, z: 0 }; private at: V3 = [0, 1.2, 0]; private fov = .6;
-  private open = 0; private show = 0; private idle = 0;
+  private open = 0; private show = 0;
+  /** The tour: whether it runs, the seconds spent in this view, and the light, which dips where it cuts to the next view. */
+  private touring = false; private leg = 0; lamp = 1; private base: Pose = { x: 0, y: 0, z: 0, d: 0, yaw: 0, pitch: 0 }; private stroll: [number, number] = [0, 0];
   private gl: WebGL2RenderingContext; private film?: Film; private glow?: Glow; private shadow?: Shadow; private body: Prog; private cast: Prog; private line: Prog; private floor: Prog;
   private vao: WebGLVertexArrayObject | null = null; private bufs: WebGLBuffer[] = []; private n = 0; private near: Near[] = []; private marks: Lines; private none: WebGLVertexArrayObject; private glyphs: WebGLTexture; private lamps = new Float32Array(96); private lampN = 0;
   private vp: Mat = new Float32Array(16); private raf = 0; private last = 0; private pace = new Pace(); private off: (() => void)[] = []; private walk = [0, 0]; private solid: Item[] = [];
@@ -122,13 +128,40 @@ void main(){int m=int(vK.x+.5),pt=int(vK.y+.5);vec3 N=normalize(vN),V=normalize(
     this.dimList = dimsOf(t); this.kept = ''; this.setView(this.view, true);
   }
   setView(v: TentViewName, now = false) {
-    const same = v === this.view && !now; this.view = v; const t = this.tent?.tpl; if (!t || same) return; const g = this.goal, R = Math.hypot(t.w, t.l), mina = t.w < 9; this.idle = 0;
+    const same = v === this.view && !now; this.view = v; const t = this.tent?.tpl; if (!t || same) return; const g = this.goal, R = Math.hypot(t.w, t.l), mina = t.w < 9; this.leg = 0;
     if (v === 'exterior') Object.assign(g, { x: 0, y: 1.4, z: 0, d: R * 1.45 + (mina ? 4 : 2), yaw: .62, pitch: .34 }); else if (v === 'open') Object.assign(g, { x: 0, y: -.2, z: 0, d: R * 1.5 + 4.2, yaw: .5, pitch: .92 }); else if (v === 'plan') Object.assign(g, { x: .2, y: 0, z: .2, d: Math.max(t.l + 3.4, (t.w + 4.4) / (this.w / this.h)) / (2 * Math.tan(.14)), yaw: 0, pitch: 1.5707 });
-    else { const [x, z, yaw] = this.start(); Object.assign(g, { x, y: 1.62, z, d: 0, yaw, pitch: -.13 }); }
-    if (now || this.opt.still || v === 'interior') this.jump();
+    else { const [x, z, yaw] = this.start(); Object.assign(g, { x, y: 1.62, z, d: 0, yaw, pitch: -.13 }); this.stroll = this.ahead(x, z, yaw); }
+    this.base = { ...g }; if (this.touring) this.direct();
+    if (now || this.touring || this.opt.still || v === 'interior') this.jump();
     if (now) this.show = this.opt.still ? 1 : 0;
   }
   private jump() { const g = this.goal; Object.assign(this, { yaw: g.yaw, pitch: g.pitch, d: g.d }); this.at = [g.x, g.y, g.z]; this.fov = this.view === 'interior' ? 1.12 : this.view === 'plan' ? .28 : .6; this.open = this.view === 'exterior' ? 0 : 1; }
+  /** Starts the tour, or goes on with it from the view on the screen; false leaves the picture as it stands. */
+  tour(on: boolean) {
+    if (on === this.touring) return; this.touring = on; const g = this.goal;
+    if (!on) { Object.assign(g, { x: this.at[0], y: this.at[1], z: this.at[2], d: this.d, yaw: this.yaw, pitch: this.pitch }); return; }
+    if (!this.stop) { this.next(0); return; }
+    if (!this.leg) { this.direct(); this.jump(); return; }
+    // The short way round, however often the tent was turned by hand.
+    this.yaw = this.base.yaw + Math.atan2(Math.sin(this.yaw - this.base.yaw), Math.cos(this.yaw - this.base.yaw));
+  }
+  private get stop() { return TOUR.find((s) => s.view === this.view); }
+  /** How much of the time of this view has passed, from 0 to 1. */
+  get passed() { return this.stop ? Math.min(1, this.leg / this.stop.len) : 0; }
+  private next(i: number) { const v = TOUR[i % TOUR.length].view; this.setView(v); this.opt.onTurn(v); }
+  /** The camera of the tour: round the outside, a walk through the room, then slowly down on the plan. */
+  private direct() {
+    const g = this.goal, b = this.base, k = this.passed, e = ease(k);
+    if (this.view === 'exterior') Object.assign(g, b, { yaw: mix(b.yaw - .75, b.yaw + .5, k), pitch: mix(.52, .2, e), d: b.d * mix(1.3, .84, e) });
+    else if (this.view === 'interior') Object.assign(g, b, { x: b.x + this.stroll[0] * e, z: b.z + this.stroll[1] * e, yaw: b.yaw + .5 * Math.sin(k * Math.PI * 1.5), pitch: mix(-.2, -.06, e) });
+    else if (this.view === 'plan') Object.assign(g, b, { d: b.d * mix(1.12, 1, ease(Math.min(1, k * 2))) });
+  }
+  /** The longest free walk from here that keeps the room in view. */
+  private ahead(x: number, z: number, yaw: number): [number, number] {
+    let best: [number, number] = [0, 0], top = 0;
+    for (let i = -9; i <= 9; i++) { const a = yaw + i * .17, dx = -Math.sin(a), dz = -Math.cos(a); let l = 0; while (l < 3.2 && this.free(x + dx * (l + .2), z + dz * (l + .2))) l += .1; const s = l * (.45 + Math.cos(i * .17)); if (s > top) { top = s; best = [dx * l, dz * l]; } }
+    return best;
+  }
   /** Where a visitor stands first: on free floor, with the longest view over the room. */
   private start(): [number, number, number] {
     const t = this.tent.tpl!; let best: [number, number, number] = [0, 0, 0], far = -1;
@@ -137,11 +170,11 @@ void main(){int m=int(vK.x+.5),pt=int(vK.y+.5);vec3 N=normalize(vN),V=normalize(
   }
   private free(x: number, z: number) { const t = this.tent.tpl!, m = .22, X = x + t.w / 2, Y = z + t.l / 2; return X > .35 && Y > .35 && X < t.w - .35 && Y < t.l - .35 && !this.solid.some((i) => X > i[1] - m && X < i[1] + i[3] + m && Y > i[2] - m && Y < i[2] + i[4] + m); }
   steer(right: number, fwd: number) { this.walk = [right, fwd]; }
-  zoom(k: number) { this.idle = -8; if (this.view === 'interior') this.fov = Math.max(.35, Math.min(1.3, this.fov * k)); else this.goal.d = Math.max(3, Math.min(this.view === 'plan' ? 140 : 70, this.goal.d * k)); }
+  zoom(k: number) { if (this.view === 'interior') this.fov = Math.max(.35, Math.min(1.3, this.fov * k)); else this.goal.d = Math.max(3, Math.min(this.view === 'plan' ? 140 : 70, this.goal.d * k)); }
   private listen() {
     const { cv } = this, on = <K extends keyof HTMLElementEventMap>(k: K, f: (e: HTMLElementEventMap[K]) => void) => { cv.addEventListener(k, f, { passive: false }); this.off.push(() => cv.removeEventListener(k, f)); }; let from: [number, number] | null = null;
     on('pointerdown', (e) => { from = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); }); on('pointerup', () => { from = null; }); on('pointercancel', () => { from = null; }); on('contextmenu', (e) => e.preventDefault());
-    on('pointermove', (e) => { if (!from) return; const dx = e.clientX - from[0], dy = e.clientY - from[1], g = this.goal; from = [e.clientX, e.clientY]; this.idle = -8; if (this.view === 'plan') { const k = this.d * .00028; g.x -= dx * k; g.z -= dy * k; } else if (this.view === 'interior') { g.yaw += dx * .0034 * this.fov; g.pitch = Math.max(-1.3, Math.min(1.3, g.pitch + dy * .0034 * this.fov)); } else { g.yaw -= dx * .006; g.pitch = Math.max(.04, Math.min(1.5, g.pitch + dy * .005)); } });
+    on('pointermove', (e) => { if (!from) return; const dx = e.clientX - from[0], dy = e.clientY - from[1], g = this.goal; from = [e.clientX, e.clientY]; if (this.view === 'plan') { const k = this.d * .00028; g.x -= dx * k; g.z -= dy * k; } else if (this.view === 'interior') { g.yaw += dx * .0034 * this.fov; g.pitch = Math.max(-1.3, Math.min(1.3, g.pitch + dy * .0034 * this.fov)); } else { g.yaw -= dx * .006; g.pitch = Math.max(.04, Math.min(1.5, g.pitch + dy * .005)); } });
     on('wheel', (e) => { e.preventDefault(); this.zoom(Math.exp(e.deltaY * .001)); });
   }
   get w() { return this.cv.clientWidth || 1; }
@@ -152,16 +185,17 @@ void main(){int m=int(vK.x+.5),pt=int(vK.y+.5);vec3 N=normalize(vN),V=normalize(
   hold() { cancelAnimationFrame(this.raf); }
   private tick = (now: number) => { this.raf = requestAnimationFrame(this.tick); if (this.pace.skip(now)) return; const dt = Math.min(this.pace.scale < 1 ? .15 : .05, (now - (this.last || now)) / 1000); this.last = now; if (!this.paused && !document.hidden) this.frame(dt); };
   frame(dt: number) {
-    if (!this.vao) return; const g = this.goal, k = this.opt.still ? 1 : 1 - Math.exp(-dt * 3.2), inn = this.view === 'interior'; this.t += dt; this.idle += dt; this.show = Math.min(1, this.show + dt / 1.5);
+    if (!this.vao) return; const g = this.goal, k = this.opt.still ? 1 : 1 - Math.exp(-dt * 3.2), inn = this.view === 'interior'; this.t += dt; this.show = Math.min(1, this.show + dt / 1.5);
     if (inn && (this.walk[0] || this.walk[1])) { const s = Math.sin(g.yaw), c = Math.cos(g.yaw), v = 1.7 * dt, x = g.x + (this.walk[0] * c - this.walk[1] * s) * v, z = g.z + (-this.walk[0] * s - this.walk[1] * c) * v; if (this.free(x, g.z)) g.x = x; if (this.free(g.x, z)) g.z = z; }
     else if (this.view === 'plan' && (this.walk[0] || this.walk[1])) { g.x += this.walk[0] * dt * 5; g.z -= this.walk[1] * dt * 5; }
-    if (!this.opt.still && this.idle > 0 && (this.view === 'exterior' || this.view === 'open')) g.yaw += dt * .07;
+    if (this.touring && this.stop) { this.leg += dt; if (this.leg >= this.stop.len) this.next(TOUR.indexOf(this.stop) + 1); else this.direct(); }
+    const left = this.touring && this.stop ? Math.min(1, .06 + this.leg / .6, Math.max(0, (this.stop.len - this.leg) / .4)) : 1; this.lamp = this.touring ? left : Math.min(1, this.lamp + dt * 3);
     this.yaw += (g.yaw - this.yaw) * (inn ? Math.min(1, k * 2.4) : k); this.pitch += (g.pitch - this.pitch) * (inn ? Math.min(1, k * 2.4) : k); this.d += (g.d - this.d) * k; this.at = [this.at[0] + (g.x - this.at[0]) * k, this.at[1] + (g.y - this.at[1]) * k, this.at[2] + (g.z - this.at[2]) * k];
     if (!inn) this.fov += ((this.view === 'plan' ? .28 : .6) - this.fov) * k; this.open += ((this.view === 'exterior' ? 0 : 1) - this.open) * k;
     this.draw(); this.opt.onFrame(this);
   }
   /** Sets the camera directly, for films. */
-  pose(at: V3, yaw: number, pitch: number, d: number, fov?: number) { Object.assign(this.goal, { x: at[0], y: at[1], z: at[2], yaw, pitch, d }); this.jump(); if (fov) this.fov = fov; this.idle = -99; }
+  pose(at: V3, yaw: number, pitch: number, d: number, fov?: number) { Object.assign(this.goal, { x: at[0], y: at[1], z: at[2], yaw, pitch, d }); this.jump(); if (fov) this.fov = fov; }
   private draw() {
     const { gl, cv } = this, k = this.pace.scale * Math.min(2, window.devicePixelRatio * (cv.getBoundingClientRect().width / this.w || 1)), w = Math.max(2, Math.round(this.w * k)), h = Math.max(2, Math.round(this.h * k)); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
     const t = this.tent.tpl!, holo = this.opt.holo, view = VIEWS.indexOf(this.view), s = Math.sin(this.yaw), c = Math.cos(this.yaw), cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
@@ -179,7 +213,7 @@ void main(){int m=int(vK.x+.5),pt=int(vK.y+.5);vec3 N=normalize(vN),V=normalize(
     if (!holo) { gl.uniform3fv(u('lamps'), this.lamps); gl.uniform1i(u('lampN'), this.lampN); gl.uniform3fv(u('kinds'), KIND_TINT); }
     inst(); if (!holo) others(); if (holo) { this.glow!.solid(false); this.glow!.edges(); }
     if (this.dims && view !== 2) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.depthMask(false); gl.disable(gl.DEPTH_TEST); const q = use(this.line); gl.uniform2f(q('px'), w / 2, h / 2); gl.uniform3fv(q('tint'), holo ? [1, .74, .3] : [1.1, .72, .2]); const keep = this.dimList.map((d) => this.shows(d)); gl.bindVertexArray(null); this.drawDims(keep); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND); }
-    if (holo) this.glow!.end(this.t, this.show < .3 ? .4 : 0, 1, 1); else this.film!.end(this.t, 1);
+    if (holo) this.glow!.end(this.t, this.show < .3 ? .4 : 0, 1, this.lamp); else this.film!.end(this.t, this.lamp);
   }
   private kept = '';
   private drawDims(keep: boolean[]) {

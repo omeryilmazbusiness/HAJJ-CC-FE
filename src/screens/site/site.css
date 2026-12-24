@@ -204,6 +204,9 @@
 .sc-site .rule{margin-top:auto!important;font-size:14px;line-height:20px;color:var(--mute)}
 .sc-site .seg{position:absolute;bottom:28px;inset-inline-start:44px;display:flex;align-items:center;gap:4px}
 .sc-site .seg i{width:1px;height:26px;margin-inline:10px;background:rgba(var(--line),.25)}
+.sc-site .seg .vw{position:relative}
+.sc-site .seg.on .vw[aria-pressed=true]::after{content:'';position:absolute;inset:auto 10px 5px;height:3px;border-radius:2px;background:currentColor;transform:scaleX(var(--leg,0));transform-origin:left}
+.sc-site .rtl .seg.on .vw[aria-pressed=true]::after{transform-origin:right}
 .sc-site .seg button:disabled{cursor:default}
 .sc-site .seg button:disabled:not([aria-pressed=true]){opacity:.4}
 .sc-site .hint{margin-inline-start:14px;font-size:14px;color:#D5E6EF;text-shadow:0 1px 8px rgb(var(--bg))}
