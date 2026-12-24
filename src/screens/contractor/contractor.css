@@ -8,7 +8,6 @@
 .sc-contractor main button:focus-visible,.sc-contractor .cqr:focus-visible,.sc-contractor .cpx:focus-visible{outline:1px solid rgba(56,189,248,.7);outline-offset:2px}
 @keyframes contractor-rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 @keyframes contractor-fade{from{opacity:0}to{opacity:1}}
-@keyframes contractor-pop{from{opacity:0;transform:translateY(20px) scale(.97)}to{opacity:1;transform:none}}
 @keyframes contractor-rot{to{transform:rotate(360deg)}}
 @keyframes contractor-mq{to{transform:translateX(-50%)}}
 @keyframes contractor-mqR{to{transform:translateX(50%)}}
@@ -155,8 +154,8 @@
 
 /* detail popup */
 .sc-contractor .cp{position:absolute;inset:0;z-index:80;display:flex;align-items:center;justify-content:center}
-.sc-contractor .cpbd{position:absolute;inset:0;background:rgba(4,8,16,.66);backdrop-filter:blur(6px);animation:contractor-fade .25s ease-out both}
-.sc-contractor .cpc{position:relative;width:640px;max-height:92%;padding:30px 36px 36px;border-radius:22px;outline:0;overflow:hidden auto;background:linear-gradient(180deg,#0E1526,#0A1020);box-shadow:0 30px 80px rgba(0,0,0,.55);animation:contractor-pop .4s var(--ez) both}
+.sc-contractor .cpbd{position:absolute;inset:0;background:rgba(4,8,16,.74)}
+.sc-contractor .cpc{position:relative;width:640px;max-height:92%;padding:30px 36px 36px;border-radius:22px;outline:0;overflow:hidden auto;background:linear-gradient(180deg,#0E1526,#0A1020);box-shadow:0 30px 80px rgba(0,0,0,.55)}
 .sc-contractor .cpg{position:absolute;top:-90px;inset-inline-end:-60px;width:260px;height:260px;border-radius:50%;background:radial-gradient(closest-side,color-mix(in srgb,var(--c) 20%,transparent),transparent);pointer-events:none}
 .sc-contractor .cph{position:relative;display:flex;align-items:center;gap:12px;font-size:13px;line-height:18px}
 .sc-contractor .cpk{display:inline-flex;align-items:center;gap:8px;font-weight:600;color:#CBD5E1}

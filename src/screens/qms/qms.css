@@ -43,7 +43,7 @@
 .sc-qms .qft:hover{color:#F1F5F9}
 .sc-qms .qft.on{color:#38BDF8}
 .sc-qms .qfb{position:fixed;inset:0}
-.sc-qms .qfm{position:absolute;top:52px;inset-inline-end:0;width:400px;display:grid;gap:18px;padding:24px 28px;border-radius:16px;background:#0D1322;box-shadow:0 24px 60px rgba(0,0,0,.6);animation:qms-rise .25s var(--ez) both}
+.sc-qms .qfm{position:absolute;top:52px;inset-inline-end:0;width:400px;display:grid;gap:18px;padding:24px 28px;border-radius:16px;background:#0D1322;box-shadow:0 24px 60px rgba(0,0,0,.6)}
 .sc-qms .qfm>div{display:flex;flex-wrap:wrap;gap:2px 20px}
 .sc-qms .qfm span{width:100%;font-size:12px;line-height:16px;font-weight:500;color:var(--mut)}
 .sc-qms .qfm button{height:32px;font-size:14px;font-weight:600;color:#94A3B8}

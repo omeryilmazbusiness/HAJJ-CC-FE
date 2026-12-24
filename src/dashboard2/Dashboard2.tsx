@@ -4,6 +4,7 @@ import './dashboard2.css';
 import { Stage } from '../dc/Stage';
 import type { ShellProps } from '../dc/types';
 import { GpmHeader } from '../shell/GpmHeader';
+import { Soft } from '../shell/Soft';
 import { CompanyLogo } from '../screens/contractor/logos';
 import { useIssues } from '../screens/qms/issues';
 import { PRIORITY, STATUS } from '../screens/qms/ui';
@@ -232,8 +233,8 @@ export function Dashboard2(shell: ShellProps) {
             {holo && <div className="scan" aria-hidden="true"><i /></div>}
           </div>
         </main>
-        {open >= 0 && <TentDetail key={open} tent={open} holo={holo} issues={issues} w={w} onClose={closeTent} />}
-        {shownFault && <FaultPopup fault={shownFault} contractor={firmOf(shownFault)} w={w} onLocate={() => { setOpenFault(-1); pickTent(shownFault.tent); }} onClose={closeFault} />}
+        <Soft>{open >= 0 && <TentDetail key={open} tent={open} holo={holo} issues={issues} w={w} onClose={closeTent} />}</Soft>
+        <Soft>{shownFault && <FaultPopup fault={shownFault} contractor={firmOf(shownFault)} w={w} onLocate={() => { setOpenFault(-1); pickTent(shownFault.tent); }} onClose={closeFault} />}</Soft>
       </div>
     </Stage>
   );

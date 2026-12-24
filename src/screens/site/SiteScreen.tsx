@@ -7,6 +7,7 @@ import './site.css';
 import { Stage } from '../../dc/Stage';
 import type { ShellProps } from '../../dc/types';
 import { GpmHeader } from '../../shell/GpmHeader';
+import { Soft } from '../../shell/Soft';
 import { useIssues } from '../qms/issues';
 import { ViewSwitch, type TentsView } from '../tents/ViewSwitch';
 import { MODES, SiteMapView, useSiteView } from './SiteMapView';
@@ -126,7 +127,7 @@ export function SiteScreen({ view: look, onView, start = {}, ...shell }: ShellPr
           <div className="news"><div>{[...NEWS, ...NEWS].map(([a, b], i) => <span key={i} aria-hidden={i >= NEWS.length}><b>{X(a)}</b>{X(b)}</span>)}</div></div>
           <p className="src" dir="ltr">© OpenStreetMap contributors, Overture Maps. Heights: SRTM</p>
         </main>
-        {open >= 0 && <TentDetail key={open} tent={open} holo={holo} issues={issues} w={w} first={first.view} firstDims={first.dims} firstPart={first.part} firstTab={first.tab} onScene={first.onTent} onClose={close} />}
+        <Soft>{open >= 0 && <TentDetail key={open} tent={open} holo={holo} issues={issues} w={w} first={first.view} firstDims={first.dims} firstPart={first.part} firstTab={first.tab} onScene={first.onTent} onClose={close} />}</Soft>
       </div>
     </Stage>
   );

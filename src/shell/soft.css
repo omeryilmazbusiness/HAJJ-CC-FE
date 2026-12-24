@@ -1,0 +1,26 @@
+/* One movement for all windows, menus and screens: in slowly with a long soft end, out a little faster. Only opacity and transform move, so the graphics card does it alone. */
+:root{--soft:cubic-bezier(.32,.72,0,1);--soft-out:cubic-bezier(.4,0,.6,1)}
+.soft{display:contents}
+@keyframes soft-in{from{opacity:0}}
+@keyframes soft-out{to{opacity:0}}
+@keyframes soft-pop{from{opacity:0;transform:translateY(16px) scale(.975)}}
+@keyframes soft-sink{to{opacity:0;transform:translateY(8px) scale(.985)}}
+@keyframes soft-drop{from{opacity:0;transform:translateY(-8px) scale(.98)}}
+@keyframes soft-lift{to{opacity:0;transform:translateY(-5px) scale(.985)}}
+
+/* windows: the shade, then the window */
+.soft :is(.popbg,.mbpb,.tkpbd,.cpbd){animation:soft-in .45s ease-out backwards}
+.soft :is(.popc,.mbpc,.tkpc,.cpc){animation:soft-pop .55s var(--soft) backwards}
+.soft[data-leaving] :is(.popbg,.mbpb,.tkpbd,.cpbd){animation:soft-out .3s var(--soft-out) both}
+.soft[data-leaving] :is(.popc,.mbpc,.tkpc,.cpc){animation:soft-sink .28s var(--soft-out) both}
+
+/* menus */
+.soft>:is(.gh-menu,.mbfm,.qfm,.spdd){animation:soft-drop .32s var(--soft) backwards;transform-origin:50% 0}
+.soft[data-leaving]>:is(.gh-menu,.mbfm,.qfm,.spdd){animation:soft-lift .2s var(--soft-out) both}
+
+/* screens: the header stays, what is under it changes */
+.soft header.gph+*{animation:soft-in .5s ease-out backwards}
+.soft[data-leaving][data-leaving] header.gph+*,.soft[data-leaving] header.gph+.soft>main{animation:soft-out .2s var(--soft-out) both}
+.soft>main{animation:soft-in .4s ease-out backwards}
+.soft[data-leaving]>main{animation:soft-out .2s var(--soft-out) both}
+@media (prefers-reduced-motion:reduce){.soft *{animation:none!important}}

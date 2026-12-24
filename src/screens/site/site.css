@@ -18,8 +18,6 @@
 @keyframes site-grow{from{stroke-dashoffset:1}}
 @keyframes site-mq{to{transform:translateX(-50%)}}
 @keyframes site-mqR{to{transform:translateX(50%)}}
-@keyframes site-on{0%{opacity:0;clip-path:inset(49.6% 0)}45%{opacity:1;clip-path:inset(49.6% 0)}}
-@keyframes site-pop{from{opacity:0;transform:translateY(18px) scale(.98)}}
 .sc-site .spin{transform-box:view-box;transform-origin:center;animation:site-spin 40s linear infinite}
 
 /* names over the scene */
@@ -155,10 +153,11 @@
 
 /* one tent */
 .sc-site .pop{position:absolute;inset:56px 0 0;z-index:60;display:flex;align-items:center;justify-content:center;outline:0}
-.sc-site .popbg{position:absolute;inset:0;background:rgba(4,8,16,.74);animation:site-in .25s}
-.sc-site .popc{position:relative;width:1760px;height:948px;overflow:hidden;border-radius:22px;background:rgb(var(--bg));box-shadow:0 30px 80px rgba(0,0,0,.55);animation:site-pop .45s cubic-bezier(.22,1,.36,1)}
-.sc-site.holo .popc{width:100%;height:100%;border-radius:0;box-shadow:none;animation:site-on .55s cubic-bezier(.3,0,.1,1)}
-.sc-site .popc canvas{position:absolute;inset:0;width:calc(100% - 420px);height:100%;cursor:grab;touch-action:none}
+.sc-site .popbg{position:absolute;inset:0;background:rgba(4,8,16,.74)}
+.sc-site .popc{position:relative;width:1760px;height:948px;overflow:hidden;border-radius:22px;background:rgb(var(--bg));box-shadow:0 30px 80px rgba(0,0,0,.55)}
+.sc-site.holo .popc{width:100%;height:100%;border-radius:0;box-shadow:none}
+.sc-site .popc canvas{opacity:0;transition:opacity .7s ease-out;position:absolute;inset:0;width:calc(100% - 420px);height:100%;cursor:grab;touch-action:none}
+.sc-site .popc canvas.on{opacity:1}
 .sc-site .popc .labs{inset:0 420px 0 0}
 .sc-site .rtl .popc canvas{left:420px}
 .sc-site .rtl .popc .labs{inset:0 0 0 420px}
