@@ -1,7 +1,7 @@
 /** One tent, true to its plan: from outside, with the roof off, from inside, and as a measured plan. */
 import { KIND_ORDER, TENTS, type Item, type Tent } from './data';
 import { Glow, LINE_FN, LINE_FS, LINE_IN, Lines, Pace, lookAt, mul, perspective, program, type Mat, type Prog, type V3 } from './gl';
-import { Film, Shadow, glyphStrip, ortho } from './film';
+import { Film, Shadow, glyphStrip, noise, ortho } from './film';
 import { floorOf } from './land';
 import { STRIDE } from './mesh';
 import { INST, LIT, NUMBER, PAINT, SHADE } from './shaders';
@@ -52,7 +52,7 @@ export class TentScene {
 
   constructor(private cv: HTMLCanvasElement, readonly opt: TentOptions) {
     const gl = cv.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' }); if (!gl) throw new Error('webgl2');
-    this.gl = gl; const holo = opt.holo; this.none = gl.createVertexArray()!; this.marks = new Lines(gl); this.glyphs = glyphStrip(gl);
+    this.gl = gl; const holo = opt.holo; this.none = gl.createVertexArray()!; this.marks = new Lines(gl); this.glyphs = glyphStrip(gl); if (!holo) { gl.activeTexture(gl.TEXTURE3); noise(gl); gl.activeTexture(gl.TEXTURE0); }
     if (holo) this.glow = new Glow(gl, true); else { this.film = new Film(gl); this.shadow = new Shadow(gl, 2048); }
     const CUT = `uniform int view;uniform vec4 size,grid;uniform float open;uniform vec3 eye;
 // What stands in the way when the roof is off: roof, near walls and what hangs on them.
@@ -81,7 +81,7 @@ void main(){int m=int(vK.x+.5),pt=int(vK.y+.5);vec3 N=normalize(vN),d=eye-vW,V=n
   c+=vec3(.75,.96,1.)*label(m)*.55*(own&&view==0?1.:0.);
   c+=vec3(.3,.9,1.)*smoothstep(.35,0.,top-vW.y)*step(show,.995);
   if(!own)c*=.3;float ed=own?(m==6||m==27?.1:.62):.2;if(red)ed=-1.;
-  o=vec4(c,1.);s=vec4(N.xz,length(d),ed);}`)
+  o=vec4(c,1.);s=vec4(N.x*.5+.5,N.z*.5+.5,ed*.2+.5,1.);}`)
       : program(gl, vs, `in vec3 vN,vL,vW,vM;flat in vec4 vI;flat in vec2 vK,vA;out vec4 o;uniform float T,part,bad;uniform vec3 SUN,kinds[6],lamps[32];uniform int lampN;${CUT}${PAINT}${SHADE}${NUMBER}${DIG}
 void main(){int m=int(vK.x+.5),pt=int(vK.y+.5);vec3 N=normalize(vN),V=normalize(eye-vW);bool back=dot(N,V)<0.;if(back)N=-N;bool own=vI.z>=0.;if(own&&cut(m,pt,vL,vM))discard;
   // Neighbours between the viewer and the tent are taken down to their floor.
@@ -198,23 +198,24 @@ void main(){int m=int(vK.x+.5),pt=int(vK.y+.5);vec3 N=normalize(vN),V=normalize(
   /** Sets the camera directly, for films. */
   pose(at: V3, yaw: number, pitch: number, d: number, fov?: number) { Object.assign(this.goal, { x: at[0], y: at[1], z: at[2], yaw, pitch, d }); this.jump(); if (fov) this.fov = fov; }
   private draw() {
-    const { gl, cv } = this, k = this.sharp, w = Math.max(2, Math.round(this.w * k)), h = Math.max(2, Math.round(this.h * k)); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+    const { gl, cv } = this, W = Math.max(2, Math.round(this.w * this.sharp)), H = Math.max(2, Math.round(this.h * this.sharp)), w = Math.round(W * this.pace.scale), h = Math.round(H * this.pace.scale); if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
     const t = this.tent.tpl!, holo = this.opt.holo, view = VIEWS.indexOf(this.view), s = Math.sin(this.yaw), c = Math.cos(this.yaw), cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
     let eye: V3, look: V3; if (view === 2) { eye = [this.at[0], this.at[1], this.at[2]]; look = [eye[0] - s * cp, eye[1] + sp, eye[2] - c * cp]; } else { look = this.at; eye = [look[0] + s * cp * this.d, Math.max(.4, look[1] + sp * this.d), look[2] + c * cp * this.d]; }
-    this.vp = mul(perspective(this.fov, this.w / this.h, view === 2 ? .06 : Math.max(.3, this.d * .05), view === 2 ? 60 : this.d + 160), lookAt(eye, look, this.pitch > 1.5 ? [-s, 0, -c] : [0, 1, 0]));
+    const near = view === 2 ? .06 : Math.max(.3, this.d * .05), far = view === 2 ? 60 : this.d + 160;
+    this.vp = mul(perspective(this.fov, this.w / this.h, near, far), lookAt(eye, look, this.pitch > 1.5 ? [-s, 0, -c] : [0, 1, 0]));
     const dir: V3 = view === 0 ? [-.62, .56, .42] : [-.24, 1, .2], l = Math.hypot(...dir), sun = dir.map((v) => v / l) as V3; let SM: Mat = this.vp, soft = 0; const half = view === 0 ? Math.max(26, Math.hypot(t.w, t.l) * 1.5) : Math.hypot(t.w, t.l) * .6 + .6;
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
     const inst = () => { gl.bindVertexArray(this.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, this.n, 1); }, others = () => { if (view === 0) this.near.forEach((b) => { gl.bindVertexArray(b.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, b.n, b.count); }); };
     if (!holo) { SM = mul(ortho(half, half, 1, 120), lookAt([sun[0] * 60, sun[1] * 60, sun[2] * 60], [0, 0, 0])); soft = half * 2 / 2048; this.shadow!.begin(SM); gl.useProgram(this.cast.p); gl.uniformMatrix4fv(this.cast.u('VP'), false, SM); gl.uniform1i(this.cast.u('view'), view); gl.uniform1f(this.cast.u('wall'), t.wall_h); inst(); others(); this.shadow!.end(); this.film!.begin(w, h, view === 0 ? [.17, .17, .18] : [.008, .010, .014]); } else this.glow!.begin(w, h);
     const grid = [Math.max(1, this.model.panels.length / 2), 2];
-    const use = (p: Prog) => { const { u } = p; gl.useProgram(p.p); gl.uniformMatrix4fv(u('VP'), false, this.vp); gl.uniform3fv(u('eye'), eye); gl.uniform1f(u('T'), this.t); gl.uniform1i(u('view'), view); gl.uniform4f(u('size'), t.w, t.l, t.wall_h, topOf(t)); gl.uniform4f(u('grid'), grid[0], grid[1], 0, 0); gl.uniform1f(u('open'), this.open); if (!holo) { gl.uniform3fv(u('SUN'), sun); gl.uniformMatrix4fv(u('SM'), false, SM); gl.uniform1f(u('soft'), soft * (view === 0 ? 1 : 2.2)); gl.uniform1i(u('sun'), 2); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.shadow!.tex); gl.activeTexture(gl.TEXTURE0); } return u; };
+    const use = (p: Prog) => { const { u } = p; gl.useProgram(p.p); gl.uniformMatrix4fv(u('VP'), false, this.vp); gl.uniform3fv(u('eye'), eye); gl.uniform1f(u('T'), this.t); gl.uniform1i(u('view'), view); gl.uniform4f(u('size'), t.w, t.l, t.wall_h, topOf(t)); gl.uniform4f(u('grid'), grid[0], grid[1], 0, 0); gl.uniform1f(u('open'), this.open); if (!holo) { gl.uniform3fv(u('SUN'), sun); gl.uniformMatrix4fv(u('SM'), false, SM); gl.uniform1f(u('soft'), soft * (view === 0 ? 1 : 2.2)); gl.uniform1i(u('sun'), 2); gl.uniform1i(u('noise'), 3); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.shadow!.tex); gl.activeTexture(gl.TEXTURE0); } return u; };
     if (view !== 2) { const u = use(this.floor); gl.uniform1f(u('R'), 160); gl.uniform1f(u('y0'), view === 0 && !holo ? -.12 : -.31); gl.bindVertexArray(this.none); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
     if (holo) this.glow!.solid(true);
     const u = use(this.body); gl.uniform1f(u('part'), this.part); gl.uniform1f(u('bad'), this.bad); gl.uniform1f(u('peak'), t.ridge_h ? 0 : 1); gl.uniform1f(u('arab'), this.ar ? 1 : 0); gl.uniform1f(u('show'), 1 - (1 - this.show) ** 2); gl.uniform1i(u('glyphs'), 0); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.glyphs);
     if (!holo) { gl.uniform3fv(u('lamps'), this.lamps); gl.uniform1i(u('lampN'), this.lampN); gl.uniform3fv(u('kinds'), KIND_TINT); }
-    inst(); if (!holo) others(); if (holo) { this.glow!.solid(false); this.glow!.edges(); }
+    inst(); if (!holo) others(); if (holo) { this.glow!.solid(false); this.glow!.edges(near, far); }
     if (this.dims && view !== 2) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.depthMask(false); gl.disable(gl.DEPTH_TEST); const q = use(this.line); gl.uniform2f(q('px'), w / 2, h / 2); gl.uniform3fv(q('tint'), holo ? [1, .74, .3] : [1.1, .72, .2]); const keep = this.dimList.map((d) => this.shows(d)); gl.bindVertexArray(null); this.drawDims(keep); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND); }
-    if (holo) this.glow!.end(this.t, this.show < .3 ? .4 : 0, 1, this.lamp); else this.film!.end(this.t, this.lamp);
+    if (holo) this.glow!.end(this.t, this.lamp); else this.film!.end(this.t, this.lamp);
   }
   private kept = '';
   private drawDims(keep: boolean[]) {

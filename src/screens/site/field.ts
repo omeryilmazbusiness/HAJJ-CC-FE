@@ -1,7 +1,7 @@
 /** The camps at their real place and size: terrain, roads, neighbours and every tent, in three looks. */
 import { CAMPS, COUNTRIES, KIND_ORDER, PARCELS, TENTS, areaOf, areaWorld, countryOf, shorts, type Parcel, type Template } from './data';
 import { Glow, LINE_FN, LINE_FS, LINE_IN, Lines, Pace, lookAt, mul, perspective, program, strokes, type Mat, type Prog, type V3 } from './gl';
-import { Dissolve, Film, Shadow, glyphStrip, ortho, painted } from './film';
+import { Dissolve, Film, Shadow, glyphStrip, noise, ortho, painted } from './film';
 import { floorOf, land } from './land';
 import { MAT, Mesh, STRIDE } from './mesh';
 import { INST, LIT, NUMBER, PAINT, SHADE } from './shaders';
@@ -22,6 +22,9 @@ const SUN: V3 = [-.62, .56, .42];
 const hex = (c: string) => [1, 3, 5].map((i) => (parseInt(c.slice(i, i + 2), 16) / 255) ** 2.2);
 const KIND_REAL = ['#E9E6DF', '#2F7FC4', '#8A5A35', '#E0912F', '#4FA3A5', '#8A94A3'].flatMap(hex);
 const KIND_HOLO = ['#7FE3FF', '#6FA8FF', '#FFC27A', '#FFD66B', '#6FF2D8', '#6C8496'].flatMap(hex);
+
+const FAR = 14000;
+const TINTS = CAMPS.flatMap((_, i) => hex(COUNTRIES[countryOf(i)].color));
 
 interface Batch { vao: WebGLVertexArrayObject; n: number; count: number; inst?: WebGLBuffer; data?: Float32Array; kind: 'near' | 'far' | 'rest' | 'kit' | 'neighbour'; /** For the lanes: the camp they belong to. */ camp?: number }
 interface Scene { batches: Batch[]; earth: { vao: WebGLVertexArrayObject; n: number }; flat: { vao: WebGLVertexArrayObject; n: number }; lines: Lines; tents: number[] }
@@ -71,7 +74,7 @@ export class SiteMap {
   goal: Pose = { x: 0, z: 0, d: 3000, yaw: -.3, pitch: .8 };
   private gl: WebGL2RenderingContext; private film: Film; private glow: Glow; private shadow: Shadow;
   private solid: Record<'real' | 'holo', Prog>; private cast: Prog; private earth: Record<'real' | 'holo', Prog>; private flat: Record<'real' | 'holo', Prog>; private line: Prog; private sky: Prog; private wall: Prog; private none: WebGLVertexArrayObject;
-  private glyphs: WebGLTexture; private signs: WebGLTexture;
+  private glyphs: WebGLTexture; private signs: WebGLTexture; private specks: WebGLTexture;
   private scenes: (Scene | undefined)[] = [];
   private hot = new Set<number>();
   private vp: Mat = new Float32Array(16); private raf = 0; private last = 0; private pace = new Pace(); private off: (() => void)[] = []; private seen = true; private steerBy = [0, 0];
@@ -83,7 +86,7 @@ export class SiteMap {
     if (!gl) throw new Error('webgl2');
     this.gl = gl; this.look = opt.look;
     this.film = new Film(gl); this.glow = new Glow(gl, true); this.shadow = new Shadow(gl, 2048); this.mix = new Dissolve(gl); this.none = gl.createVertexArray()!;
-    this.glyphs = glyphStrip(gl);
+    this.glyphs = glyphStrip(gl); this.specks = noise(gl);
     this.signs = painted(gl, 2048, 640, (c) => CAMPS.forEach((k, i) => { const x = (i % 5) * 409.6 + 204.8, y = Math.floor(i / 5) * 80 + 41; c.font = '600 46px Inter,system-ui,sans-serif'; c.fillText(`${k.code}  ${COUNTRIES[countryOf(i)].name[0].split(',')[0]}`, x, y, 390); }));
     const vs = `${INST}uniform mat4 VP;uniform float on[40],grow;GROW out vec3 vN,vL,vW,vM;flat out vec4 vI;flat out vec3 vK;
 void main(){vec3 q=p;q.y*=UP;vW=stand(q);vN=turn(n);vL=p;vM=n;vI=id;vK=vec3(k.x,on[int(sc.w+1.5)],sc.w);gl_Position=VP*vec4(vW,1.);}`;
@@ -121,7 +124,7 @@ void main(){int m=int(vK.x+.5);vec3 N=normalize(vN),d=eye-vW,V=normalize(d);floa
   if(own&&abs(vI.z-hov)<.5)c+=vec3(.12,.34,.4);
   c*=on;c=(c+t*g*.05*(own?1.:.25))*lightOn+vec3(.16,.7,1.)*f*(own?.35:.08)*lightOn;c*=exp(-max(D-haze,0.)/(haze*2.2));
   float ed=(own?.85:.3)*on*lightOn*(1.+.8*g)*smoothstep(haze*1.25,haze*.2,D);if(plain>.5)ed*=1.35;
-  o=vec4(c,1.);s=vec4(N.xz,D,(hot?-1.:1.)*ed);}`),
+  o=vec4(c,1.);s=vec4(N.x*.5+.5,N.z*.5+.5,(hot?-.2:.2)*ed+.5,1.);}`),
     };
     this.cast = program(gl, `${INST}uniform mat4 VP;void main(){gl_Position=VP*vec4(stand(p),1.);}`, 'out vec4 o;void main(){o=vec4(1.);}');
     const ev = 'layout(location=0) in vec3 p;layout(location=1) in vec3 n;uniform mat4 VP;out vec3 w,N0;void main(){w=p;N0=n;gl_Position=VP*vec4(p,1.);}';
@@ -368,14 +371,14 @@ void main(){vec3 p=a,q=b;vec2 c=(p.xz+q.xz)*.5;float w=mix(max(wave(c),rest*.55)
     }
     eye[1] = Math.max(eye[1], H(eye[0], eye[2]) + 1.7);
     const span = Math.hypot(eye[0] - look[0], eye[1] - look[1], eye[2] - look[2]), near = Math.max(.35, Math.min(40, span * .02)), up: V3 = p.pitch > 1.5 && !this.cam ? [-Math.sin(p.yaw), 0, -Math.cos(p.yaw)] : roll ? [Math.cos(p.yaw) * Math.sin(roll), Math.cos(roll), -Math.sin(p.yaw) * Math.sin(roll)] : [0, 1, 0];
-    const V = lookAt(eye, look, up); this.vp = mul(perspective(fov, this.w / this.h, near, 14000), V);
+    const V = lookAt(eye, look, up); this.vp = mul(perspective(fov, this.w / this.h, near, FAR), V);
     if (this.shift) for (let i = 0; i < 16; i += 4) this.vp[i] += this.shift * this.vp[i + 3];
-    this.drawn = [eye, look, span, fov, V]; this.paint(); if (this.cut < MELT) this.mix.draw(1 - this.cut / MELT);
+    this.near = near; this.drawn = [eye, look, span, fov, V]; this.paint(); if (this.cut < MELT) this.mix.draw(1 - this.cut / MELT);
     // The last picture of a shot is kept while it is still on the canvas; drawing it again would cost a frame.
     else if (this.cam && this.shot >= 0 && !this.kept && this.t + dt * 1.5 > this.shotAt + this.reel[this.shot].len) { this.mix.keep(this.cv.width, this.cv.height); this.kept = true; }
     this.opt.onFrame(this);
   }
-  private drawn: [V3, V3, number, number, Mat] | null = null; private kept = false;
+  private drawn: [V3, V3, number, number, Mat] | null = null; private kept = false; private near = 1;
   private paint() { this.draw(...this.drawn!); }
   /** The automatic view: a drone flies its loop of shots. */
   private film_(dt: number) {
@@ -396,8 +399,8 @@ void main(){vec3 p=a,q=b;vec2 c=(p.xz+q.xz)*.5;float w=mix(max(wave(c),rest*.55)
   }
 
   private draw(eye: V3, look: V3, span: number, fov: number, V: Mat) {
-    const { gl, cv } = this, k = this.sharp, w = Math.max(2, Math.round(this.w * k)), h = Math.max(2, Math.round(this.h * k));
-    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+    const { gl, cv } = this, W = Math.max(2, Math.round(this.w * this.sharp)), H = Math.max(2, Math.round(this.h * this.sharp)), w = Math.round(W * this.pace.scale), h = Math.round(H * this.pace.scale);
+    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
     const real = this.look === 'real', key = real ? 'real' : 'holo', sc = this.scene(this.sector), C = VIEW[this.sector], haze = Math.max(700, Math.min(5200, span * 1.15)), nearOn = span < 1100;
     const on = new Float32Array(40); on[0] = this.camp < 0 && this.country < 0 ? 1 : 0; CAMPS.forEach((_, i) => { on[i + 1] = this.camp >= 0 ? +(i === this.camp) : this.country >= 0 ? +COUNTRIES[this.country].camps.includes(i) : 1; });
     const e = Math.max(0, this.boot) / BOOT, reach = this.boot >= BOOT ? 9e4 : this.boot < 0 ? 0 : C.r * (.03 + e * e * 2.4), soft = this.calm % EVERY, pulse = this.opt.still || soft > RUN || this.calm < EVERY ? 9e4 : C.r * (.03 + (soft / RUN) ** 1.6 * 2.2);
@@ -414,29 +417,34 @@ void main(){vec3 p=a,q=b;vec2 c=(p.xz+q.xz)*.5;float w=mix(max(wave(c),rest*.55)
         this.cast_ = key; SM = mul(ortho(half, half, 1, half * 4 + 1600), lookAt([mid[0] + sun[0] * (half * 2 + 800), mid[1] + sun[1] * (half * 2 + 800), mid[2] + sun[2] * (half * 2 + 800)], mid));
         this.shadow.begin(SM); gl.useProgram(this.cast.p); gl.uniformMatrix4fv(this.cast.u('VP'), false, SM); paintAll(); this.shadow.end();
       }
-      this.film.begin(w, h, [.1, .12, .17]);
-    } else { this.glow.begin(w, h); }
+      this.glow.free(); this.film.begin(w, h, [.1, .12, .17]);
+    } else { this.film.free(); this.glow.begin(w, h); }
     const use = (p: Prog) => {
       const { u } = p; gl.useProgram(p.p); gl.uniformMatrix4fv(u('VP'), false, this.vp); gl.uniform3fv(u('eye'), eye); gl.uniform1f(u('haze'), haze); gl.uniform1fv(u('on'), on); gl.uniform1f(u('T'), this.t);
-      if (real) { gl.uniform3fv(u('SUN'), sun); gl.uniformMatrix4fv(u('SM'), false, SM); gl.uniform1f(u('soft'), softness); gl.uniform1i(u('sun'), 2); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.shadow.tex); }
+      if (real) { gl.uniform3fv(u('SUN'), sun); gl.uniformMatrix4fv(u('SM'), false, SM); gl.uniform1f(u('soft'), softness); gl.uniform1i(u('sun'), 2); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.shadow.tex); gl.uniform1i(u('noise'), 3); gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, this.specks); }
       else { gl.uniform2f(u('C'), C.x, C.z); gl.uniform1f(u('R'), C.r); gl.uniform1f(u('close'), Math.min(1, Math.max(0, (2200 - span) / 1200))); gl.uniform1f(u('S'), this.t / TURN * 6.28318); gl.uniform1f(u('boot'), reach); gl.uniform1f(u('rest'), this.rest); gl.uniform1f(u('pulse'), pulse); gl.uniform1f(u('still'), this.opt.still ? 1 : 0); gl.uniform1f(u('plain'), this.look === 'radar' ? 1 : 0); }
       return u;
     };
-    if (real) { const t = Math.tan(fov / 2), a = this.w / this.h, u = use(this.sky); gl.uniform3f(u('fx'), V[0] * t * a, V[4] * t * a, V[8] * t * a); gl.uniform3f(u('fy'), V[1] * t, V[5] * t, V[9] * t); const s = this.shift * t * a; gl.uniform3f(u('fz'), -V[2] - V[0] * s, -V[6] - V[4] * s, -V[10] - V[8] * s); gl.depthMask(false); gl.bindVertexArray(this.none); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.depthMask(true); }
-    const flush = Math.max(1, span * .004);
-    gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5 + Math.min(3, flush), 4 + flush * 8);
-    const ground = use(this.earth[key]), { grid } = land(this.sector); gl.uniform4f(ground('land'), grid.x, grid.z, grid.x + grid.s * (grid.nx - 1), grid.z + grid.s * (grid.nz - 1)); gl.bindVertexArray(sc.earth.vao); gl.drawElements(gl.TRIANGLES, sc.earth.n, gl.UNSIGNED_INT, 0);
-    gl.polygonOffset(.6, 1); use(this.flat[key]); gl.bindVertexArray(sc.flat.vao); gl.drawArrays(gl.TRIANGLES, 0, sc.flat.n); gl.disable(gl.POLYGON_OFFSET_FILL);
+    const ground = () => {
+      const flush = Math.max(1, span * .004);
+      gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(.6, 1); use(this.flat[key]); gl.bindVertexArray(sc.flat.vao); gl.drawArrays(gl.TRIANGLES, 0, sc.flat.n);
+      gl.polygonOffset(1.5 + Math.min(3, flush), 4 + flush * 8);
+      const u = use(this.earth[key]), { grid } = land(this.sector); gl.uniform4f(u('land'), grid.x, grid.z, grid.x + grid.s * (grid.nx - 1), grid.z + grid.s * (grid.nz - 1)); gl.bindVertexArray(sc.earth.vao); gl.drawElements(gl.TRIANGLES, sc.earth.n, gl.UNSIGNED_INT, 0); gl.disable(gl.POLYGON_OFFSET_FILL);
+    };
+    // Daylight is painted from the front to the back, so that nothing is worked out that the tents cover: tents, roads, ground, sky.
+    if (!real) ground();
     if (!real) this.glow.solid(true);
     const u = use(this.solid[key]); gl.uniform3fv(u('kinds'), real ? KIND_REAL : KIND_HOLO); gl.uniform1f(u('hov'), this.hover); gl.uniform1f(u('act'), this.act); gl.uniform1f(u('peak'), this.sector ? 1 : 0); gl.uniform1f(u('arab'), this.ar ? 1 : 0);
     gl.uniform1i(u('glyphs'), 0); gl.uniform1i(u('signs'), 1); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.glyphs); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.signs); gl.activeTexture(gl.TEXTURE0);
     paintAll();
-    if (!real) { this.glow.solid(false); this.glow.edges(); }
+    if (!real) this.glow.solid(false);
+    if (real) { ground(); const t = Math.tan(fov / 2), a = this.w / this.h, u = use(this.sky); gl.uniform3f(u('fx'), V[0] * t * a, V[4] * t * a, V[8] * t * a); gl.uniform3f(u('fy'), V[1] * t, V[5] * t, V[9] * t); const s = this.shift * t * a; gl.uniform3f(u('fz'), -V[2] - V[0] * s, -V[6] - V[4] * s, -V[10] - V[8] * s); gl.bindVertexArray(this.none); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+    if (!real) this.glow.edges(this.near, FAR);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.depthMask(false);
-    const l = use(this.line); gl.uniform1f(l('real'), real ? 1 : 0); gl.uniform2f(l('px'), w / 2, h / 2); gl.uniform3fv(l('tints'), CAMPS.flatMap((_, i) => hex(COUNTRIES[countryOf(i)].color))); sc.lines.draw();
+    const l = use(this.line); gl.uniform1f(l('real'), real ? 1 : 0); gl.uniform2f(l('px'), w / 2, h / 2); gl.uniform3fv(l('tints'), TINTS); sc.lines.draw();
     if (!real) for (const [at, q] of [[reach, 1], [pulse, .55]]) if (at > 1 && at < C.r * 2.4) { const o = use(this.wall); gl.uniform1f(o('at'), at); gl.uniform1f(o('power'), q * (1 - at / (C.r * 2.4))); gl.uniform1f(o('y0'), this.sector ? 30 : 18); gl.bindVertexArray(this.none); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 322); }
     gl.depthMask(true); gl.disable(gl.BLEND);
-    if (real) this.film.end(this.t); else this.glow.end(this.t, 0);
+    if (real) this.film.end(this.t); else this.glow.end(this.t);
   }
   destroy() { cancelAnimationFrame(this.raf); this.off.forEach((f) => f()); this.gl.getExtension('WEBGL_lose_context')?.loseContext(); }
 }

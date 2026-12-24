@@ -87,7 +87,7 @@ export class Glow {
   private last: Prog;
   private none: WebGLVertexArrayObject;
   private scene?: Target;
-  private depth: WebGLRenderbuffer | null = null;
+  private depth: WebGLTexture | null = null;
   private shape?: Target;
   private flat: WebGLFramebuffer;
   private edge: Prog;
@@ -99,33 +99,30 @@ export class Glow {
     this.outlines &&= this.float;
     this.none = gl.createVertexArray()!;
     this.flat = gl.createFramebuffer()!;
-    // Reads the shape picture (normal x and z, distance, strength) and lights the outlines and creases of solid models. Below zero the strength means red.
-    this.edge = program(gl, QUAD, `in vec2 uv;out vec4 o;uniform sampler2D s;
-void main(){ivec2 p=ivec2(gl_FragCoord.xy),m=textureSize(s,0)-1;vec4 c=texelFetch(s,p,0);float z=c.z>0.?1./c.z:0.,k=c.w,n=0.,l=0.,zz=z;
-for(int i=0;i<4;i++){ivec2 d=i==0?ivec2(1,0):i==1?ivec2(-1,0):i==2?ivec2(0,1):ivec2(0,-1);vec4 q=texelFetch(s,clamp(p+d,ivec2(0),m),0);float r=q.z>0.?1./q.z:0.;l+=r-z;zz=max(zz,r);if(abs(q.w)>abs(k))k=q.w;if(q.z>0.&&c.z>0.)n=max(n,length(q.xy-c.xy));}
-if(zz<=0.||k==0.)discard;float e=max(smoothstep(.22,.75,n)*.75,smoothstep(.012,.05,abs(l)/zz));o=vec4((k<0.?vec3(1.,.22,.28):vec3(.42,.86,1.))*e*abs(k),1.);}`);
+    // Reads the shape picture (normal x and z, strength) with the distances of the depth buffer and lights the outlines and creases of solid models. Below zero the strength means red.
+    this.edge = program(gl, QUAD, `in vec2 uv;out vec4 o;uniform sampler2D s;uniform highp sampler2D z;uniform vec2 far;
+void main(){ivec2 p=ivec2(gl_FragCoord.xy),m=textureSize(s,0)-1;vec4 c=texelFetch(s,p,0);bool on=c.a>0.;float y=on?mix(far.x,far.y,texelFetch(z,p,0).r):0.,k=on?(c.b-.5)*5.:0.,n=0.,l=0.,yy=y;
+for(int i=0;i<4;i++){ivec2 d=clamp(p+(i==0?ivec2(1,0):i==1?ivec2(-1,0):i==2?ivec2(0,1):ivec2(0,-1)),ivec2(0),m);vec4 q=texelFetch(s,d,0);float r=0.;if(q.a>0.){r=mix(far.x,far.y,texelFetch(z,d,0).r);float K=(q.b-.5)*5.;if(abs(K)>abs(k))k=K;if(on)n=max(n,length(q.xy-c.xy)*2.);}l+=r-y;yy=max(yy,r);}
+if(yy<=0.||abs(k)<.012)discard;float e=max(smoothstep(.22,.75,n)*.75,smoothstep(.012,.05,abs(l)/yy));o=vec4((k<0.?vec3(1.,.22,.28):vec3(.42,.86,1.))*e*abs(k),1.);}`);
     this.blur = program(gl, QUAD, 'in vec2 uv;out vec4 o;uniform sampler2D s;uniform vec2 d;void main(){vec3 c=texture(s,uv).rgb*.204;c+=(texture(s,uv+d*1.4).rgb+texture(s,uv-d*1.4).rgb)*.305;c+=(texture(s,uv+d*3.3).rgb+texture(s,uv-d*3.3).rgb)*.093;o=vec4(c,1.);}');
-    this.last = program(gl, QUAD, `in vec2 uv;out vec4 o;uniform sampler2D s,b,g;uniform float t,shake,amount,lamp;uniform vec2 px;
+    this.last = program(gl, QUAD, `in vec2 uv;out vec4 o;uniform sampler2D s,b,g;uniform float t,lamp,rows;uniform vec2 px;
 float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
 // Softens the steps of thin bright lines, which would crawl while the camera moves.
 vec3 calm(vec2 u,vec3 m){vec2 e=1./px;const vec3 W=vec3(.3,.59,.11);vec3 a=texture(s,u+vec2(-e.x,-e.y)*.5).rgb,b=texture(s,u+vec2(e.x,-e.y)*.5).rgb,c=texture(s,u+vec2(-e.x,e.y)*.5).rgb,d=texture(s,u+e*.5).rgb;
 float A=min(dot(a,W),1.),B=min(dot(b,W),1.),C=min(dot(c,W),1.),D=min(dot(d,W),1.),M=min(dot(m,W),1.),lo=min(M,min(min(A,B),min(C,D))),hi=max(M,max(max(A,B),max(C,D)));if(hi-lo<max(.02,hi*.1))return m;
 vec2 t=vec2(C+D-A-B,A+C-B-D);t=clamp(t/max(min(abs(t.x),abs(t.y)),.04),-4.,4.)*e;vec3 r=(texture(s,u+t*.17).rgb+texture(s,u-t*.17).rgb)*.5,q=r*.5+(texture(s,u+t*.5).rgb+texture(s,u-t*.5).rgb)*.25;float Q=min(dot(q,W),1.);return Q<lo||Q>hi?r:q;}
-void main(){vec2 u=uv,c=uv-.5;float row=floor(uv.y*46.);
-u.x+=(h(vec2(row,floor(t*24.)))-.5)*.05*shake*step(.62,h(vec2(row*1.7,floor(t*18.))));
-float ab=dot(c,c)*.0032+shake*.004;
-vec3 k=vec3(texture(s,u+c*ab).r,texture(s,u).g,texture(s,u-c*ab).b);
-k=mix(k,calm(u,k),step(shake,0.));k=max(k,0.);k+=(texture(b,u).rgb*.62+texture(g,u).rgb*.85)*amount;
+void main(){vec2 u=uv,c=uv-.5;float ab=dot(c,c)*.0032;
+vec3 m=texture(s,u).rgb,k=calm(u,m);k.r+=texture(s,u+c*ab).r-m.r;k.b+=texture(s,u-c*ab).b-m.b;
+k=max(k,0.);k+=texture(b,u).rgb*.62+texture(g,u).rgb*.85;
 k=1.-exp(-k*1.25);
-k*=.955+.045*sin(uv.y*px.y*2.094);
+k*=.955+.045*sin(uv.y*rows*2.094);
 k*=(1.-dot(c,c)*.75)*lamp;k+=(h(uv*px+fract(t))-.5)*.014;o=vec4(k,1.);}`);
   }
-  private make(w: number, h: number): Target {
+  private make(w: number, h: number, float = this.float): Target {
     const { gl } = this;
     const t = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, t);
-    if (this.float) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null);
-    else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    lightTexture(gl, w, h, float);
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
     const f = gl.createFramebuffer()!;
     gl.bindFramebuffer(gl.FRAMEBUFFER, f);
@@ -135,18 +132,18 @@ k*=(1.-dot(c,c)*.75)*lamp;k+=(h(uv*px+fract(t))-.5)*.014;o=vec4(k,1.);}`);
   begin(w: number, h: number, back: V3 = [.002, .004, .008]) {
     const { gl } = this;
     if (this.scene?.w !== w || this.scene.h !== h) {
-      [this.scene, this.shape, ...this.half].forEach((x) => { if (x) { gl.deleteTexture(x.t); gl.deleteFramebuffer(x.f); } });
-      gl.deleteRenderbuffer(this.depth);
+      this.free();
       this.half = [4, 4, 12, 12].map((k) => this.make(Math.max(1, Math.round(w / k)), Math.max(1, Math.round(h / k))));
       this.scene = this.make(w, h);
-      this.depth = gl.createRenderbuffer();
-      gl.bindRenderbuffer(gl.RENDERBUFFER, this.depth);
-      gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
-      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, this.depth);
+      this.depth = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, this.depth);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, w, h);
+      for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, this.depth, 0);
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.flat);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.scene.t, 0);
       if (this.outlines) {
-        this.shape = this.make(w, h);
+        this.shape = this.make(w, h, false);
         gl.bindFramebuffer(gl.FRAMEBUFFER, this.scene.f);
         gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, this.shape.t, 0);
       }
@@ -160,22 +157,26 @@ k*=(1.-dot(c,c)*.75)*lamp;k+=(h(uv*px+fract(t))-.5)*.014;o=vec4(k,1.);}`);
     gl.clear(gl.DEPTH_BUFFER_BIT);
     this.solid(false);
   }
+  /** Gives the memory of the pictures back until the next begin(). */
+  free() { const { gl } = this; [this.scene, this.shape, ...this.half].forEach((x) => { if (x) { gl.deleteTexture(x.t); gl.deleteFramebuffer(x.f); } }); gl.deleteTexture(this.depth); this.scene = this.shape = undefined; this.half = []; this.depth = null; }
   /** Whether what is drawn next leaves its shape for the outlines. */
   solid(on: boolean) { const { gl } = this; if (this.outlines) gl.drawBuffers([gl.COLOR_ATTACHMENT0, on ? gl.COLOR_ATTACHMENT1 : gl.NONE]); }
-  /** Adds the outlines of the solid models drawn so far. */
-  edges() {
+  /** Adds the outlines of the solid models drawn so far, seen by a camera with this depth range. */
+  edges(near: number, far: number) {
     const { gl } = this;
     if (!this.outlines) return;
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.flat);
     gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
-    gl.useProgram(this.edge.p); gl.uniform1i(this.edge.u('s'), 0);
+    gl.useProgram(this.edge.p); gl.uniform1i(this.edge.u('s'), 0); gl.uniform1i(this.edge.u('z'), 1); gl.uniform2f(this.edge.u('far'), 1 / near, 1 / far);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.depth);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.shape!.t);
     gl.bindVertexArray(this.none); gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.bindTexture(gl.TEXTURE_2D, null);
+    for (const k of [gl.TEXTURE1, gl.TEXTURE0]) { gl.activeTexture(k); gl.bindTexture(gl.TEXTURE_2D, null); }
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.scene!.f);
     gl.enable(gl.DEPTH_TEST);
   }
-  end(t: number, shake: number, amount = 1, lamp = 1) {
+  /** Puts the picture on the canvas, at its full size. */
+  end(t: number, lamp = 1) {
     const { gl, blur, last } = this;
     const s = this.scene!;
     gl.disable(gl.DEPTH_TEST);
@@ -195,15 +196,13 @@ k*=(1.-dot(c,c)*.75)*lamp;k+=(h(uv*px+fract(t))-.5)*.014;o=vec4(k,1.);}`);
     pass(s, a, 1, 0); pass(a, b, 0, 1); pass(b, a, 1.6, 0); pass(a, b, 0, 1.6);
     pass(b, c, 1, 0); pass(c, d, 0, 1); pass(d, c, 2, 0); pass(c, d, 0, 2);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.viewport(0, 0, s.w, s.h);
+    gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
     gl.useProgram(last.p);
     [s, b, d].forEach((x, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, x.t); });
     ['s', 'b', 'g'].forEach((n, i) => gl.uniform1i(last.u(n), i));
     gl.uniform1f(last.u('t'), t % 100);
-    gl.uniform1f(last.u('shake'), shake);
-    gl.uniform1f(last.u('amount'), amount);
     gl.uniform1f(last.u('lamp'), lamp);
-    gl.uniform2f(last.u('px'), s.w, s.h);
+    gl.uniform2f(last.u('px'), s.w, s.h); gl.uniform1f(last.u('rows'), gl.drawingBufferHeight);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 }
@@ -242,19 +241,25 @@ export function strokes(text: string, size: number, seg: (x0: number, y0: number
 }
 export const arabic = (s: string | number) => String(s).replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[+d]);
 
+/** Pixels a picture may have at most: every pixel of a 2560 by 1560 window. With the smaller formats this takes no more memory than 3 million did. */
+const MOST = 4e6;
 /**
- * Keeps the motion smooth on any graphics card. The picture gets coarser in small steps until frames come fast enough;
- * only when that does not help at all, as without a graphics card, are frames left out so that the page still answers.
+ * Keeps the motion smooth on any graphics card. The page always gets a picture as fine as the screen; when frames come
+ * late, the scene behind it is drawn up to 30% coarser and sharpened again. Later the full size gets another try. Only
+ * without a graphics card are frames left out, so that the page still answers.
  */
 export class Pace {
+  /** Share of the full size at which the scene is drawn. */
   scale = 1;
   private rest = 0;
   private last = 0;
   private drawn = 0;
   private sum = 0;
-  private count = -10;
+  private count = -20;
+  private late = 0;
   private before = 0;
-  private vain = 0;
+  private wait = 900;
+  private good = 0;
   private beat = 1 / 60;
   /** Whether to leave this frame out. */
   skip(now: number) {
@@ -262,22 +267,37 @@ export class Pace {
     this.last = now;
     // A long gap is a hidden tab, not a slow card.
     if (!this.rest && gap < 1500 && ++this.count > 0) this.sum += gap;
-    if (this.count >= 30 || this.sum > 1000) this.judge(this.sum / this.count);
+    if (this.count >= 40 || this.sum > 1200) this.judge(this.sum / this.count);
     if (now - this.drawn < this.rest) return true;
     this.drawn = now;
     return false;
   }
   private judge(ms: number) {
-    this.sum = 0; this.count = -6;
-    if (ms < 21) { this.before = 0; return; }
-    // Twice no gain: the screen or the processor sets the pace, not the size of the picture.
-    this.vain = this.before && ms > this.before * .94 ? this.vain + 1 : 0;
-    this.before = ms;
-    if (this.vain < 2 && this.scale > .5) this.scale = ms > 100 ? .5 : Math.max(.5, this.scale * .85);
-    else if (ms > 100) this.rest = 160;
+    const frames = this.count; this.sum = 0; this.count = 0;
+    if (ms < 24) {
+      this.late = 0; this.before = 0;
+      // Smooth for a while: try one step finer, each time after a longer wait.
+      if (this.scale < 1 && (this.good += frames) > this.wait) { this.good = 0; this.wait *= 3; this.scale = Math.min(1, this.scale / .88); }
+      return;
+    }
+    this.good = 0;
+    if (ms > 140) { this.rest = 160; return; }
+    // One bad stretch can be anything else that the computer is doing.
+    if (++this.late < 2) return;
+    if (!this.before) this.before = ms;
+    if (this.scale > .7) { this.late = 1; this.scale = Math.max(.7, this.scale * .88); return; }
+    // Even the coarsest scene did not help: something else sets the pace, so it goes back to full size and stays there for long.
+    if (ms > this.before * .95) { this.scale = 1; this.late = -600; this.before = 0; }
   }
   /** Seconds to move on in this frame: the running average, so that one late frame does not show as a jolt. */
   step(seconds: number) { return (this.beat += (Math.min(seconds, .16) - this.beat) * .1); }
-  /** Pixels of the picture for each unit of the page: sharp, but never more of them than a small graphics card can fill. */
-  sharpness(w: number, h: number, zoom: number) { return this.scale * Math.min(2, window.devicePixelRatio * zoom, Math.sqrt(3e6 / (w * h))); }
+  /** Pixels of the picture for each unit of the page. */
+  sharpness(w: number, h: number, zoom: number) { return Math.min(2, window.devicePixelRatio * zoom, Math.sqrt(MOST / (w * h))); }
 }
+/** Colours with room above white in four bytes a pixel, half of what the usual format takes. */
+export function lightTexture(gl: WebGL2RenderingContext, w: number, h: number, float: boolean) {
+  if (float) gl.texImage2D(gl.TEXTURE_2D, 0, gl.R11F_G11F_B10F, w, h, 0, gl.RGB, gl.UNSIGNED_INT_10F_11F_11F_REV, null); else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+}
+/** Sharpens a picture without halos: no pixel leaves the range of its neighbours. `k` is the strength. */
+export const CRISP = `vec3 crisp(sampler2D s,vec2 u,vec2 e,float k){vec3 m=texture(s,u).rgb,a=texture(s,u+vec2(e.x,0.)).rgb,b=texture(s,u-vec2(e.x,0.)).rgb,c=texture(s,u+vec2(0.,e.y)).rgb,d=texture(s,u-vec2(0.,e.y)).rgb;return clamp(m+(m-(a+b+c+d)*.25)*k,min(m,min(min(a,b),min(c,d))),max(m,max(max(a,b),max(c,d))));}
+`;

@@ -7,7 +7,8 @@ vec3 turn(vec3 v){v/=max(sc.xyz,vec3(1e-3));float c=cos(at.w),s=sin(at.w);return
 export const PAINT = `
 float h21(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
-float grain(vec2 p){return vn(p)*.5+vn(p*2.1+7.)*.3+vn(p*4.3+3.)*.2;}
+uniform sampler2D noise;
+float grain(vec2 p){return texture(noise,p/64.).r;}
 vec4 paint(int m,vec3 l,vec3 N){
   vec3 c=vec3(.8);float e=0.;
   if(m==0)c=vec3(.86,.85,.81)*(.97+.03*sin(l.x*9.+l.z*9.));
@@ -55,7 +56,7 @@ vec3 lit(vec3 tint,vec3 N,vec3 V,float tone,float y,float near){
 `;
 /** Shadow lookup with soft edges. */
 export const SHADE = `uniform highp sampler2DShadow sun;uniform mat4 SM;uniform float soft;
-float shade(vec3 w,vec3 N){vec4 q=SM*vec4(w+N*soft*1.4,1.);vec3 s=q.xyz/q.w*.5+.5;if(any(greaterThan(abs(s-.5),vec3(.5))))return 1.;float a=0.,x=1./float(textureSize(sun,0).x);for(int i=-1;i<2;i++)for(int j=-1;j<2;j++)a+=texture(sun,vec3(s.xy+vec2(i,j)*x*1.2,s.z-.0008));vec2 b=abs(s.xy-.5);return mix(a/9.,1.,smoothstep(.43,.5,max(b.x,b.y)));}
+float shade(vec3 w,vec3 N){vec4 q=SM*vec4(w+N*soft*1.4,1.);vec3 s=q.xyz/q.w*.5+.5;if(any(greaterThan(abs(s-.5),vec3(.5))))return 1.;float a=0.,x=1./float(textureSize(sun,0).x);for(int i=-1;i<2;i+=2)for(int j=-1;j<2;j+=2)a+=texture(sun,vec3(s.xy+vec2(i,j)*x*.9,s.z-.0008));vec2 b=abs(s.xy-.5);return mix(a/4.,1.,smoothstep(.43,.5,max(b.x,b.y)));}
 `;
 /** Tent numbers, drawn from a strip of digits: \`q\` runs from the middle of the number, one digit is one high. */
 export const NUMBER = `uniform sampler2D glyphs;uniform float arab;
