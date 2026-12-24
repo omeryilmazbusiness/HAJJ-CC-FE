@@ -30,6 +30,7 @@
 .sc-site.real .cl>span{border-radius:7px}
 .sc-site .cl:hover>span,.sc-site .cl.on>span{background-color:rgb(var(--bg));color:var(--c)}
 .sc-site .cl.on>span{font-size:20px;line-height:28px}
+.sc-site .cl.mk>span{color:var(--c);background-color:rgb(var(--bg));box-shadow:0 0 0 1.5px var(--c)}
 .sc-site .st>span{position:absolute;transform:translate(-50%,-50%);font-size:13px;line-height:18px;color:#EAF4FA;text-shadow:0 0 5px rgba(var(--bg),.9),0 0 2px rgb(var(--bg))}
 .sc-site .pin>span{position:absolute;transform:translate(-50%,-100%);display:grid;place-items:center;width:28px;height:28px;color:var(--c);background:rgba(var(--bg),.9);border-radius:50%;pointer-events:auto}
 .sc-site .qib>span{position:absolute;transform:translate(-50%,-50%);display:flex;align-items:center;gap:8px;font:600 17px/26px var(--hud);color:#FFD98A}

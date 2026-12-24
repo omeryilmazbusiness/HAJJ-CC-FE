@@ -29,16 +29,17 @@ export function Soft({ children }: { children: ReactNode }) {
   return on || here ? <Layer leaving={!on}>{on ? children : last.current}</Layer> : null;
 }
 
-/** Changes from one screen to another: the first fades away, then the next one comes in. `id` names the screen. */
-export function Switch({ id, children }: { id: string; children: ReactNode }) {
+/** Changes from one screen to another: the first fades away, then the next one comes in. `id` names the screen. `load`: the next one may still have to be loaded. */
+export function Switch({ id, load = false, children }: { id: string; load?: boolean; children: ReactNode }) {
   const [shown, setShown] = useState(id), last = useRef<ReactNode>(null), same = shown === id;
   useLayoutEffect(() => { if (same) last.current = children; });
   useEffect(() => {
     if (same) return;
+    const show = () => setShown(id);
     // A transition keeps the empty place until the next screen is ready to paint.
-    const t = window.setTimeout(() => startTransition(() => setShown(id)), still() ? 0 : SWITCH);
+    const t = window.setTimeout(() => (load ? startTransition(show) : show()), still() ? 0 : SWITCH);
     return () => window.clearTimeout(t);
-  }, [same, id]);
+  }, [same, id, load]);
   // eslint-disable-next-line react-hooks/refs
   return <Layer key={shown} leaving={!same}>{same ? children : last.current}</Layer>;
 }

@@ -68,6 +68,8 @@ interface SiteMapViewProps {
   kit?: boolean;
   /** How far the subject moves aside for a panel, as a share of half the width; positive is towards the end of the line. */
   shift?: number;
+  /** Camp whose name is marked, because the page tells about it: index into CAMPS, or -1. */
+  marked?: number;
   /** A window is open over the map. */
   paused: boolean;
   /** Whether a name has room at this place, measured from the start of the line and from the top. */
@@ -76,7 +78,7 @@ interface SiteMapViewProps {
   onMap?: (m: SiteMap) => void;
 }
 
-export function SiteMapView({ w, view, issues, look, place = -1, kit = false, shift = 0, paused, room = ROOM, onOpen, onMap }: SiteMapViewProps) {
+export function SiteMapView({ w, view, issues, look, place = -1, kit = false, shift = 0, marked = -1, paused, room = ROOM, onOpen, onMap }: SiteMapViewProps) {
   const { T, X, n, N, ar } = w, { sector, mode, country, camp, tour, spot, setFilmed, pickCamp } = view, aim = mode === 'target' ? spot : -1, holo = look !== 'real', dir = ar ? 'rtl' : 'ltr';
   const leaving = useLeaving(), [hover, setHover] = useState(-1), [failed, setFailed] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null), map = useRef<SiteMap | null>(null), names = useRef<(HTMLElement | null)[]>([]), pins = useRef(new Map<number, HTMLElement>()), roads = useRef<(HTMLElement | null)[]>([]), sight = useRef<HTMLButtonElement>(null), tip = useRef<HTMLSpanElement>(null), qib = useRef<HTMLSpanElement>(null), across = useRef<HTMLDivElement>(null), ahead = useRef<HTMLDivElement>(null);
@@ -124,7 +126,7 @@ export function SiteMapView({ w, view, issues, look, place = -1, kit = false, sh
       {failed && <p className="nogl">{T('3D view is not available on this device', 'العرض ثلاثي الأبعاد غير متاح على هذا الجهاز')}</p>}
       <div className="labs" dir="ltr">
         {streets.map((r, i) => <span key={`${sector}-${i}`} className="st" ref={(el) => { roads.current[i] = el; }}><span>{ar ? r[0] : r[1] ?? r[0]}</span></span>)}
-        {CAMPS.map((k, i) => <button key={k.code} type="button" tabIndex={-1} aria-hidden="true" className={`cl${camp === i ? ' on' : ''}`} style={tint(COUNTRIES[countryOf(i)].color)} ref={(el) => { names.current[i] = el; }} onClick={() => pickCamp(i)}><span>{N(k.code)}</span></button>)}
+        {CAMPS.map((k, i) => <button key={k.code} type="button" tabIndex={-1} aria-hidden="true" className={`cl${camp === i ? ' on' : marked === i ? ' mk' : ''}`} style={tint(COUNTRIES[countryOf(i)].color)} ref={(el) => { names.current[i] = el; }} onClick={() => pickCamp(i)}><span>{N(k.code)}</span></button>)}
         {place >= 0 && POIS[sector].map((p, i) => (PLACES[place].kinds.includes(p.kind) ? <span key={`${sector}-${i}`} className="pin" style={tint(PLACES[place].color)} ref={(el) => { if (el) pins.current.set(i, el); else pins.current.delete(i); }}><span title={X(p.name)}><Icon size={15} d={PLACES[place].icon} /></span></span> : null))}
         <span className="qib" ref={qib}><span dir={dir}><Icon size={20} d="M4 8l8-4 8 4v9l-8 4-8-4zM4 8l8 4 8-4M12 12v9M4 11.5l8 4 8-4" />{T('Qibla', 'القبلة')}</span></span>
         <button type="button" className={`sight${spot >= 0 ? '' : ' off'}`} ref={sight} tabIndex={spot >= 0 ? 0 : -1} aria-label={spot >= 0 ? w.tent(spot) : ''} onClick={() => onOpen(spot)}>
