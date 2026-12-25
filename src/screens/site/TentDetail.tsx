@@ -5,14 +5,20 @@ import './site.css';
 import { CompanyLogo } from '../contractor/logos';
 import type { Issue } from '../qms/issues';
 import { firmsOf } from './contractors';
-import { KIND_ONE, SECTOR_NAMES, TENTS, THINGS, issueLine, rowsOf, typeName, type IssueMap, type Row, type Text, type Words } from './data';
+import { KIND_ONE, SECTOR_NAMES, TENTS, THINGS, issueLine, typeName, type IssueMap, type Row, type Text, type Words } from './data';
 import { TentScene, type Dim, type TentViewName } from './inside';
+import { STATES, allRows, stateInfo, stateOf, thingOf, type State } from './progress';
 import { PART, topOf } from './tents';
 import { Icon, put, still, useDialog, useKeys } from './ui';
 
 const STATUS: Record<Issue['status'], Text> = { awaiting: ['Awaiting approval', 'بانتظار الاعتماد'], blocked: ['Blocked', 'متوقفة'], returned: ['Sent back', 'أُعيدت'], approved: ['Approved', 'معتمدة'] };
 const DIMS: Record<Dim['key'], Text> = { width: ['Width', 'العرض'], length: ['Length', 'الطول'], wall: ['Wall', 'الجدار'], top: ['Ridge', 'القمة'], bedW: ['Bed width', 'عرض السرير'], bedL: ['Bed length', 'طول السرير'], aisle: ['Aisle', 'الممر'], corridor: ['Corridor', 'الممر الرئيسي'], door: ['Door', 'الباب'] };
 const SRC: Record<'assumed' | 'plan', Text> = { assumed: ['assumed', 'تقديري'], plan: ['on plan only', 'في المخطط فقط'] };
+
+/** Things that stand outside or can be seen from there. */
+const OUTSIDE = new Set(['shell', 'door', 'ramp', 'hvac']);
+/** The mark of a state: a tick, a half circle or an empty ring, so that it also reads without the colour. */
+const Mark = ({ id }: { id: State }) => <svg className="mk" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2" />{id === 'done' ? <path className="tick" d="M5 8.2l2.1 2.1L11 6.2" /> : id === 'doing' ? <path className="half" d="M8 1.8a6.2 6.2 0 010 12.4z" /> : null}</svg>;
 
 /** What the panel of a tent lists: the things in it, or the contractors who deliver them. */
 export type SideTab = 'items' | 'firms';
@@ -21,9 +27,9 @@ export function TentDetail({ tent, holo, issues, w, first = 'exterior', firstDim
   const [view, setView] = useState<TentViewName>(first), [dims, setDims] = useState(firstDims), [part, setPart] = useState(firstPart), [tab, setTab] = useState<SideTab>(firstTab), [failed, setFailed] = useState(false);
   // The tour runs until the viewer touches the window, and goes on from there with Auto.
   const [auto, setAuto] = useState(() => !still());
-  const rows = useMemo(() => rowsOf(t), [t]);
+  const rows = useMemo(() => allRows(t), [t]);
   const canvas = useRef<HTMLCanvasElement>(null), scene = useRef<TentScene | null>(null), tags = useRef<(HTMLElement | null)[]>([]), tag = useRef<HTMLElement>(null), labels = useRef<HTMLDivElement>(null), bar = useRef<HTMLDivElement>(null), live = useRef({ part });
-  useEffect(() => { live.current = { part }; });
+  useEffect(() => { live.current = { part: part && thingOf(part, t) }; });
   const [list, setList] = useState<Dim[]>([]);
   const [ready, setReady] = useState(false), leaving = useLeaving();
   // The model is built once the window has opened, because that work would make the opening stutter.
@@ -53,7 +59,7 @@ export function TentDetail({ tent, holo, issues, w, first = 'exterior', firstDim
   }, [tent, holo, onScene]);
   useEffect(() => { scene.current?.tour(auto); }, [auto, tent, holo, ready]);
   useEffect(() => { if (leaving) scene.current?.hold(); }, [leaving]);
-  useEffect(() => { const s = scene.current; if (!s) return; s.setView(view); s.dims = dims || view === 'plan'; s.ar = ar; s.part = part ? PART[part] : -1; s.bad = issue ? PART[issueLine(issue, t)] : -1; }, [view, dims, part, issue, t, ar, tent, holo, ready]);
+  useEffect(() => { const s = scene.current; if (!s) return; s.setView(view); s.dims = dims || view === 'plan'; s.ar = ar; s.part = part ? PART[thingOf(part, t)] : -1; if (part) s.tint = stateInfo(stateOf(part, t, issue)).rgb; s.bad = issue ? PART[issueLine(issue, t)] : -1; }, [view, dims, part, issue, t, ar, tent, holo, ready]);
   useKeys(scene, true);
   const hold = (e: SyntheticEvent) => { if (!(e.target as Element).closest('.auto')) setAuto(false); };
   const box = useDialog(onClose);
@@ -63,7 +69,11 @@ export function TentDetail({ tent, holo, issues, w, first = 'exterior', firstDim
   if (t.kind === 'pilgrim') facts.push([T('Per pilgrim', 'لكل حاج'), `${n(t.w * t.l / t.pilgrims, 2)} ${T('m²', 'م²')}`]);
   const firms = useMemo(() => firmsOf(t, issue), [t, issue]), line = issue ? issueLine(issue, t) : '';
   const picked = firms.flatMap((f) => f.rows).find((r) => r.key === part) ?? rows.find((r) => r.key === part);
-  const row = (r: Row, bad: boolean) => <button key={r.key} type="button" className={`rw${bad ? ' bad' : ''}`} aria-pressed={part === r.key} onClick={() => setPart(part === r.key ? '' : r.key)} title={THINGS[r.key].rule ? N(X(THINGS[r.key].rule!)) : undefined}><span>{N(X(THINGS[r.key].name))}</span>{r.src !== 'doc' && r.key !== 'shell' && <em>{X(SRC[r.src])}</em>}<b>{n(r.count)}</b></button>;
+  const shown = tab === 'items' ? rows : firms.flatMap((f) => f.rows);
+  // The work inside cannot be seen under the roof, so picking it from outside lifts the roof.
+  const pick = (key: string) => { const on = part !== key; setPart(on ? key : ''); if (on && view === 'exterior' && !OUTSIDE.has(key)) setView('open'); };
+  const stateName = (key: string) => stateInfo(stateOf(key, t, issue));
+  const row = (r: Row, bad: boolean) => { const st = stateName(r.key); return <button key={r.key} type="button" className={`rw ${st.id}`} aria-pressed={part === r.key} onClick={() => pick(r.key)} title={THINGS[r.key].rule ? N(X(THINGS[r.key].rule!)) : undefined}><Mark id={st.id} /><span>{N(X(THINGS[r.key].name))}<i className="vh">, {X(st.name)}</i></span>{bad && <em className="q">{T('QMS issue', 'مشكلة جودة')}</em>}{!bad && r.src !== 'doc' && r.key !== 'shell' && <em>{X(SRC[r.src])}</em>}<b>{n(r.count)}</b></button>; };
   return (
     <div className="pop" role="dialog" aria-modal="true" aria-label={`${w.tent(tent)}, ${w.place(tent)}`} tabIndex={-1} ref={box} onPointerDownCapture={hold} onClickCapture={hold} onKeyDownCapture={(e) => { if (e.key.startsWith('Arrow')) setAuto(false); }}>
       <div className="popbg" onClick={onClose} />
@@ -73,7 +83,7 @@ export function TentDetail({ tent, holo, issues, w, first = 'exterior', firstDim
         {failed && <p className="nogl">{T('3D view is not available on this device', 'العرض ثلاثي الأبعاد غير متاح على هذا الجهاز')}</p>}
         <div className="labs" dir="ltr" ref={labels}>
           {list.map((d, i) => <span key={d.key} className="dim" ref={(el) => { tags.current[i] = el; }}><span dir={ar ? 'rtl' : 'ltr'}><b>{m(d.m)}</b>{X(DIMS[d.key])}</span></span>)}
-          <span className="ptag" ref={tag}>{picked && <span dir={ar ? 'rtl' : 'ltr'}><b>{n(picked.count)}</b>{X(THINGS[picked.key].name)}</span>}</span>
+          <span className={`ptag ${picked ? stateName(picked.key).id : ''}`} ref={tag}>{picked && <span dir={ar ? 'rtl' : 'ltr'}><b>{n(picked.count)}</b>{X(THINGS[picked.key].name)}<small>{X(stateName(picked.key).name)}</small></span>}</span>
         </div>
         <div className="poph">
           <h2>{w.tent(tent)}</h2>
@@ -88,7 +98,8 @@ export function TentDetail({ tent, holo, issues, w, first = 'exterior', firstDim
             <button type="button" aria-pressed={tab === 'items'} onClick={() => setTab('items')}>{T('Contents', 'المحتويات')}</button>
             <button type="button" aria-pressed={tab === 'firms'} onClick={() => setTab('firms')}>{T('Contractors', 'المقاولون')}<b>{N(firms.length)}</b></button>
           </div>
-          {tab === 'items' ? <div className="rows">{rows.map((r) => row(r, line === r.key))}</div> : (
+          <ul className="states" aria-label={T('Installation status', 'حالة التركيب')}>{STATES.map((s) => <li key={s.id} className={s.id}><Mark id={s.id} />{X(s.name)}<b>{n(shown.filter((r) => stateOf(r.key, t, issue) === s.id).length)}</b></li>)}</ul>
+          {tab === 'items' ? <div className={`rows${rows.length + (issue ? 3 : 0) - (t.kind === 'pilgrim' ? 0 : 4) > 18 ? ' dense' : ''}`}>{rows.map((r) => row(r, line === r.key))}</div> : (
             <div className="rows firms" tabIndex={0} role="region" aria-label={T('Contractors', 'المقاولون')}>
               {firms.map(({ firm, rows: own, issue: open }) => (
                 <section key={firm.k}>
@@ -99,7 +110,7 @@ export function TentDetail({ tent, holo, issues, w, first = 'exterior', firstDim
               ))}
             </div>
           )}
-          <p className="rule">{tab === 'firms' ? T('Contractors are sample data until the contracts are entered.', 'المقاولون بيانات تجريبية إلى حين إدخال العقود.') : picked?.rule ? `${T('Rule', 'القاعدة')}: ${N(X(picked.rule))}` : t.kind === 'wc' ? T('Placeholder: the existing toilet blocks still have to be counted on site.', 'مؤقت: يلزم حصر دورات المياه القائمة في الموقع.') : T('Quantities follow the camp documents; "assumed" ones have no clause.', 'الكميات حسب وثائق المخيم، والتقديري منها بلا بند.')}</p>
+          <p className="rule">{tab === 'firms' ? T('Contractors and status are sample data until the contracts are entered.', 'المقاولون والحالة بيانات تجريبية إلى حين إدخال العقود.') : picked?.rule ? `${T('Rule', 'القاعدة')}: ${N(X(picked.rule))}` : t.kind === 'wc' ? T('Placeholder: the existing toilet blocks still have to be counted on site. Status is sample data for now.', 'مؤقت: يلزم حصر دورات المياه القائمة في الموقع. الحالة بيانات تجريبية حاليًا.') : T('Quantities follow the camp documents; "assumed" ones have no clause. Status is sample data for now.', 'الكميات حسب وثائق المخيم، والتقديري منها بلا بند. الحالة بيانات تجريبية حاليًا.')}</p>
         </aside>
         <div className={`seg${auto ? ' on' : ''}`} role="group" aria-label={T('View', 'العرض')} ref={bar}>
           <button type="button" className="auto" aria-pressed={auto} title={auto ? T('Stop', 'إيقاف') : T('Go on by itself', 'متابعة تلقائية')} onClick={() => setAuto(!auto)}><Icon size={17} d={auto ? 'M8 5v14M16 5v14' : 'M7 4l13 8-13 8z'} />{T('Auto', 'تلقائي')}</button>
