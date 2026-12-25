@@ -225,3 +225,25 @@
 .sc-site .card .ex{line-height:23px}
 .sc-site .card .kit{margin-top:9px!important}
 .sc-site .card~h2{margin-top:8px}
+
+/* Installation status of the things in a tent */
+.sc-site .done{--st:#3DDC84;--sb:61,220,132}
+.sc-site .doing{--st:#FF9A3D;--sb:255,154,61}
+.sc-site .todo{--st:#98A2AE;--sb:152,162,174}
+.sc-site .mk{flex:none;width:16px;height:16px;fill:none;stroke:var(--st);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.sc-site .done .mk circle{fill:var(--st)}
+.sc-site .mk .tick{stroke:rgb(var(--bg));stroke-width:1.9}
+.sc-site .mk .half{fill:var(--st);stroke:none}
+.sc-site .states{display:flex;justify-content:space-between;gap:12px;margin:8px 0 6px;padding:0;list-style:none;font-size:14px;line-height:22px;color:#D5E6EF}
+.sc-site .states li{display:flex;align-items:center;gap:7px;white-space:nowrap}
+.sc-site .states b{font:600 17px/22px var(--hud);color:var(--st)}
+.sc-site .rw:is(.done,.doing,.todo){color:var(--st)!important;transition:background-color .25s}
+.sc-site .rw:is(.done,.doing,.todo) b{color:var(--st)}
+.sc-site .rw[aria-pressed=true]:is(.done,.doing,.todo){background:rgba(var(--sb),.17)!important;color:var(--st)!important}
+.sc-site .rw .q{font-weight:600;color:#FF8C99}
+.sc-site .firms .rw:is(.done,.doing,.todo){padding-inline-start:26px!important}
+.sc-site .ptag:is(.done,.doing,.todo)>span{border-color:var(--st)}
+.sc-site .ptag:is(.done,.doing,.todo) b{color:var(--st)}
+.sc-site .ptag small{margin-inline-start:10px;font-size:14px;color:var(--st)}
+.sc-site .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.sc-site .dense .rw{height:27px}

@@ -37,10 +37,15 @@ export function dimsOf(tent: Tent): Dim[] {
   return out;
 }
 
+/** Things too small to find in the whole tent without help. */
+const SMALL = new Set(['sockets_220v_usb', 'smoke_detectors', 'fire_extinguishers', 'bins_50l', 'bins_10l', 'mosquito_traps', 'speakers', 'electric_fans'].map((k) => PART[k]));
+/** Things that can stand behind a partition wall: they show through it, without growing. */
+const BEHIND = new Set(['desks', 'chair', 'cabinet', 'shelf', 'med_beds', 'stretchers', 'wheelchairs', 'fridge_first_aid', 'mihrab', 'shoe_shelf_pairs', 'screen_65in', 'sink', 'showers', 'basins', 'urinals_if_male_block'].map((k) => PART[k]));
+
 interface Near { vao: WebGLVertexArrayObject; n: number; count: number }
 
 export class TentScene {
-  t = 0; view: TentViewName = 'exterior'; dims = false; part = -1; bad = -1; paused = false; ar = false;
+  t = 0; view: TentViewName = 'exterior'; dims = false; part = -1; bad = -1; /** Colour of the picked thing, in linear light. */ tint: readonly number[] = [1, 1, 1]; private focus = 0; private lit = -1; private hue: readonly number[] = [1, 1, 1]; paused = false; ar = false;
   tent!: Tent; model!: Model; dimList: Dim[] = [];
   yaw = .6; pitch = .5; d = 20; private goal = { yaw: .6, pitch: .5, d: 20, x: 0, y: 1.2, z: 0 }; private at: V3 = [0, 1.2, 0]; private fov = .6;
   private open = 0; private show = 0;
@@ -64,33 +69,38 @@ bool cut(int m,int part,vec3 l,vec3 n){if(view!=1&&view!=3)return false;bool she
   if(m==26||m==0||m==23||m==3||m==22||m==5||m==14){vec3 o=vec3(abs(l.x)>size.x*.5-.07&&abs(l.z)<size.y*.5-.02?sign(l.x):0.,0.,abs(l.z)>size.y*.5-.07?sign(l.z):0.);if(part==DOOR)o=vec3(abs(l.x)>size.x*.5-.25?sign(l.x):0.,0.,abs(l.z)>size.y*.5-.25?sign(l.z):0.);if(length(o)<.5)return false;vec3 v=eye-vec3(l.x,1.,l.z);if(l.y>size.z)return true;return dot(o,v)>0.&&l.y>.14||view==3&&l.y>.14;}
   return false;}
 `.replace(/LED/g, String(PART.led_panels_600)).replace(/SMOKE/g, String(PART.smoke_detectors)).replace(/DOOR/g, String(PART.door));
-    const vs = `${INST}uniform mat4 VP;out vec3 vN,vL,vW,vM;flat out vec4 vI;flat out vec2 vK;flat out vec2 vA;void main(){vA=at.xz;vW=stand(p);vN=turn(n);vL=p;vM=n;vI=id;vK=k;gl_Position=VP*vec4(vW,1.);}`;
+    // With pull the picked thing is drawn over what stands in front of it, and grows a little, so that it can be found.
+    const vs = `${INST}uniform mat4 VP;uniform float pick,pull;out vec3 vN,vL,vW,vM;flat out vec4 vI;flat out vec2 vK;flat out vec2 vA;void main(){vA=at.xz;bool up=pull>0.&&id.z>=0.&&abs(k.y-pick)<.5;vW=stand(up?p+n*.016*pull:p);vN=turn(n);vL=p;vM=n;vI=id;vK=k;gl_Position=VP*vec4(vW,1.);if(up)gl_Position.z=gl_Position.z*.1-gl_Position.w*.9;}`;
     const DIG = `uniform float peak;float label(int m){if(vI.x<.5||m!=1)return 0.;float s=sign(vL.z);float a=peak>.5?2.35:2.7,h=peak>.5?1.7:3.;vec2 q=vec2(vL.x*s,(a-abs(vL.z))/h*1.05);q.x/=h;if(peak>.5&&abs(vL.x)>abs(vL.z))return 0.;return number(vI.x,q);}`;
     this.body = holo
-      ? program(gl, vs, `in vec3 vN,vL,vW,vM;flat in vec4 vI;flat in vec2 vK;layout(location=0) out vec4 o;layout(location=1) out vec4 s;uniform float T,show,part,bad;${CUT}${LIT}${NUMBER}${DIG}
+      ? program(gl, vs, `in vec3 vN,vL,vW,vM;flat in vec4 vI;flat in vec2 vK;layout(location=0) out vec4 o;layout(location=1) out vec4 s;uniform float T,show,part,bad,focus;uniform vec3 tint;${CUT}${LIT}${NUMBER}${DIG}
 void main(){int m=int(vK.x+.5),pt=int(vK.y+.5);vec3 N=normalize(vN),d=eye-vW,V=normalize(d);if(dot(N,V)<0.)N=-N;bool own=vI.z>=0.;
-  bool gone=own&&cut(m,pt,vL,vM);
+  bool sel=own&&abs(vK.y-part)<.5;bool gone=own&&!(sel&&pt==${PART.smoke_detectors})&&cut(m,pt,vL,vM);
   float top=show*(size.w+1.2);if(vW.y>top&&own)discard;
   if(gone)discard;
   vec3 t=vec3(.33,.80,1.);float tone=.95;
   if(m==6||m==27||m==21){tone=.16;}else if(m==7||m==10||m==28)tone=.7;else if(m==8)tone=1.7;else if(m==9||m==16){t=vec3(.36,.62,1.);tone=1.3;}else if(m==4||m==5)tone=.3;else if(m==3||m==26||m==17)tone=.8;else if(m==0||m==23)tone=.42;else if(m==1)tone=.62;
   vec3 c=lit(t,N,V,tone,vW.y,1.)*1.9;if(m==13)c+=vec3(1.,.82,.55)*.9;if(m==12||m==32)c+=vec3(.2,.7,1.)*.5;if(m==14)c+=vec3(.1,.8,.4)*.7;if(m==18)c+=vec3(1.,.6,.2)*.3;
   if(m==6){vec2 q=abs(fract(vL.xz)-.5),w=fwidth(vL.xz);c+=vec3(.05,.25,.36)*max(smoothstep(w.x*1.5,0.,.5-q.x),smoothstep(w.y*1.5,0.,.5-q.y))*.4;}
-  bool red=own&&abs(vK.y-bad)<.5&&bad>-.5,sel=own&&abs(vK.y-part)<.5;
-  if(red)c=vec3(dot(c,vec3(.5)))*vec3(1.,.13,.18)*1.4+vec3(.4,.02,.04)*(.7+.3*sin(T*3.))*(pt==0?.35:1.);else if(sel)c=c*1.3+vec3(.32,.24,.06)*(.75+.25*sin(T*2.4));
+  bool red=own&&!sel&&abs(vK.y-bad)<.5&&bad>-.5;
+  if(red)c=vec3(dot(c,vec3(.5)))*vec3(1.,.13,.18)*1.4+vec3(.4,.02,.04)*(.7+.3*sin(T*3.))*(pt==0?.35:1.);
+  // The picked thing takes the colour of its state, and everything else steps back.
+  if(sel)c=mix(c,tint*(.35+dot(c,vec3(.5)))*(tint.r<.09?3.:1.15)+tint*.1*sin(T*2.4),focus);else c*=1.-.62*focus;
   c+=vec3(.75,.96,1.)*label(m)*.55*(own&&view==0?1.:0.);
   c+=vec3(.3,.9,1.)*smoothstep(.35,0.,top-vW.y)*step(show,.995);
   if(!own)c*=.3;float ed=own?(m==6||m==27?.1:.62):.2;if(red)ed=-1.;
   o=vec4(c,1.);s=vec4(N.x*.5+.5,N.z*.5+.5,ed*.2+.5,1.);}`)
-      : program(gl, vs, `in vec3 vN,vL,vW,vM;flat in vec4 vI;flat in vec2 vK,vA;out vec4 o;uniform float T,part,bad;uniform vec3 SUN,kinds[6],lamps[32];uniform int lampN;${CUT}${PAINT}${SHADE}${NUMBER}${DIG}
-void main(){int m=int(vK.x+.5),pt=int(vK.y+.5);vec3 N=normalize(vN),V=normalize(eye-vW);bool back=dot(N,V)<0.;if(back)N=-N;bool own=vI.z>=0.;if(own&&cut(m,pt,vL,vM))discard;
+      : program(gl, vs, `in vec3 vN,vL,vW,vM;flat in vec4 vI;flat in vec2 vK,vA;out vec4 o;uniform float T,part,bad,focus,pull;uniform vec3 tint;uniform vec3 SUN,kinds[6],lamps[32];uniform int lampN;${CUT}${PAINT}${SHADE}${NUMBER}${DIG}
+void main(){int m=int(vK.x+.5),pt=int(vK.y+.5);vec3 N=normalize(vN),V=normalize(eye-vW);bool back=dot(N,V)<0.;if(back)N=-N;bool own=vI.z>=0.;bool sel=own&&abs(vK.y-part)<.5;if(own&&!(sel&&pt==${PART.smoke_detectors})&&cut(m,pt,vL,vM))discard;
   // Neighbours between the viewer and the tent are taken down to their floor.
   if(!own&&vW.y>.02){if(dot(vA,normalize(eye.xz))>2.)discard;}
   vec4 p=paint(m,vL,N);vec3 c=p.rgb;float e=p.w;int kd=int(vI.y+.5);if(m==2)c=vI.y<.5?vec3(.62,.6,.55):kinds[kd];
   if(m==1&&peak<.5){float sx=abs(fract(vL.x/5.+.5)-.5)*5.;c*=1.-.22*smoothstep(.06,.02,sx);}
   if(view!=2)c=mix(c,vec3(.05,.07,.1),label(m)*.95);
-  bool red=own&&abs(vK.y-bad)<.5&&bad>-.5,sel=own&&abs(vK.y-part)<.5;
-  if(red){c=mix(c,vec3(.86,.05,.07),.7);e+=.12+.06*sin(T*3.);}else if(sel){c=mix(c,vec3(.95,.72,.25),.5);e+=.14+.05*sin(T*2.4);}
+  bool red=own&&!sel&&abs(vK.y-bad)<.5&&bad>-.5;
+  if(red){c=mix(c,vec3(.86,.05,.07),.7);e+=.12+.06*sin(T*3.);}
+  // The picked thing takes the colour of its state.
+  if(sel){c=mix(c,tint*(.7+.3*dot(p.rgb,vec3(.33))),.92*focus);e=mix(e,.2+.3*pull+.05*sin(T*2.4),focus);}
   vec3 k;
   if(view==0){float s=dot(N,SUN),lit=max(s,0.)*shade(vW,N),thin=(m==0||m==1)?.16*max(-s,0.)+.05:0.;k=c*(vec3(1.30,1.10,.86)*(lit*1.02+thin)+mix(vec3(.20,.17,.14),vec3(.27,.34,.45),N.y*.5+.5)*(.62+.38*smoothstep(-.2,2.2,vL.y)))+c*e;if(!own)k=mix(vec3(dot(k,vec3(.33))),k,.6)*.55;}
   else{ // Light of the panels, warm, with one soft shadow from above.
@@ -100,6 +110,8 @@ void main(){int m=int(vK.x+.5),pt=int(vK.y+.5);vec3 N=normalize(vN),V=normalize(
     k=c*(vec3(1.,.90,.76)*L*(view==2?.62:.55)*sh+mix(vec3(.17,.145,.125),vec3(.25,.24,.235),N.y*.5+.5)*(view==2?1.5:1.35)*cor)*in_+c*e;
     if(m==17||m==19||m==3||m==11||m==26||m==20)k+=spec*vec3(1.,.92,.8)*.28;
     if((m==0||m==1)&&view==2)k+=c*vec3(.10,.085,.065);}
+  // Everything else steps back while a thing is picked.
+  if(!sel)k=mix(k,vec3(dot(k,vec3(.3,.5,.2)))*.42,.85*focus);
   o=vec4(k,1.);}`);
     this.cast = program(gl, `${INST}uniform mat4 VP;out float keep;flat out vec2 vK;void main(){vK=k;keep=p.y;gl_Position=VP*vec4(stand(p),1.);}`, `flat in vec2 vK;in float keep;uniform int view;uniform float wall;out vec4 o;void main(){int m=int(vK.x+.5);if(view!=0&&(m==0||m==1||m==2||m==26||m==13||m==22||m==5||int(vK.y+.5)==${PART.led_panels_600}||keep>wall-.02))discard;o=vec4(1.);}`);
     this.floor = program(gl, 'uniform mat4 VP;uniform float R,y0;out vec3 w;void main(){vec2 p=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;w=vec3(p.x*R,y0,p.y*R);gl_Position=VP*vec4(w,1.);}', holo
@@ -187,6 +199,8 @@ void main(){int m=int(vK.x+.5),pt=int(vK.y+.5);vec3 N=normalize(vN),V=normalize(
   private tick = (now: number) => { this.raf = requestAnimationFrame(this.tick); if (this.pace.skip(now)) return; const dt = this.pace.step((now - (this.last || now)) / 1000); this.last = now; if (!this.paused && !document.hidden) this.frame(dt); };
   frame(dt: number) {
     if (!this.vao) return; this.measure(); const g = this.goal, k = this.opt.still ? 1 : 1 - Math.exp(-dt * 3.2), inn = this.view === 'interior'; this.t += dt; this.show = Math.min(1, this.show + dt / 1.5);
+    // A new pick fades in from nothing; without one the last pick fades out.
+    if (this.part !== this.lit && this.part >= 0) { this.lit = this.part; this.hue = this.tint; this.focus = 0; } this.focus += ((this.part >= 0 ? 1 : 0) - this.focus) * (this.opt.still ? 1 : 1 - Math.exp(-dt * 6)); if (this.part < 0 && this.focus < .01) this.lit = -1;
     if (inn && (this.walk[0] || this.walk[1])) { const s = Math.sin(g.yaw), c = Math.cos(g.yaw), v = 1.7 * dt, x = g.x + (this.walk[0] * c - this.walk[1] * s) * v, z = g.z + (-this.walk[0] * s - this.walk[1] * c) * v; if (this.free(x, g.z)) g.x = x; if (this.free(g.x, z)) g.z = z; }
     else if (this.view === 'plan' && (this.walk[0] || this.walk[1])) { g.x += this.walk[0] * dt * 5; g.z -= this.walk[1] * dt * 5; }
     if (this.touring && this.stop) { this.leg += dt; if (this.leg >= this.stop.len) this.next(TOUR.indexOf(this.stop) + 1); else this.direct(); }
@@ -211,7 +225,7 @@ void main(){int m=int(vK.x+.5),pt=int(vK.y+.5);vec3 N=normalize(vN),V=normalize(
     const use = (p: Prog) => { const { u } = p; gl.useProgram(p.p); gl.uniformMatrix4fv(u('VP'), false, this.vp); gl.uniform3fv(u('eye'), eye); gl.uniform1f(u('T'), this.t); gl.uniform1i(u('view'), view); gl.uniform4f(u('size'), t.w, t.l, t.wall_h, topOf(t)); gl.uniform4f(u('grid'), grid[0], grid[1], 0, 0); gl.uniform1f(u('open'), this.open); if (!holo) { gl.uniform3fv(u('SUN'), sun); gl.uniformMatrix4fv(u('SM'), false, SM); gl.uniform1f(u('soft'), soft * (view === 0 ? 1 : 2.2)); gl.uniform1i(u('sun'), 2); gl.uniform1i(u('noise'), 3); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.shadow!.tex); gl.activeTexture(gl.TEXTURE0); } return u; };
     if (view !== 2) { const u = use(this.floor); gl.uniform1f(u('R'), 160); gl.uniform1f(u('y0'), view === 0 && !holo ? -.12 : -.31); gl.bindVertexArray(this.none); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
     if (holo) this.glow!.solid(true);
-    const u = use(this.body); gl.uniform1f(u('part'), this.part); gl.uniform1f(u('bad'), this.bad); gl.uniform1f(u('peak'), t.ridge_h ? 0 : 1); gl.uniform1f(u('arab'), this.ar ? 1 : 0); gl.uniform1f(u('show'), 1 - (1 - this.show) ** 2); gl.uniform1i(u('glyphs'), 0); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.glyphs);
+    const u = use(this.body); gl.uniform1f(u('part'), this.lit); gl.uniform1f(u('pick'), this.lit); gl.uniform1f(u('pull'), view === 1 || view === 3 ? (SMALL.has(this.lit) ? this.focus : BEHIND.has(this.lit) ? .01 : 0) : 0); gl.uniform1f(u('focus'), this.focus); gl.uniform3fv(u('tint'), this.hue as number[]); gl.uniform1f(u('bad'), this.bad); gl.uniform1f(u('peak'), t.ridge_h ? 0 : 1); gl.uniform1f(u('arab'), this.ar ? 1 : 0); gl.uniform1f(u('show'), 1 - (1 - this.show) ** 2); gl.uniform1i(u('glyphs'), 0); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.glyphs);
     if (!holo) { gl.uniform3fv(u('lamps'), this.lamps); gl.uniform1i(u('lampN'), this.lampN); gl.uniform3fv(u('kinds'), KIND_TINT); }
     inst(); if (!holo) others(); if (holo) { this.glow!.solid(false); this.glow!.edges(near, far); }
     if (this.dims && view !== 2) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.depthMask(false); gl.disable(gl.DEPTH_TEST); const q = use(this.line); gl.uniform2f(q('px'), w / 2, h / 2); gl.uniform3fv(q('tint'), holo ? [1, .74, .3] : [1.1, .72, .2]); const keep = this.dimList.map((d) => this.shows(d)); gl.bindVertexArray(null); this.drawDims(keep); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND); }
