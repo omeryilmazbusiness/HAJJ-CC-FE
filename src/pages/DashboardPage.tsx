@@ -140,7 +140,7 @@ export function DashboardPage() {
   return (
     <Suspense fallback={<LoadingPage />}>
       <Switch id={welcome ? 'welcome' : view} load>
-        {welcome ? <Welcome lang={locale} onLang={shell.onToggleLang} onDone={() => setWelcome(false)} /> : <Screen {...shell} />}
+        {welcome ? <Welcome company={user?.tenant} lang={locale} onLang={shell.onToggleLang} onDone={() => setWelcome(false)} /> : <Screen {...shell} />}
       </Switch>
     </Suspense>
   );
