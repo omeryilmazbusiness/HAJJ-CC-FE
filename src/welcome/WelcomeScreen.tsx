@@ -1,7 +1,7 @@
 /** The welcome on the 1920x1080 stage, with its emblem and sound. */
-import { use } from 'react';
+import { use, useEffect, useState } from 'react';
 import { Stage } from '../dc/Stage';
-import sound from './film.m4a';
+import { Sound } from './sound';
 import { Welcome } from './Welcome';
 
 /** The emblem with a size of its own: without one a canvas cannot draw it in every browser. */
@@ -14,6 +14,9 @@ const readEmblem = async () => {
 const reading = readEmblem().catch(() => 'data:,');
 
 export default function WelcomeScreen({ lang, onLang, onDone }: { lang: 'en' | 'ar'; onLang: () => void; onDone: () => void }) {
-  const emblem = use(reading);
+  const emblem = use(reading), [sound, setSound] = useState<Sound | undefined | null>(null);
+  // A browser without sound still gets the pictures.
+  useEffect(() => { let s: Sound | undefined; try { s = new Sound(); } catch { /* silent */ } setSound(s); return () => s?.leave(); }, []);
+  if (sound === null) return null;
   return <div className="wc-screen"><Stage className="wcs"><Welcome lang={lang} emblem={emblem} sound={sound} onLang={onLang} onDone={onDone} onLater={onDone} /></Stage></div>;
 }

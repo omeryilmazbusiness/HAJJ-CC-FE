@@ -8,7 +8,7 @@ import type { Scenes } from './scenes';
 import { NOTHING, onGlobe, MAKKAH } from './orbit';
 
 /** Where each scene starts, in seconds. */
-export const CUT = { globe: 4.2, arafat: 12.2, mina: 17.8, roofs: 20.7, gate: 23, lane: 24.8, tent: 26.6, title: 28.8, end: 35 } as const;
+export const CUT = { globe: 4.2, arafat: 12.2, mina: 17.8, roofs: 20.7, gate: 23.3, lane: 25.13, tent: 26.96, title: 28.8, end: 35 } as const;
 export const FACTS = { pilgrims: COUNTRIES.reduce((a, c) => a + c.pilgrims, 0), camps: CAMPS.length, arafat: TENTS.filter((t) => t.sector === 0 && t.camp >= 0).length, mina: TENTS.filter((t) => t.sector === 1 && t.camp >= 0).length };
 
 const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
