@@ -39,14 +39,17 @@ export function Welcome({ company, lang, emblem, sound, from, draft: first, onLa
   }, []);
 
   useEffect(() => {
-    if (!scenes) return; let raf = 0, last = 0;
-    if (at.current === 'film' && clock.current === 0) void sound?.play();
+    if (!scenes) return; let raf = 0, last = 0, asked = 0, wait = false;
+    // The first picture comes with the first beat, but never waits long for it.
+    if (at.current === 'film' && clock.current === 0 && sound) { wait = true; const go = () => { wait = false; }; void sound.play().then(go); window.setTimeout(go, 2000); }
     const tick = (now: number) => {
-      raf = requestAnimationFrame(tick); const dt = Math.min(.1, (now - (last || now)) / 1000); last = now; if (document.hidden) return;
+      raf = requestAnimationFrame(tick); const dt = Math.min(.1, (now - (last || now)) / 1000); last = now; if (document.hidden || (wait && at.current === 'film')) return;
       if (at.current === 'film') {
         // A slow machine draws fewer frames, it must not fall behind the sound: at the very start the sound waits, later the film catches up.
         const a = sound?.film, ahead = a && !a.paused ? a.currentTime - clock.current - dt : 0;
         if (a && ahead > .25) { if (clock.current < 1) a.currentTime = clock.current; else clock.current = a.currentTime; }
+        // A track that came late, over a slow line, catches up with the picture.
+        else if (a && ahead < -.4 && a.readyState > 2 && clock.current < CUT.title && now - asked > 2500) { asked = now; a.currentTime = clock.current; }
         const t = (clock.current += dt), r = play(scenes, t, dt); teller.current?.tell(t, r.hud, r.flash, scenes.orbit); if (t > CUT.title + 3.6) setEnded(true); } else scenes.step(dt);
     };
     raf = requestAnimationFrame(tick); return () => cancelAnimationFrame(raf);
