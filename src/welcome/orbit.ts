@@ -60,11 +60,11 @@ void main(){vec3 p=a,q=b,col=vec3(.3,.78,1.);float al=1.,wd=1.4;
       `in vec2 uv;in float d;out vec4 o;uniform sampler2D s;uniform float A,T,grow,tree,N;void main(){float a=texture(s,uv).a;if(a<.01)discard;
   float r=tree>.5?length((uv-vec2(.5,.96))*vec2(1.25,1.))/1.02:uv.x,on=1.-smoothstep(grow*1.12-.10,grow*1.12-.02,r),f=exp(-abs(r-grow*1.12+.05)*30.)*step(grow,.995);
   float ed=a-min(min(texture(s,uv+vec2(.0035,0.)).a,texture(s,uv-vec2(.0035,0.)).a),min(texture(s,uv+vec2(0.,.006)).a,texture(s,uv-vec2(0.,.006)).a));
-  float g=pow(max(0.,1.-abs(fract(uv.x*.55-uv.y*.18-T*.16)-.5)*9.),2.),front=smoothstep(1.-1.5/N,1.,d);
+  float g=max(0.,1.-abs(fract(uv.x*.55-uv.y*.18-T*.16)-.5)*9.);g*=g;float front=smoothstep(1.-1.5/N,1.,d);
   vec3 c=mix(vec3(.02,.16,.30),vec3(.10,.55,.85),d*d)*(2.6/N)*(1.+3.*ed);c+=front*(vec3(.40,.74,.92)*(.55+.45*(1.-uv.y))+ed*vec3(.35,.6,.7)+g*vec3(.8,.95,1.));
   o=vec4(c*a*A*(on+f*1.6*(.3+front)),1.);}`);
     this.ball = program(gl, 'uniform vec3 fx,fy,fz;out vec3 r;void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2)*2.-1.;r=fz+fx*p.x+fy*p.y;gl_Position=vec4(p,1.,1.);}', `in vec3 r;out vec4 o;uniform vec3 eye,home;uniform mat4 VP;uniform float A,scan,T;void main(){vec3 d=normalize(r);float b=dot(eye,d),c=dot(eye,eye)-1.,h=b*b-c;vec3 sun=normalize(vec3(.9,.45,-.1));
-  if(h>0.&&b<0.){vec3 p=eye+d*(-b-sqrt(h));float rim=pow(1.-max(dot(p,-d),0.),2.6),l=max(dot(p,sun),0.),a=acos(clamp(dot(p,home),-1.,1.)),f=exp(-max(scan-a,0.)*7.)*step(a,scan);
+  if(h>0.&&b<0.){vec3 p=eye+d*(-b-sqrt(h));float rim=pow(1.-clamp(dot(p,-d),0.,1.),2.6),l=max(dot(p,sun),0.),a=acos(clamp(dot(p,home),-1.,1.)),f=exp(-max(scan-a,0.)*7.)*step(a,scan);
     vec3 k=vec3(.003,.009,.018)+vec3(.012,.06,.10)*l+vec3(.09,.42,.66)*rim*(.35+.9*l)+vec3(.05,.3,.45)*f*.8;k+=vec3(.9,.55,.2)*exp(-a*30.)*.5*step(.6,scan);
     o=vec4(k*A,1.);vec4 q=VP*vec4(p,1.);gl_FragDepth=q.z/q.w*.5+.5;}
   else{float m=sqrt(max(dot(eye,eye)-b*b,0.)),l=dot(normalize(eye-d*b),sun)*.5+.5;float k=b<0.?exp(-(m-1.)*15.):0.;o=vec4(vec3(.06,.36,.62)*k*(.18+.95*l*l)*A,1.);gl_FragDepth=1.;}}`);
