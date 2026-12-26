@@ -13,10 +13,10 @@ const readEmblem = async () => {
 // Read once with the screen. Without the emblem the welcome offers the way to the dashboard.
 const reading = readEmblem().catch(() => 'data:,');
 
-export default function WelcomeScreen({ lang, onLang, onDone }: { lang: 'en' | 'ar'; onLang: () => void; onDone: () => void }) {
+export default function WelcomeScreen({ company, lang, onLang, onDone }: { company?: { slug: string; name: string }; lang: 'en' | 'ar'; onLang: () => void; onDone: () => void }) {
   const emblem = use(reading), [sound, setSound] = useState<Sound | undefined | null>(null);
   // A browser without sound still gets the pictures.
   useEffect(() => { let s: Sound | undefined; try { s = new Sound(); } catch { /* silent */ } setSound(s); return () => s?.leave(); }, []);
   if (sound === null) return null;
-  return <div className="wc-screen"><Stage className="wcs"><Welcome lang={lang} emblem={emblem} sound={sound} onLang={onLang} onDone={onDone} onLater={onDone} /></Stage></div>;
+  return <div className="wc-screen"><Stage className="wcs"><Welcome company={company} lang={lang} emblem={emblem} sound={sound} onLang={onLang} onDone={onDone} onLater={onDone} /></Stage></div>;
 }

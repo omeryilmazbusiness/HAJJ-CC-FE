@@ -2,7 +2,7 @@
 import film from './film.m4a';
 import loop from './loop.m4a';
 
-export type Fx = 'type' | 'erase' | 'pick' | 'next' | 'back' | 'error' | 'start';
+export type Fx = 'type' | 'digit' | 'erase' | 'pick' | 'next' | 'back' | 'error' | 'start' | 'upgrade';
 
 /** The loop inside loop.m4a, in seconds; the file has a little more on both sides, so that no gap is heard. */
 const LOOP = { from: .25, length: 38.396 };
@@ -48,6 +48,8 @@ export class Sound {
       if (!b || this.playing || this.ctx.state === 'closed') return; const s = this.ctx.createBufferSource(); s.buffer = b; s.loop = true; s.loopStart = LOOP.from; s.loopEnd = LOOP.from + LOOP.length; s.connect(this.bed); s.start(0, LOOP.from); this.playing = s;
     });
   }
+  /** The loop steps back for some seconds. */
+  private dip(time: number) { if (!this.wanted) return; const { gain } = this.bed, t = this.ctx.currentTime; gain.cancelScheduledValues(t); gain.setTargetAtTime(BED * .3, t, .15); gain.setTargetAtTime(BED, t + time, .7); }
   /** Fades everything out and lets it go. */
   leave() {
     removeEventListener('pointerdown', this.wake); removeEventListener('keydown', this.wake); this.wanted = false;
@@ -73,9 +75,23 @@ export class Sound {
   /** One sound of the interface. The tones lie in E minor, like the loop. */
   say(k: Fx) {
     if (this.muted || this.ctx.state !== 'running') return;
-    const now = this.ctx.currentTime; if ((k === 'type' || k === 'erase') && now - this.last < .028) return; this.last = now;
-    if (k === 'type') { const f = [1318.5, 1480, 1568, 1975.5, 2349.3][Math.floor(Math.random() * 5)]; this.air(5200, 3400, 0, .03, .5, 1.2); this.tone('square', f, f * .74, 0, .055, .1); }
-    else if (k === 'erase') { this.air(2600, 1300, 0, .04, .5, 1.2); this.tone('square', 880, 494, 0, .07, .1); }
+    const now = this.ctx.currentTime; if ((k === 'type' || k === 'digit' || k === 'erase') && now - this.last < .028) return; this.last = now;
+    if (k === 'type' || k === 'digit' || k === 'erase') {
+      // A heavy key of a terminal: the cap hits the plate, the desk answers, a relay clicks and a short burst of data runs off. No two strokes are the same.
+      const gone = k === 'erase', r = .9 + Math.random() * .2, data = (k === 'digit' ? [740, 880, 988, 1175] : [392, 494, 587, 659])[Math.floor(Math.random() * 4)];
+      this.air(3000 * r, 1100, 0, .022, 1.1, .8); this.air(620 * r, 240, 0, .06, 1, 1.1);
+      this.tone('sine', (gone ? 120 : 168) * r, gone ? 38 : 48, 0, .13, .55); this.tone('triangle', 330 * r, 92, 0, .045, .25);
+      this.air(4200 * r, 2300, .052, .016, .5, 1); this.tone('sine', 98 * r, 60, .052, .05, .18);
+      if (gone) this.tone('sawtooth', 294, 98, .012, .1, .07); else { this.tone('square', data, data, .02, .026, .05); this.tone('square', data * 1.5, data * 1.5, .05, .03, .035); }
+    }
+    else if (k === 'upgrade') {
+      // Follows the picture: power runs in, the strike after 1.25 s, the links light up, and the new system stands.
+      this.dip(5.4);
+      this.air(160, 5200, 0, 1.25, 1.5, 1.6); this.tone('sawtooth', 41.2, 329.6, 0, 1.25, .2); this.tone('sawtooth', 61.7, 493.9, .1, 1.15, .13); for (let i = 0; i < 11; i++) this.tone('square', 330 + i * 82, 330 + i * 82, 1.2 * (i / 11) ** .6, .04, .06);
+      const hit = 1.25; this.tone('sine', 150, 27, hit, 2.2, .7); this.tone('sine', 82.4, 41.2, hit, 1.4, .3); this.air(7000, 160, hit, 1.3, 1.1, .8); this.tone('sawtooth', 82.4, 41.2, hit, 1.1, .3);
+      [329.6, 493.9, 659.3, 784, 987.8, 1318.5, 1568, 1975.5].forEach((f, i) => this.tone('triangle', f, f, hit + .35 + i * .17, .5, .16)); for (let i = 0; i < 14; i++) this.tone('square', 660 + (i * 397) % 900, 700, hit + .5 + i * .13, .035, .035);
+      this.air(300, 4800, hit + 2.6, 1.1, .7, 2); [82.4, 164.8, 246.9, 329.6, 493.9, 659.3].forEach((f, i) => this.tone(i < 2 ? 'sawtooth' : 'triangle', f, f, hit + 3.6, 1.7, i < 2 ? .13 : .22)); this.tone('sine', 110, 41.2, hit + 3.6, 1, .6);
+    }
     else if (k === 'pick') { this.air(6400, 4200, 0, .03, .35, 1.2); this.tone('triangle', 987.8, 987.8, 0, .07, .3); this.tone('triangle', 1480, 1480, .055, .13, .28); }
     else if (k === 'next') { this.air(320, 6200, 0, .42, 1.1, 2.2); this.tone('sawtooth', 82.4, 329.6, 0, .3, .13); this.tone('sine', 110, 41.2, .24, .5, .9); [659.3, 987.8, 1318.5].forEach((f, i) => this.tone('triangle', f, f, .2 + i * .06, .34, .26)); }
     else if (k === 'back') { this.air(4200, 380, 0, .3, .9, 2.2); [987.8, 659.3].forEach((f, i) => this.tone('triangle', f, f, .06 + i * .07, .24, .24)); }

@@ -110,15 +110,15 @@ void main(){ivec2 p=ivec2(gl_FragCoord.xy),m=textureSize(s,0)-1;vec4 c=texelFetc
 for(int i=0;i<4;i++){ivec2 d=clamp(p+(i==0?ivec2(1,0):i==1?ivec2(-1,0):i==2?ivec2(0,1):ivec2(0,-1)),ivec2(0),m);vec4 q=texelFetch(s,d,0);float r=0.;if(q.a>0.){r=mix(far.x,far.y,texelFetch(z,d,0).r);float K=(q.b-.5)*5.;if(abs(K)>abs(k))k=K;if(on)n=max(n,length(q.xy-c.xy)*2.);}l+=r-y;yy=max(yy,r);}
 if(yy<=0.||abs(k)<.012)discard;float e=max(smoothstep(.22,.75,n)*.75,smoothstep(.012,.05,abs(l)/yy));o=vec4((k<0.?vec3(1.,.22,.28):vec3(.42,.86,1.))*e*abs(k),1.);}`);
     this.blur = program(gl, QUAD, 'in vec2 uv;out vec4 o;uniform sampler2D s;uniform vec2 d;' + LIGHT + 'void main(){vec3 c=light(s,uv)*.204;c+=(light(s,uv+d*1.4)+light(s,uv-d*1.4))*.305;c+=(light(s,uv+d*3.3)+light(s,uv-d*3.3))*.093;o=vec4(c,1.);}');
-    this.last = program(gl, QUAD, `in vec2 uv;out vec4 o;uniform sampler2D s,b,g;uniform float t,lamp,rows;uniform vec2 px;
+    this.last = program(gl, QUAD, `in vec2 uv;out vec4 o;uniform sampler2D s,b,g;uniform float t,lamp,rows,charge;uniform vec2 px;
 ${LIGHT}float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
 // Softens the steps of thin bright lines, which would crawl while the camera moves.
 vec3 calm(vec2 u,vec3 m){vec2 e=1./px;const vec3 W=vec3(.3,.59,.11);vec3 a=light(s,u+vec2(-e.x,-e.y)*.5),b=light(s,u+vec2(e.x,-e.y)*.5),c=light(s,u+vec2(-e.x,e.y)*.5),d=light(s,u+e*.5);
 float A=min(dot(a,W),1.),B=min(dot(b,W),1.),C=min(dot(c,W),1.),D=min(dot(d,W),1.),M=min(dot(m,W),1.),lo=min(M,min(min(A,B),min(C,D))),hi=max(M,max(max(A,B),max(C,D)));if(hi-lo<max(.02,hi*.1))return m;
 vec2 t=vec2(C+D-A-B,A+C-B-D);t=clamp(t/max(min(abs(t.x),abs(t.y)),.04),-4.,4.)*e;vec3 r=(light(s,u+t*.17)+light(s,u-t*.17))*.5,q=r*.5+(light(s,u+t*.5)+light(s,u-t*.5))*.25;float Q=min(dot(q,W),1.);return Q<lo||Q>hi?r:q;}
-void main(){vec2 u=uv,c=uv-.5;float ab=dot(c,c)*.0032;
+void main(){vec2 u=uv,c=uv-.5;float ab=dot(c,c)*(.0032+.006*charge);
 vec3 m=light(s,u),k=calm(u,m);k.r+=light(s,u+c*ab).r-m.r;k.b+=light(s,u-c*ab).b-m.b;
-k=max(k,0.);k+=light(b,u)*.62+light(g,u)*.85;
+k=max(k,0.);k+=light(b,u)*.62+light(g,u)*.85+(light(b,u)*vec3(.55,.75,1.5)+light(g,u)*vec3(.7,.6,1.6))*charge;
 k=1.-exp(-k*1.25);
 k*=.955+.045*sin(uv.y*rows*2.094);
 k*=(1.-dot(c,c)*.75)*lamp;k+=(h(uv*px+fract(t))-.5)*.014;o=vec4(k,1.);}`);
@@ -180,8 +180,8 @@ k*=(1.-dot(c,c)*.75)*lamp;k+=(h(uv*px+fract(t))-.5)*.014;o=vec4(k,1.);}`);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.scene!.f);
     gl.enable(gl.DEPTH_TEST);
   }
-  /** Puts the picture on the canvas, at its full size. */
-  end(t: number, lamp = 1) {
+  /** Puts the picture on the canvas, at its full size. `charge` lets the lights flood it, 0 is the normal picture. */
+  end(t: number, lamp = 1, charge = 0) {
     const { gl, blur, last } = this;
     const s = this.scene!;
     gl.disable(gl.DEPTH_TEST);
@@ -206,7 +206,7 @@ k*=(1.-dot(c,c)*.75)*lamp;k+=(h(uv*px+fract(t))-.5)*.014;o=vec4(k,1.);}`);
     [s, b, d].forEach((x, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, x.t); });
     ['s', 'b', 'g'].forEach((n, i) => gl.uniform1i(last.u(n), i));
     gl.uniform1f(last.u('t'), t % 100);
-    gl.uniform1f(last.u('lamp'), lamp);
+    gl.uniform1f(last.u('lamp'), lamp); gl.uniform1f(last.u('charge'), charge);
     gl.uniform2f(last.u('px'), s.w, s.h); gl.uniform1f(last.u('rows'), gl.drawingBufferHeight);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }

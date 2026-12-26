@@ -67,7 +67,7 @@ function ears(p: [number, number][]): number[] {
 }
 
 export class SiteMap {
-  t = 0; look: Look; mode: Mode = 'overview'; sector = 0; country = -1; camp = -1; act = -1; hover = -1; tour: readonly number[] = []; kit = false; paused = false; /** Moves the picture sideways, as a share of half the width. */ shift = 0; ar = false; boot = 0; wide = true; idle = 0;
+  t = 0; look: Look; mode: Mode = 'overview'; sector = 0; country = -1; camp = -1; act = -1; hover = -1; tour: readonly number[] = []; kit = false; paused = false; /** Moves the picture sideways, as a share of half the width. */ shift = 0; /** Brightness, and how far the lights flood the picture; not for daylight. */ lamp = 1; charge = 0; ar = false; boot = 0; wide = true; idle = 0;
   /** Distance of the camera from what it looks at. */
   get far() { return this.pose.d; }
   pose: Pose = { x: 0, z: 0, d: 5200, yaw: -.5, pitch: 1.1 };
@@ -295,6 +295,8 @@ void main(){vec3 p=a,q=b;vec2 c=(p.xz+q.xz)*.5;float w=mix(max(wave(c),rest*.55)
   }
   /** Hands the camera to a film; null gives it back. */
   fly(v: DroneView | null) { this.cam = v; }
+  /** Builds the lights up again from the middle; the rest stays visible as far as `rest` says. */
+  surge(rest: number) { if (!this.opt.still) { this.boot = 0; this.rest = rest; } }
   /** Camps that are lit while the user chooses them; null follows the country and camp in view. */
   chosen: ReadonlySet<number> | null = null;
   /** Turns the camera to a tent. */
@@ -453,7 +455,7 @@ void main(){vec3 p=a,q=b;vec2 c=(p.xz+q.xz)*.5;float w=mix(max(wave(c),rest*.55)
     const l = use(this.line); gl.uniform1f(l('real'), real ? 1 : 0); gl.uniform2f(l('px'), w / 2, h / 2); gl.uniform3fv(l('tints'), TINTS); sc.lines.draw();
     if (!real) for (const [at, q] of [[reach, 1], [pulse, .55]]) if (at > 1 && at < C.r * 2.4) { const o = use(this.wall); gl.uniform1f(o('at'), at); gl.uniform1f(o('power'), q * (1 - at / (C.r * 2.4))); gl.uniform1f(o('y0'), this.sector ? 30 : 18); gl.bindVertexArray(this.none); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 322); }
     gl.depthMask(true); gl.disable(gl.BLEND);
-    if (real) this.film.end(this.t); else this.glow.end(this.t);
+    if (real) this.film.end(this.t); else this.glow.end(this.t, this.lamp, this.charge);
   }
   destroy() { cancelAnimationFrame(this.raf); this.off.forEach((f) => f()); this.gl.getExtension('WEBGL_lose_context')?.loseContext(); }
 }
