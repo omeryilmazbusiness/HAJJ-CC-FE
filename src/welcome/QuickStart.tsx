@@ -1,5 +1,6 @@
 /** The quick start: what the command center needs before it opens, one question at a time. */
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type MouseEvent, type ReactNode } from 'react';
+import type { Fx } from './sound';
 import { FLAG_URL } from '../dashboard/assets';
 import { CompanyLogo } from '../screens/contractor/logos';
 import { CTR, GROUPS } from '../screens/contractor/roster';
@@ -42,8 +43,8 @@ function Line({ id, label, err, ok, children }: { id?: string; label: string; er
   return <><div className="qs-line">{id ? <label htmlFor={id}>{label}</label> : <span className="lb">{label}</span>}{children}{ok && <GpmIcon name="check" size={22} className="ok" />}</div>{err && <p className="qs-err" role="alert">{err}</p>}</>;
 }
 
-export interface QuickStartProps { w: Words; scenes: Scenes; still: boolean; draft: Draft; setDraft: (f: (d: Draft) => Draft) => void; step: number; setStep: (n: number) => void; onDone: () => void; onLater: () => void; onLang: () => void; onReplay: () => void }
-export function QuickStart({ w, scenes, still, draft: d, setDraft, step, setStep, onDone, onLater, onLang, onReplay }: QuickStartProps) {
+export interface QuickStartProps { w: Words; scenes: Scenes; still: boolean; draft: Draft; setDraft: (f: (d: Draft) => Draft) => void; step: number; setStep: (n: number) => void; onDone: () => void; /** The way to the dashboard and the switch of the sound. */ next: ReactNode; speaker: ReactNode; say: (k: Fx) => void; onLang: () => void; onReplay: () => void }
+export function QuickStart({ w, scenes, still, draft: d, setDraft, step, setStep, onDone, next: leave, speaker, say, onLang, onReplay }: QuickStartProps) {
   const { T, X, N, n, ar } = w, set = (p: Partial<Draft>) => setDraft((q) => ({ ...q, ...p }));
   const [back, setBack] = useState(false), [tried, setTried] = useState(false), [sector, setSector] = useState(0), [group, setGroup] = useState(1), [prio, setPrio] = useState(0), [note, setNote] = useState('');
   const [who, setWho] = useState({ name: '', phone: '', role: 'gm', place: '0' }), [open, setOpen] = useState(false), [logo, setLogo] = useState<HTMLImageElement | null>(null);
@@ -77,8 +78,8 @@ export function QuickStart({ w, scenes, still, draft: d, setDraft, step, setStep
 
   const bad = { en: d.en.trim() ? '' : T('Write the company name.', 'اكتب اسم الشركة.'), cr: /^\d{10}$/.test(d.cr) ? '' : T('The registration number has 10 digits.', 'رقم السجل التجاري من ١٠ أرقام.'), vat: !d.vat || /^3\d{13}3$/.test(d.vat) ? '' : T('A VAT number has 15 digits and starts and ends with 3.', 'الرقم الضريبي من ١٥ رقمًا يبدأ وينتهي بالرقم ٣.') };
   const blocked = id === 'company' ? !!(bad.en || bad.cr || bad.vat) : id === 'camps' ? !d.lands.length : id === 'season' ? d.from >= d.to : false;
-  const go = (to: number) => { setBack(to < step); setTried(false); setOpen(false); setStep(to); };
-  const next = () => { if (blocked) { setTried(true); return; } if (id === 'ready') onDone(); else go(step + 1); };
+  const go = (to: number) => { say(to < step ? 'back' : 'next'); setBack(to < step); setTried(false); setOpen(false); setStep(to); };
+  const next = () => { if (blocked) { say('error'); setTried(true); return; } if (id === 'ready') onDone(); else go(step + 1); };
   const add = () => { if (!who.name.trim()) return; setDraft((q) => ({ ...q, people: [...q.people, { ...who, id: Date.now() }] })); setWho({ ...who, name: '', phone: '' }); };
   const place = (p: { role: string; place: string }) => (p.role === 'gm' ? T(['Arafat', 'Mina'][+p.place], ['عرفات', 'منى'][+p.place]) : p.role === 'sup' ? X(COUNTRIES[+p.place].name) : `${T('Camp', 'مخيم')} ${N(CAMPS[+p.place].code)}`);
   const digits = (s: string) => s.replace(/[٠-٩]/g, (x) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(x)));
@@ -86,6 +87,9 @@ export function QuickStart({ w, scenes, still, draft: d, setDraft, step, setStep
   const sum = { tents: TENTS.filter((t) => chosen.has(t.camp)).length, people: d.lands.reduce((a, i) => a + COUNTRIES[i].pilgrims, 0) };
   const flip = <V,>(l: V[], v: V) => (l.includes(v) ? l.filter((x) => x !== v) : [...l, v]);
 
+  // Every key and every choice in the form has its sound; the steps have their own.
+  const typed = (e: FormEvent) => { const t = e.target as HTMLInputElement; if (t.type === 'date' || t.type === 'file') say('pick'); else say((e.nativeEvent as InputEvent).inputType?.startsWith('delete') ? 'erase' : 'type'); };
+  const picked = (e: MouseEvent) => { const b = (e.target as HTMLElement).closest('button'); if (b && !b.closest('.qs-foot')) say('pick'); };
   const page = () => {
     if (id === 'company') return <>
       <h1>{T('Which company runs this operation?', 'ما الشركة التي تدير هذه العمليات؟')}</h1>
@@ -158,7 +162,7 @@ export function QuickStart({ w, scenes, still, draft: d, setDraft, step, setStep
       <div className="qs-veil" />
       {(id === 'camps' || id === 'ready') && <div className="qs-3d seg" role="group" aria-label={T('Sector', 'القطاع')}><div className="qs-seg">{[0, 1].map((s) => <button type="button" key={s} aria-pressed={sector === s} onClick={() => setSector(s)}>{place({ role: 'gm', place: String(s) })}</button>)}</div></div>}
       {caption && <p className="qs-3d" key={caption}>{caption}</p>}
-      <div className="qs-top"><span className="qs-brand">HAJJ<b>360</b></span><div><button type="button" onClick={onReplay}>{T('Watch the film again', 'مشاهدة الفيلم مجددًا')}</button><button type="button" onClick={onLang} lang={ar ? 'en' : 'ar'}>{ar ? 'English' : 'العربية'}</button><button type="button" className="wc-next" onClick={onLater}>{T('Next: dashboard', 'التالي: لوحة المعلومات')}<GpmIcon name="chevron" size={22} /></button></div></div>
+      <div className="qs-top"><span className="qs-brand">HAJJ<b>360</b></span><div>{speaker}<button type="button" onClick={onReplay}>{T('Watch the film again', 'مشاهدة الفيلم مجددًا')}</button><button type="button" onClick={onLang} lang={ar ? 'en' : 'ar'}>{ar ? 'English' : 'العربية'}</button>{leave}</div></div>
       <nav className="qs-dial" aria-label={T('Steps', 'الخطوات')}>
         <svg viewBox="0 0 1360 1360" aria-hidden="true" fill="none">
           <defs><linearGradient id="qs-g" x1="0" x2="1"><stop offset=".5" stopColor="#38BDF8" stopOpacity="0" /><stop offset="1" stopColor="#7FE3FF" /></linearGradient></defs>
@@ -168,9 +172,9 @@ export function QuickStart({ w, scenes, still, draft: d, setDraft, step, setStep
         </svg>
         {STEPS.map((s, i) => <button type="button" key={s.id} className={`qs-stop${i === step ? ' on' : i < step ? ' done' : ''}`} aria-current={i === step ? 'step' : undefined} disabled={i > step} style={{ '--a': (i - step) * 12, opacity: Math.max(0, 1 - Math.max(0, Math.abs(i - step) - 1) * .3) } as CSSProperties} onClick={() => go(i)}><i>{i < step ? <GpmIcon name="check" size={22} /> : i === 6 ? <GpmIcon name="spark" size={22} /> : n(i + 1)}</i>{X(s.name)}</button>)}
       </nav>
-      <form className="qs-form" noValidate onSubmit={(e) => { e.preventDefault(); if (id === 'team' && who.name.trim()) add(); else next(); }}>
+      <form className="qs-form" noValidate onInput={typed} onClick={picked} onSubmit={(e) => { e.preventDefault(); if (id === 'team' && who.name.trim()) add(); else next(); }}>
         <div className={`qs-page${back ? ' back' : ''}`} key={id}>{page()}
-          <div className="qs-foot"><button type="submit" className="wc-cta">{id === 'ready' ? T('Open the command center', 'افتح مركز القيادة') : id === 'team' && who.name.trim() ? T('Add and go on', 'أضف وتابع') : T('Continue', 'متابعة')}</button>{step > 0 && <button type="button" className="qs-quiet" onClick={() => go(step - 1)}>{T('Back', 'رجوع')}</button>}{!STEPS[step].must && <button type="button" className="qs-quiet" onClick={() => { if (id === 'team') set({ people: d.people }); go(step + 1); }}>{T('Skip for now', 'تخطَّ الآن')}</button>}</div>
+          <div className="qs-foot"><button type="submit" className="wc-cta">{id === 'ready' ? T('Open the command center', 'افتح مركز القيادة') : id === 'team' && who.name.trim() ? T('Add and go on', 'أضف وتابع') : T('Continue', 'متابعة')}<GpmIcon name="chevron" size={24} /></button>{step > 0 && <button type="button" className="qs-quiet" onClick={() => go(step - 1)}>{T('Back', 'رجوع')}</button>}{!STEPS[step].must && <button type="button" className="qs-quiet" onClick={() => { if (id === 'team') set({ people: d.people }); go(step + 1); }}>{T('Skip for now', 'تخطَّ الآن')}</button>}</div>
         </div>
       </form>
       {note && <p className="qs-note" role="status">{note}</p>}

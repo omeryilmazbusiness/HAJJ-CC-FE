@@ -41,14 +41,27 @@
 .wf-hud>b{position:absolute;left:1300px;bottom:0;font-weight:500;font-size:20px;white-space:nowrap}
 .wf-ctl{position:absolute;top:0;inset-inline-end:44px;height:138px;display:flex;align-items:center;gap:12px;opacity:.75;transition:opacity .3s;z-index:3}
 .wf-ctl:hover,.wf-ctl:focus-within{opacity:1}
-.wf-ctl button{display:flex;align-items:center;gap:10px;height:48px;padding:0 16px;border-radius:24px;font-size:17px;font-weight:500;color:#CFE6F4}
-.wf-ctl button:hover{color:#fff;background:rgba(127,200,240,.12)}
+.wf-ctl button:not(.wc-next){display:flex;align-items:center;gap:10px;height:48px;padding:0 16px;border-radius:24px;font-size:17px;font-weight:500;color:#CFE6F4}
+.wc :is(.wf-ctl,.qs-top div) button:not(.wc-next){background:linear-gradient(90deg,transparent,rgba(127,227,255,.9),transparent) 50% 100%/0 1px no-repeat;transition:color .3s,background-size .4s var(--ez)}
+.wc :is(.wf-ctl,.qs-top div) button:not(.wc-next):is(:hover,:focus-visible){color:#fff;background-size:100% 1px}
 .wf-load{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
 .wf-load .radar-loader{--size:calc(clamp(150px,20vmin,220px)/var(--fit,1))}
 .wf-go{position:absolute;inset-inline:0;top:800px;display:flex;flex-direction:column;align-items:center;gap:22px;z-index:2;animation:wc-up .9s var(--ez) backwards}
 .wf-go p{font-size:22px;line-height:32px;color:#CFE0EC}
-.wc .wc-cta{display:inline-flex;align-items:center;justify-content:center;gap:12px;min-width:220px;height:60px;padding:0 34px;border-radius:30px;background:var(--ac);color:#03121E;font-size:19px;font-weight:600;white-space:nowrap;box-shadow:0 0 44px rgba(56,189,248,.42);transition:background-color .2s,box-shadow .3s}
-.wc .wc-cta:hover{background:#7DD3FC;box-shadow:0 0 64px rgba(56,189,248,.7)}
+.wc :is(.wc-cta,.wc-next){position:relative;isolation:isolate;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;color:#fff;text-shadow:0 0 18px rgba(1,8,16,.9);transition:color .3s,text-shadow .3s}
+.wc .wc-cta{gap:14px;min-width:220px;height:64px;padding:0 26px;font-size:22px;font-weight:600;letter-spacing:.01em}
+.wc .wc-next{gap:8px;height:48px;padding:0 14px;font-size:17px;font-weight:600}
+/* no frame: light from below, a line that fades at both ends, and a spark that runs along it */
+.wc :is(.wc-cta,.wc-next)::before{content:"";position:absolute;z-index:-1;inset:-6px -12px 0;background:radial-gradient(54% 78% at 50% 100%,rgba(56,189,248,.46),rgba(56,189,248,.12) 55%,transparent);opacity:.85;transition:opacity .35s,transform .5s var(--ez);transform-origin:50% 100%}
+.wc :is(.wc-cta,.wc-next)::after{content:"";position:absolute;inset-inline:0;bottom:0;height:2px;background:linear-gradient(90deg,transparent,#E6F9FF,transparent) 0 0/34% 100% no-repeat,linear-gradient(90deg,transparent,var(--ac) 22%,#8BE4FF 50%,var(--ac) 78%,transparent);filter:drop-shadow(0 0 7px rgba(56,189,248,.95));animation:wc-run 3.2s linear infinite;transition:transform .5s var(--ez)}
+.wc .wc-next::before{opacity:.5}
+.wc :is(.wc-cta,.wc-next) svg{color:#7FE3FF;filter:drop-shadow(0 0 6px rgba(56,189,248,.9));transition:transform .4s var(--ez)}
+.wc[dir=rtl] :is(.wc-cta,.wc-next) svg{scale:-1 1}
+.wc :is(.wc-cta,.wc-next):is(:hover,:focus-visible){text-shadow:0 0 22px rgba(127,227,255,.85)}
+.wc :is(.wc-cta,.wc-next):is(:hover,:focus-visible)::before{opacity:1;transform:scale(1.12,1.3)}
+.wc :is(.wc-cta,.wc-next):is(:hover,:focus-visible) svg{transform:translateX(calc(6px*var(--s)))}
+.wc :is(.wc-cta,.wc-next):active::after{transform:scaleX(.82)}
+@keyframes wc-run{from{background-position:-60% 0,0 0}to{background-position:160% 0,0 0}}
 .wc.gone .wf-end,.wc.gone .wf-bar,.wc.gone .wf-hud{opacity:0!important;transition:opacity .5s}
 @keyframes wc-up{from{opacity:0;transform:translateY(26px)}}
 @keyframes wc-in{from{opacity:0}}
@@ -62,8 +75,7 @@
 .qs-top{position:absolute;inset-inline:0;top:0;height:92px;display:flex;align-items:center;justify-content:space-between;padding:0 44px}
 .qs-brand{font-size:21px;font-weight:600;letter-spacing:.06em;color:#fff;direction:ltr}.qs-brand b{font-weight:300;color:#9FD9F8;margin-left:8px}
 .qs-top div{display:flex;align-items:center;gap:8px}
-.wc .qs-top button{height:48px;padding:0 16px;border-radius:24px;font-size:17px;font-weight:500;color:#C2D3E2;transition:color .2s,background-color .2s}
-.wc .qs-top button:hover{color:#fff;background:rgba(127,200,240,.12)}
+.wc .qs-top button:not(.wc-next){height:48px;padding:0 16px;border-radius:24px;font-size:17px;font-weight:500;color:#C2D3E2;transition:color .2s,background-color .2s}
 
 .qs-dial{position:absolute;top:540px;inset-inline-start:-440px;width:0;height:0}
 .qs-dial>svg{position:absolute;left:-680px;top:-680px;width:1360px;height:1360px;overflow:visible;pointer-events:none}
@@ -161,7 +173,7 @@
 .qs-rows .no{color:#A9BBCD;font-weight:400}
 
 .qs-foot{display:flex;align-items:center;gap:14px;margin-top:34px}
-.wc .qs-quiet{height:60px;padding:0 22px;border-radius:30px;font-size:18px;font-weight:500;color:#C2D3E2}.wc .qs-quiet:hover{color:#fff;background:rgba(127,200,240,.12)}
+.wc .qs-quiet{height:64px;padding:0 18px;font-size:18px;font-weight:500;color:#C2D3E2;background:linear-gradient(90deg,transparent,rgba(127,227,255,.9),transparent) 50% 100%/0 1px no-repeat;transition:color .3s,background-size .4s var(--ez)}.wc .qs-quiet:is(:hover,:focus-visible){color:#fff;background-size:100% 1px}
 
 /* names over the pictures */
 .qs-over{position:absolute;inset:0;overflow:hidden;pointer-events:none}
@@ -181,10 +193,6 @@
 .wc .qs-sum{margin-top:20px}
 .wc dl.qs-body{margin-top:26px}
 .wf-t.low::before{content:"";position:absolute;z-index:-1;inset:-160px -300px -200px -260px;background:radial-gradient(closest-side,rgba(1,6,12,.8),rgba(1,6,12,0))}
-.wc .wc-cta:focus-visible,.wc .qs-quiet:focus-visible{border-radius:30px}
-.wc .wc-next{display:inline-flex;align-items:center;gap:8px;height:48px;padding:0 16px 0 22px;border-radius:24px;font-size:17px;font-weight:600;color:#fff;background:rgba(56,189,248,.24);transition:background-color .2s}
-.wc[dir=rtl] .wc-next{padding:0 22px 0 16px}.wc[dir=rtl] .wc-next svg{transform:scaleX(-1)}
-.wc .wc-next:hover{background:rgba(56,189,248,.44)}
 /* On a small screen the way to the dashboard stays large enough for a finger. */
 .wf-ctl,.qs-top div{transform:scale(max(1,.72/var(--fit,1)));transform-origin:100% 0}
 [dir=rtl] :is(.wf-ctl,.qs-top div){transform-origin:0 0}
