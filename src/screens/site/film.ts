@@ -1,5 +1,5 @@
 /** The daylight picture: smooth edges, a soft bloom and film-like tones. Also makes shadow maps and text textures. */
-import { CRISP, lightTexture, program, type Mat, type Prog } from './gl';
+import { CRISP, LIGHT, lightTexture, program, type Mat, type Prog } from './gl';
 
 const QUAD = 'out vec2 uv;void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);uv=p;gl_Position=vec4(p*2.-1.,0.,1.);}';
 interface Target { f: WebGLFramebuffer; t: WebGLTexture; w: number; h: number }
@@ -12,10 +12,10 @@ export class Film {
   constructor(private gl: WebGL2RenderingContext) {
     this.float = !!gl.getExtension('EXT_color_buffer_float');
     this.many = gl.createFramebuffer()!; this.color = gl.createRenderbuffer()!; this.depth = gl.createRenderbuffer()!; this.none = gl.createVertexArray()!;
-    this.blur = program(gl, QUAD, 'in vec2 uv;out vec4 o;uniform sampler2D s;uniform vec2 d;uniform float cut;void main(){vec3 c=texture(s,uv).rgb*.227;for(int i=1;i<4;i++){float w=i==1?.24:i==2?.11:.036;vec2 q=d*(float(i)*1.6-.2);c+=(texture(s,uv+q).rgb+texture(s,uv-q).rgb)*w;}o=vec4(cut>0.?max(c-cut,0.)*1.2:c,1.);}');
+    this.blur = program(gl, QUAD, 'in vec2 uv;out vec4 o;uniform sampler2D s;uniform vec2 d;uniform float cut;' + LIGHT + 'void main(){vec3 c=light(s,uv)*.227;for(int i=1;i<4;i++){float w=i==1?.24:i==2?.11:.036;vec2 q=d*(float(i)*1.6-.2);c+=(light(s,uv+q)+light(s,uv-q))*w;}o=vec4(cut>0.?max(c-cut,0.)*1.2:c,1.);}');
     this.last = program(gl, QUAD, `in vec2 uv;out vec4 o;uniform sampler2D s,b,g;uniform float t,lamp,k;uniform vec2 px;
-${CRISP}float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
-void main(){vec3 c=crisp(s,uv,1./px,k)+texture(b,uv).rgb*.35+texture(g,uv).rgb*.3;c*=1.05;c=(c*(2.51*c+.03))/(c*(2.43*c+.59)+.14);c=pow(clamp(c,0.,1.),vec3(1./2.2));vec2 q=uv-.5;c*=(1.-dot(q,q)*.45)*lamp;c+=(h(uv*px+fract(t))-.5)*.012;o=vec4(c,1.);}`);
+${LIGHT}${CRISP}float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+void main(){vec3 c=crisp(s,uv,1./px,k)+light(b,uv)*.35+light(g,uv)*.3;c*=1.05;c=(c*(2.51*c+.03))/(c*(2.43*c+.59)+.14);c=pow(clamp(c,0.,1.),vec3(1./2.2));vec2 q=uv-.5;c*=(1.-dot(q,q)*.45)*lamp;c+=(h(uv*px+fract(t))-.5)*.012;o=vec4(c,1.);}`);
   }
   private make(w: number, h: number): Target {
     const { gl } = this, t = gl.createTexture()!, f = gl.createFramebuffer()!;

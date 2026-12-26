@@ -78,6 +78,11 @@ export class Lines {
   }
 }
 
+/**
+ * Reads a light picture. A graphics card can leave a pixel that is not a number; the glow would spread it into a
+ * flashing black square, so such a pixel counts as dark.
+ */
+export const LIGHT = 'vec3 light(sampler2D s,vec2 u){vec3 c=texture(s,u).rgb;return min(mix(vec3(0.),c,greaterThanEqual(c,vec3(0.))),1e3);}\n';
 const QUAD = 'out vec2 uv;void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);uv=p;gl_Position=vec4(p*2.-1.,0.,1.);}';
 interface Target { f: WebGLFramebuffer; t: WebGLTexture; w: number; h: number }
 
@@ -104,16 +109,16 @@ export class Glow {
 void main(){ivec2 p=ivec2(gl_FragCoord.xy),m=textureSize(s,0)-1;vec4 c=texelFetch(s,p,0);bool on=c.a>0.;float y=on?mix(far.x,far.y,texelFetch(z,p,0).r):0.,k=on?(c.b-.5)*5.:0.,n=0.,l=0.,yy=y;
 for(int i=0;i<4;i++){ivec2 d=clamp(p+(i==0?ivec2(1,0):i==1?ivec2(-1,0):i==2?ivec2(0,1):ivec2(0,-1)),ivec2(0),m);vec4 q=texelFetch(s,d,0);float r=0.;if(q.a>0.){r=mix(far.x,far.y,texelFetch(z,d,0).r);float K=(q.b-.5)*5.;if(abs(K)>abs(k))k=K;if(on)n=max(n,length(q.xy-c.xy)*2.);}l+=r-y;yy=max(yy,r);}
 if(yy<=0.||abs(k)<.012)discard;float e=max(smoothstep(.22,.75,n)*.75,smoothstep(.012,.05,abs(l)/yy));o=vec4((k<0.?vec3(1.,.22,.28):vec3(.42,.86,1.))*e*abs(k),1.);}`);
-    this.blur = program(gl, QUAD, 'in vec2 uv;out vec4 o;uniform sampler2D s;uniform vec2 d;void main(){vec3 c=texture(s,uv).rgb*.204;c+=(texture(s,uv+d*1.4).rgb+texture(s,uv-d*1.4).rgb)*.305;c+=(texture(s,uv+d*3.3).rgb+texture(s,uv-d*3.3).rgb)*.093;o=vec4(c,1.);}');
+    this.blur = program(gl, QUAD, 'in vec2 uv;out vec4 o;uniform sampler2D s;uniform vec2 d;' + LIGHT + 'void main(){vec3 c=light(s,uv)*.204;c+=(light(s,uv+d*1.4)+light(s,uv-d*1.4))*.305;c+=(light(s,uv+d*3.3)+light(s,uv-d*3.3))*.093;o=vec4(c,1.);}');
     this.last = program(gl, QUAD, `in vec2 uv;out vec4 o;uniform sampler2D s,b,g;uniform float t,lamp,rows;uniform vec2 px;
-float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+${LIGHT}float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
 // Softens the steps of thin bright lines, which would crawl while the camera moves.
-vec3 calm(vec2 u,vec3 m){vec2 e=1./px;const vec3 W=vec3(.3,.59,.11);vec3 a=texture(s,u+vec2(-e.x,-e.y)*.5).rgb,b=texture(s,u+vec2(e.x,-e.y)*.5).rgb,c=texture(s,u+vec2(-e.x,e.y)*.5).rgb,d=texture(s,u+e*.5).rgb;
+vec3 calm(vec2 u,vec3 m){vec2 e=1./px;const vec3 W=vec3(.3,.59,.11);vec3 a=light(s,u+vec2(-e.x,-e.y)*.5),b=light(s,u+vec2(e.x,-e.y)*.5),c=light(s,u+vec2(-e.x,e.y)*.5),d=light(s,u+e*.5);
 float A=min(dot(a,W),1.),B=min(dot(b,W),1.),C=min(dot(c,W),1.),D=min(dot(d,W),1.),M=min(dot(m,W),1.),lo=min(M,min(min(A,B),min(C,D))),hi=max(M,max(max(A,B),max(C,D)));if(hi-lo<max(.02,hi*.1))return m;
-vec2 t=vec2(C+D-A-B,A+C-B-D);t=clamp(t/max(min(abs(t.x),abs(t.y)),.04),-4.,4.)*e;vec3 r=(texture(s,u+t*.17).rgb+texture(s,u-t*.17).rgb)*.5,q=r*.5+(texture(s,u+t*.5).rgb+texture(s,u-t*.5).rgb)*.25;float Q=min(dot(q,W),1.);return Q<lo||Q>hi?r:q;}
+vec2 t=vec2(C+D-A-B,A+C-B-D);t=clamp(t/max(min(abs(t.x),abs(t.y)),.04),-4.,4.)*e;vec3 r=(light(s,u+t*.17)+light(s,u-t*.17))*.5,q=r*.5+(light(s,u+t*.5)+light(s,u-t*.5))*.25;float Q=min(dot(q,W),1.);return Q<lo||Q>hi?r:q;}
 void main(){vec2 u=uv,c=uv-.5;float ab=dot(c,c)*.0032;
-vec3 m=texture(s,u).rgb,k=calm(u,m);k.r+=texture(s,u+c*ab).r-m.r;k.b+=texture(s,u-c*ab).b-m.b;
-k=max(k,0.);k+=texture(b,u).rgb*.62+texture(g,u).rgb*.85;
+vec3 m=light(s,u),k=calm(u,m);k.r+=light(s,u+c*ab).r-m.r;k.b+=light(s,u-c*ab).b-m.b;
+k=max(k,0.);k+=light(b,u)*.62+light(g,u)*.85;
 k=1.-exp(-k*1.25);
 k*=.955+.045*sin(uv.y*rows*2.094);
 k*=(1.-dot(c,c)*.75)*lamp;k+=(h(uv*px+fract(t))-.5)*.014;o=vec4(k,1.);}`);
@@ -298,6 +303,6 @@ export class Pace {
 export function lightTexture(gl: WebGL2RenderingContext, w: number, h: number, float: boolean) {
   if (float) gl.texImage2D(gl.TEXTURE_2D, 0, gl.R11F_G11F_B10F, w, h, 0, gl.RGB, gl.UNSIGNED_INT_10F_11F_11F_REV, null); else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
 }
-/** Sharpens a picture without halos: no pixel leaves the range of its neighbours. `k` is the strength. */
-export const CRISP = `vec3 crisp(sampler2D s,vec2 u,vec2 e,float k){vec3 m=texture(s,u).rgb,a=texture(s,u+vec2(e.x,0.)).rgb,b=texture(s,u-vec2(e.x,0.)).rgb,c=texture(s,u+vec2(0.,e.y)).rgb,d=texture(s,u-vec2(0.,e.y)).rgb;return clamp(m+(m-(a+b+c+d)*.25)*k,min(m,min(min(a,b),min(c,d))),max(m,max(max(a,b),max(c,d))));}
+/** Sharpens a picture without halos: no pixel leaves the range of its neighbours. `k` is the strength. Needs LIGHT. */
+export const CRISP = `vec3 crisp(sampler2D s,vec2 u,vec2 e,float k){vec3 m=light(s,u),a=light(s,u+vec2(e.x,0.)),b=light(s,u-vec2(e.x,0.)),c=light(s,u+vec2(0.,e.y)),d=light(s,u-vec2(0.,e.y));return clamp(m+(m-(a+b+c+d)*.25)*k,min(m,min(min(a,b),min(c,d))),max(m,max(max(a,b),max(c,d))));}
 `;
