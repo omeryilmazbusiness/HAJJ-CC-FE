@@ -1,25 +1,24 @@
 /** The sound of the welcome: the rock track of the film, the loop under the quick start and the cyber sounds of its keys and steps. */
-import film from './film.m4a';
 import loop from './loop.m4a';
+import { take } from './prime';
 
 export type Fx = 'type' | 'digit' | 'erase' | 'pick' | 'next' | 'back' | 'error' | 'start' | 'upgrade';
 
 /** The loop inside loop.m4a, in seconds; the file has a little more on both sides, so that no gap is heard. */
 const LOOP = { from: .25, length: 38.396 };
-const BED = .5, FX = .7, KEEP = 'hajj360.welcome.muted';
-const stored = () => { try { return localStorage.getItem(KEEP) === '1'; } catch { return false; } };
+const BED = .5, FX = .7;
 
 export class Sound {
-  muted = stored();
+  /** Only for this visit: the next sign-in opens with music again. */
+  muted = false; private player = take(); /** When the film began although the browser held its track back, in ms; 0 if it did not. */ private held = 0;
   /** Lies outside the page, so that it can fade while the dashboard comes in. */
-  readonly film = new Audio(film);
-  private ctx = new AudioContext(); private out = this.ctx.createGain(); private bed = this.ctx.createGain(); private fx = this.ctx.createGain();
+  readonly film = this.player.film;
+  private ctx = this.player.ctx; private out = this.ctx.createGain(); private bed = this.ctx.createGain(); private fx = this.ctx.createGain();
   private noise: AudioBuffer; private loop: Promise<AudioBuffer | null>; private playing: AudioBufferSourceNode | null = null; private wanted = false; private fading = 0; private last = 0;
 
   constructor() {
     const { ctx } = this;
-    this.film.preload = 'auto'; this.film.muted = this.muted;
-    this.out.gain.value = this.muted ? 0 : 1; this.bed.gain.value = 0; this.fx.gain.value = FX;
+    this.bed.gain.value = 0; this.fx.gain.value = FX;
     this.bed.connect(this.out); this.fx.connect(this.out); this.out.connect(ctx.destination);
     // A short echo gives the keys their room.
     const wait = ctx.createDelay(.5), again = ctx.createGain(), wet = ctx.createGain(); wait.delayTime.value = .11; again.gain.value = .32; wet.gain.value = .26;
@@ -29,16 +28,16 @@ export class Sound {
     addEventListener('pointerdown', this.wake); addEventListener('keydown', this.wake);
   }
   /** Browsers may only allow sound after the first press. */
-  private wake = () => { if (this.ctx.state === 'suspended') void this.ctx.resume().catch(() => undefined); };
+  private wake = () => {
+    if (this.ctx.state === 'suspended') void this.ctx.resume().catch(() => undefined);
+    if (this.held) { this.film.currentTime = (performance.now() - this.held) / 1000; this.held = 0; void this.film.play().catch(() => undefined); }
+  };
 
-  mute(on: boolean) {
-    this.muted = on; this.film.muted = on; this.glide(this.out, on ? 0 : 1, .08);
-    try { localStorage.setItem(KEEP, on ? '1' : '0'); } catch { /* the choice then only lasts for this visit */ }
-  }
-  /** Starts the film track; false when the browser holds it back. */
-  async play() { window.clearInterval(this.fading); this.bedTo(false); this.film.volume = 1; this.film.currentTime = 0; try { await this.film.play(); return true; } catch { return false; } }
+  mute(on: boolean) { this.muted = on; this.film.muted = on; this.glide(this.out, on ? 0 : 1, .08); }
+  /** Starts the film track and answers when it is heard. If the browser holds it back, it joins in at the first press. */
+  async play() { window.clearInterval(this.fading); this.bedTo(false); this.film.volume = 1; this.film.currentTime = 0; this.held = 0; try { await this.film.play(); } catch { this.held = performance.now(); } }
   /** From the film to the loop of the quick start. */
-  settle() { this.fadeFilm(900); this.bedTo(true); }
+  settle() { this.held = 0; this.fadeFilm(900); this.bedTo(true); }
   /** Loop on or off, softly. */
   bedTo(on: boolean) {
     if (this.wanted === on) return; this.wanted = on;
@@ -52,7 +51,7 @@ export class Sound {
   private dip(time: number) { if (!this.wanted) return; const { gain } = this.bed, t = this.ctx.currentTime; gain.cancelScheduledValues(t); gain.setTargetAtTime(BED * .3, t, .15); gain.setTargetAtTime(BED, t + time, .7); }
   /** Fades everything out and lets it go. */
   leave() {
-    removeEventListener('pointerdown', this.wake); removeEventListener('keydown', this.wake); this.wanted = false;
+    this.held = 0;     removeEventListener('pointerdown', this.wake); removeEventListener('keydown', this.wake); this.wanted = false;
     this.fadeFilm(700); this.glide(this.out, 0, .2); window.setTimeout(() => { if (this.ctx.state !== 'closed') void this.ctx.close(); }, 1100);
   }
   private glide(g: GainNode, to: number, time: number) { const t = this.ctx.currentTime; g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(to, t, time); }

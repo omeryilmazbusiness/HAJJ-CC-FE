@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Check, Eye, EyeOff, Lock } from 'lucide-react';
+import { prime } from '../welcome/prime';
 import { useAuth } from '../auth/AuthContext';
 import { AuthApiError, type AuthErrorCode } from '../auth/types';
 import { BrandHud } from '../components/BrandHud';
@@ -36,6 +37,7 @@ export function LoginPage() {
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (submitting || cooldownSeconds > 0) return;
+    prime();
 
     const trimmedIdentifier = identifier.trim();
     if (!trimmedIdentifier || !password) {
