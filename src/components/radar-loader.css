@@ -1,0 +1,79 @@
+/* The login radar in small. The beam turns as a layer of its own, so it stays smooth while the page is busy loading. */
+.radar-loader {
+  --size: clamp(150px, 20vmin, 220px);
+  position: relative;
+  flex: none;
+  width: var(--size);
+  height: var(--size);
+}
+
+.radar-loader .brand-hud {
+  --hud: var(--size);
+}
+
+.radar-loader .hud-logo--base {
+  animation: none;
+  opacity: 0.3;
+}
+
+.radar-loader .hud-sweep {
+  --hud-angle: 0deg;
+  background: conic-gradient(transparent 280deg, rgba(56, 189, 248, 0.08) 320deg, rgba(56, 189, 248, 0.34) 359deg, transparent 360deg);
+  animation: radar-turn 2.8s linear infinite;
+}
+
+.radar-loader .hud-logo--glint {
+  background: none;
+  animation: none;
+}
+
+.radar-loader .hud-logo--glint::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: conic-gradient(transparent 240deg, rgba(56, 189, 248, 0.3) 310deg, #bae6fd 359deg, transparent 360deg);
+  animation: radar-turn 2.8s linear infinite;
+}
+
+.radar-loader .hud-ping {
+  animation-duration: 2.8s;
+}
+
+.radar-loader .hud-ping--late {
+  animation-delay: 1.4s;
+}
+
+@keyframes radar-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Between two screens: over the page, without taking clicks. */
+.radar-pass {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.radar-pass::before {
+  content: '';
+  position: absolute;
+  width: 460px;
+  height: 460px;
+  background: radial-gradient(closest-side, rgba(5, 10, 18, 0.9), transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .radar-loader .hud-sweep,
+  .radar-loader .hud-logo--glint {
+    display: none;
+  }
+  .radar-loader .hud-logo--base {
+    opacity: 0.75;
+  }
+}

@@ -207,8 +207,15 @@ void main(){int m=int(vK.x+.5),pt=int(vK.y+.5);vec3 N=normalize(vN),V=normalize(
     const left = this.touring && this.stop ? Math.min(1, .06 + this.leg / .6, Math.max(0, (this.stop.len - this.leg) / .4)) : 1; this.lamp = this.touring ? left : Math.min(1, this.lamp + dt * 3);
     this.yaw += (g.yaw - this.yaw) * (inn ? Math.min(1, k * 2.4) : k); this.pitch += (g.pitch - this.pitch) * (inn ? Math.min(1, k * 2.4) : k); this.d += (g.d - this.d) * k; this.at = [this.at[0] + (g.x - this.at[0]) * k, this.at[1] + (g.y - this.at[1]) * k, this.at[2] + (g.z - this.at[2]) * k];
     if (!inn) this.fov += ((this.view === 'plan' ? .28 : .6) - this.fov) * k; this.open += ((this.view === 'exterior' ? 0 : 1) - this.open) * k;
-    this.draw(); this.opt.onFrame(this);
+    if (this.lift >= 0) { this.open = this.lift; this.show = 1; this.lift = -1; } this.draw(); this.opt.onFrame(this);
   }
+  /** Stands further off, where the tent only has a part of the picture. */
+  back(k: number) { this.goal.d *= k; this.d = this.goal.d; }
+  /** How far the roof is lifted, for films. */
+  opened(k: number) { this.lift = k; }
+  private lift = -1;
+  /** Moves the picture sideways, as a share of half the width. */
+  aside = 0;
   /** Sets the camera directly, for films. */
   pose(at: V3, yaw: number, pitch: number, d: number, fov?: number) { Object.assign(this.goal, { x: at[0], y: at[1], z: at[2], yaw, pitch, d }); this.jump(); if (fov) this.fov = fov; }
   private draw() {
@@ -216,7 +223,7 @@ void main(){int m=int(vK.x+.5),pt=int(vK.y+.5);vec3 N=normalize(vN),V=normalize(
     const t = this.tent.tpl!, holo = this.opt.holo, view = VIEWS.indexOf(this.view), s = Math.sin(this.yaw), c = Math.cos(this.yaw), cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
     let eye: V3, look: V3; if (view === 2) { eye = [this.at[0], this.at[1], this.at[2]]; look = [eye[0] - s * cp, eye[1] + sp, eye[2] - c * cp]; } else { look = this.at; eye = [look[0] + s * cp * this.d, Math.max(.4, look[1] + sp * this.d), look[2] + c * cp * this.d]; }
     const near = view === 2 ? .06 : Math.max(.3, this.d * .05), far = view === 2 ? 60 : this.d + 160;
-    this.vp = mul(perspective(this.fov, this.w / this.h, near, far), lookAt(eye, look, this.pitch > 1.5 ? [-s, 0, -c] : [0, 1, 0]));
+    this.vp = mul(perspective(this.fov, this.w / this.h, near, far), lookAt(eye, look, this.pitch > 1.5 ? [-s, 0, -c] : [0, 1, 0])); if (this.aside) for (let i = 0; i < 16; i += 4) this.vp[i] += this.aside * this.vp[i + 3];
     const dir: V3 = view === 0 ? [-.62, .56, .42] : [-.24, 1, .2], l = Math.hypot(...dir), sun = dir.map((v) => v / l) as V3; let SM: Mat = this.vp, soft = 0; const half = view === 0 ? Math.max(26, Math.hypot(t.w, t.l) * 1.5) : Math.hypot(t.w, t.l) * .6 + .6;
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
     const inst = () => { gl.bindVertexArray(this.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, this.n, 1); }, others = () => { if (view === 0) this.near.forEach((b) => { gl.bindVertexArray(b.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, b.n, b.count); }); };

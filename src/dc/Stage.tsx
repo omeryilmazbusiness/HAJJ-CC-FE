@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState, type MouseEvent, type ReactNode } from 'react';
+import { useLayoutEffect, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import './dc.css';
 
 const W = 1920;
@@ -25,7 +25,7 @@ export function Stage({ className, onNavigate, children }: { className: string; 
   const oy = (window.innerHeight - H * scale) / 2;
   return (
     <div className={`dcs ${className}`} onClick={click}>
-      <div className="dcs-stage" style={{ transform: `translate(${ox}px, ${oy}px) scale(${scale})` }}>
+      <div className="dcs-stage" style={{ transform: `translate(${ox}px, ${oy}px) scale(${scale})`, '--fit': scale } as CSSProperties}>
         {children}
       </div>
     </div>

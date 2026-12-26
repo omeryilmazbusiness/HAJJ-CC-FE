@@ -1,5 +1,6 @@
 /** Soft openings and closings, the same on every screen. The movement itself is in soft.css. */
 import { createContext, startTransition, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { RadarLoader } from '../components/RadarLoader';
 import './soft.css';
 
 /** Milliseconds until something that closes is gone, and until a screen makes room for the next; as in soft.css. */
@@ -29,7 +30,7 @@ export function Soft({ children }: { children: ReactNode }) {
   return on || here ? <Layer leaving={!on}>{on ? children : last.current}</Layer> : null;
 }
 
-/** Changes from one screen to another: the first fades away, then the next one comes in. `id` names the screen. `load`: the next one may still have to be loaded. */
+/** Changes from one screen to another: the first fades away, then the next one comes in. `id` names the screen. `load`: the next one may still have to be loaded, the small radar shows meanwhile. */
 export function Switch({ id, load = false, children }: { id: string; load?: boolean; children: ReactNode }) {
   const [shown, setShown] = useState(id), last = useRef<ReactNode>(null), same = shown === id;
   useLayoutEffect(() => { if (same) last.current = children; });
@@ -41,5 +42,5 @@ export function Switch({ id, load = false, children }: { id: string; load?: bool
     return () => window.clearTimeout(t);
   }, [same, id, load]);
   // eslint-disable-next-line react-hooks/refs
-  return <Layer key={shown} leaving={!same}>{same ? children : last.current}</Layer>;
+  return <><Layer key={shown} leaving={!same}>{same ? children : last.current}</Layer>{load && <Soft>{!same && <div className="radar-pass"><RadarLoader /></div>}</Soft>}</>;
 }

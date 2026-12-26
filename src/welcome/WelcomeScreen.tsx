@@ -1,0 +1,19 @@
+/** The welcome on the 1920x1080 stage, with its emblem and sound. */
+import { use } from 'react';
+import { Stage } from '../dc/Stage';
+import sound from './film.m4a';
+import { Welcome } from './Welcome';
+
+/** The emblem with a size of its own: without one a canvas cannot draw it in every browser. */
+const readEmblem = async () => {
+  const svg = await (await fetch('/emaar-logo.svg')).text();
+  return `data:image/svg+xml,${encodeURIComponent(svg.replace('<svg ', '<svg width="1000" height="1000" '))}`;
+};
+
+// Read once with the screen. Without the emblem the welcome offers the way to the dashboard.
+const reading = readEmblem().catch(() => 'data:,');
+
+export default function WelcomeScreen({ lang, onLang, onDone }: { lang: 'en' | 'ar'; onLang: () => void; onDone: () => void }) {
+  const emblem = use(reading);
+  return <div className="wc-screen"><Stage className="wcs"><Welcome lang={lang} emblem={emblem} sound={sound} onLang={onLang} onDone={onDone} onLater={onDone} /></Stage></div>;
+}
