@@ -1,6 +1,7 @@
 import { Suspense, lazy, startTransition, useEffect, useState, type ComponentType } from 'react';
 import { REQUIRED_PROFILE } from '../auth/apiClient';
 import { useAuth } from '../auth/AuthContext';
+import { LoadingPage } from '../components/RadarLoader';
 import type { Sector, ShellProps } from '../dc/types';
 import { useLocale } from '../i18n/LocaleContext';
 import { Switch } from '../shell/Soft';
@@ -14,6 +15,7 @@ const loadTasksBoard = () => import('../screens/tasks/TasksBoard');
 const loadTaskDetail = () => import('../screens/taskDetail/TaskDetail');
 const loadContractorCommand = () => import('../screens/contractor/ContractorCommand');
 const loadControlPanel = () => import('../shell/control/ControlPanel');
+const Welcome = lazy(() => import('../welcome/WelcomeScreen'));
 const GpmDashboard = lazy(loadGpmDashboard);
 const Dashboard2 = lazy(loadDashboard2);
 const TentsScreen = lazy(loadTentsScreen);
@@ -59,9 +61,11 @@ const DENIED = {
 } as const;
 
 export function DashboardPage() {
-  const { user, logout, logoutAll } = useAuth();
+  const { user, signedIn, logout, logoutAll } = useAuth();
   const { locale, isRtl, t, setLocale } = useLocale();
   const [signingOut, setSigningOut] = useState(false);
+  // The film and the quick start open after every sign-in, not after a reload.
+  const [welcome, setWelcome] = useState(signedIn);
   const [view, setView] = useState<View>('main');
   const [sector, setSector] = useState<Sector>('Arafat');
   const onNavigate = (target: string) => {
@@ -134,17 +138,10 @@ export function DashboardPage() {
   const Screen = SCREENS[view];
 
   return (
-    <Suspense
-      fallback={
-        <main className="security-screen" dir={isRtl ? 'rtl' : 'ltr'}>
-          <div className="session-loader" role="status" aria-live="polite">
-            <span className="session-dot" aria-hidden="true" />
-            <span>{t.dashboard.sessionChecking}</span>
-          </div>
-        </main>
-      }
-    >
-      <Switch id={view} load><Screen {...shell} /></Switch>
+    <Suspense fallback={<LoadingPage />}>
+      <Switch id={welcome ? 'welcome' : view} load>
+        {welcome ? <Welcome lang={locale} onLang={shell.onToggleLang} onDone={() => setWelcome(false)} /> : <Screen {...shell} />}
+      </Switch>
     </Suspense>
   );
 }

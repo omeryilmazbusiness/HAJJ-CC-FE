@@ -59,6 +59,7 @@ export interface Translations {
     emptyTitle: string;
     emptySubtitle: string;
     sessionChecking: string;
+    loading: string;
   };
 }
 
@@ -136,6 +137,7 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       emptyTitle: 'EMAAR Command Center',
       emptySubtitle: 'GPM workspace is active. No modules have been added yet.',
       sessionChecking: 'Verifying secure session…',
+      loading: 'Loading…',
     },
   },
   ar: {
@@ -209,6 +211,7 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       emptyTitle: 'مركز قيادة إعمار',
       emptySubtitle: 'مساحة عمل GPM نشطة. لم تتم إضافة أي وحدات بعد.',
       sessionChecking: 'جارٍ التحقق من الجلسة الآمنة…',
+      loading: 'جارٍ التحميل…',
     },
   },
 };

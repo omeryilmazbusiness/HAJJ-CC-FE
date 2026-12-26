@@ -293,6 +293,10 @@ void main(){vec3 p=a,q=b;vec2 c=(p.xz+q.xz)*.5;float w=mix(max(wave(c),rest*.55)
     Object.assign(this, { mode, country, camp }); if (mode !== 'auto') { this.act = mode === 'target' ? act : -1; this.cam = null; }
     this.reel = []; this.shot = -1; this.idle = 0; this.kept = false; this.aim();
   }
+  /** Hands the camera to a film; null gives it back. */
+  fly(v: DroneView | null) { this.cam = v; }
+  /** Camps that are lit while the user chooses them; null follows the country and camp in view. */
+  chosen: ReadonlySet<number> | null = null;
   /** Turns the camera to a tent. */
   private aim() {
     const g = this.goal, s = this.sector;
@@ -407,7 +411,7 @@ void main(){vec3 p=a,q=b;vec2 c=(p.xz+q.xz)*.5;float w=mix(max(wave(c),rest*.55)
     const { gl, cv } = this, W = Math.max(2, Math.round(this.w * this.sharp)), H = Math.max(2, Math.round(this.h * this.sharp)), w = Math.round(W * this.pace.scale), h = Math.round(H * this.pace.scale);
     if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
     const real = this.look === 'real', key = real ? 'real' : 'holo', sc = this.scene(this.sector), C = VIEW[this.sector], haze = Math.max(700, Math.min(5200, span * 1.15)), nearOn = span < 1100;
-    const on = new Float32Array(40); on[0] = this.camp < 0 && this.country < 0 ? 1 : 0; CAMPS.forEach((_, i) => { on[i + 1] = this.camp >= 0 ? +(i === this.camp) : this.country >= 0 ? +COUNTRIES[this.country].camps.includes(i) : 1; });
+    const on = new Float32Array(40); on[0] = this.camp < 0 && this.country < 0 ? 1 : 0; CAMPS.forEach((_, i) => { on[i + 1] = this.chosen ? +this.chosen.has(i) : this.camp >= 0 ? +(i === this.camp) : this.country >= 0 ? +COUNTRIES[this.country].camps.includes(i) : 1; });
     const e = Math.max(0, this.boot) / BOOT, reach = this.boot >= BOOT ? 9e4 : this.boot < 0 ? 0 : C.r * (.03 + e * e * 2.4), soft = this.calm % EVERY, pulse = this.opt.still || soft > RUN || this.calm < EVERY ? 9e4 : C.r * (.03 + (soft / RUN) ** 1.6 * 2.2);
     let SM: Mat = this.shadow.vp; const sun = (() => { const l = Math.hypot(...SUN); return SUN.map((v) => v / l) as V3; })();
     const show = (b: Batch) => b.count > 0 && (b.kind === 'near' ? nearOn : b.kind === 'far' ? !nearOn : b.kind === 'kit' ? this.kit && b.camp === this.camp && span < 900 : true);

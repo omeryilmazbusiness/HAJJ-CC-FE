@@ -14,6 +14,10 @@
 .soft[data-leaving] :is(.popbg,.mbpb,.tkpbd,.cpbd){animation:soft-out .3s var(--soft-out) both}
 .soft[data-leaving] :is(.popc,.mbpc,.tkpc,.cpc){animation:soft-sink .28s var(--soft-out) both}
 
+/* the small radar between two screens */
+.soft>.radar-pass{animation:soft-in .2s ease-out backwards}
+.soft[data-leaving]>.radar-pass{animation:soft-out .3s var(--soft-out) both}
+
 /* menus */
 .soft>:is(.gh-menu,.mbfm,.qfm,.spdd){animation:soft-drop .32s var(--soft) backwards;transform-origin:50% 0}
 .soft[data-leaving]>:is(.gh-menu,.mbfm,.qfm,.spdd){animation:soft-lift .2s var(--soft-out) both}
@@ -21,6 +25,6 @@
 /* screens: the header stays, what is under it changes */
 .soft header.gph+*{animation:soft-in .5s ease-out backwards}
 .soft[data-leaving][data-leaving] header.gph+*,.soft[data-leaving] header.gph+.soft>main{animation:soft-out .2s var(--soft-out) both}
-.soft>main{animation:soft-in .4s ease-out backwards}
-.soft[data-leaving]>main{animation:soft-out .2s var(--soft-out) both}
+.soft>main,.soft>.wc-screen{animation:soft-in .4s ease-out backwards}
+.soft[data-leaving]>:is(main,.wc-screen){animation:soft-out .2s var(--soft-out) both}
 @media (prefers-reduced-motion:reduce){.soft *{animation:none!important}}

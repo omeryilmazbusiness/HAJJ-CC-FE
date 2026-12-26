@@ -21,6 +21,8 @@ export type AuthPhase =
 interface AuthContextValue {
   phase: AuthPhase;
   user: UserProfile | null;
+  /** The user has just signed in here; false when a session was restored, as after a reload. */
+  signedIn: boolean;
   login: (params: {
     identifier: string;
     password: string;
@@ -46,6 +48,7 @@ const REFRESH_LEAD_MS = 60_000;
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [phase, setPhase] = useState<AuthPhase>('initializing');
   const [user, setUser] = useState<UserProfile | null>(null);
+  const [signedIn, setSignedIn] = useState(false);
   const refreshTimerRef = useRef<number | null>(null);
   const idleTimerRef = useRef<number | null>(null);
 
@@ -189,6 +192,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }) => {
       const { tokens, profile } = await authApi.login(params);
       setUser(profile);
+      setSignedIn(true);
       if (tokens.password_change_required || profile.password_change_required) {
         setPhase('password_change_required');
       } else {
@@ -214,6 +218,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         rememberDevice: tokenStore.isRemembered(),
       });
       setUser(profile);
+      setSignedIn(true);
       setPhase('authenticated');
       scheduleSilentRefresh();
     },
@@ -224,12 +229,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     () => ({
       phase,
       user,
+      signedIn,
       login,
       completePasswordChange,
       logout,
       logoutAll,
     }),
-    [phase, user, login, completePasswordChange, logout, logoutAll],
+    [phase, user, signedIn, login, completePasswordChange, logout, logoutAll],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

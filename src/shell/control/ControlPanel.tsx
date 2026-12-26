@@ -28,7 +28,7 @@ const NAMES: Record<Kind, { one: Text; many: Text; add: Text }> = {
 const PLACES: { kind: 'region' | 'camp' | 'tent'; icon: IconName }[] = [{ kind: 'region', icon: 'region' }, { kind: 'camp', icon: 'mina' }, { kind: 'tent', icon: 'camp' }];
 
 /** The insignia of a role, as in the personnel tree. */
-function Rank({ k, size = 26 }: { k: string; size?: number }) {
+export function Rank({ k, size = 26 }: { k: string; size?: number }) {
   const star = (cx: number, r: number) => 'M' + Array.from({ length: 10 }, (_, i) => { const a = -Math.PI / 2 + (i * Math.PI) / 5, q = i % 2 ? r * 0.42 : r; return `${(cx + q * Math.cos(a)).toFixed(1)} ${(13 + q * Math.sin(a)).toFixed(1)}`; }).join('L') + 'z';
   const d = k === 'gm' ? star(9, 7) + star(22, 7) + star(35, 7) : k === 'sup' ? star(14, 8) + star(30, 8) : star(22, 10);
   return <svg width={size} height={(size * 26) / 44} viewBox="0 0 44 26" aria-hidden="true">{k === 'am' ? <path d="M9 5l13 7 13-7M9 14l13 7 13-7" fill="none" stroke="currentColor" strokeWidth="3.600" strokeLinecap="round" strokeLinejoin="round" /> : <path d={d} fill="currentColor" />}</svg>;

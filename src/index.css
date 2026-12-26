@@ -680,35 +680,6 @@ html[dir='rtl'] button {
   background: radial-gradient(circle at 50% 30%, #0a1526 0%, #070b12 65%);
 }
 
-.session-loader {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 13px;
-  color: var(--text-muted);
-}
-
-.session-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 9999px;
-  background-color: var(--accent-sky);
-  box-shadow: 0 0 12px rgba(56, 189, 248, 0.7);
-  animation: pulse-dot 1.4s ease-in-out infinite;
-}
-
-@keyframes pulse-dot {
-  0%,
-  100% {
-    opacity: 0.35;
-    transform: scale(0.9);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1.15);
-  }
-}
-
 .security-card {
   width: 100%;
   max-width: 400px;
