@@ -735,6 +735,8 @@ async function staffApi(env, req, ctx, parts, url) {
   }
   if (route === 'audit' && me.role === 'gpm') { const r = await env.DB.prepare('SELECT * FROM audit ORDER BY id DESC LIMIT 100').all(); return json({ items: r.results }); }
   if (route === 'reset' && req.method === 'POST' && me.role === 'gpm') { await seed(env); return json({ ok: true }); }
+  // Demo / test only: run the 5-minute timer now, so testers can check escalation without waiting.
+  if (route === 'tick' && req.method === 'POST' && me.role === 'gpm') { await tick(env); return json({ ok: true }); }
   throw new HttpError('not_found', 404);
 }
 

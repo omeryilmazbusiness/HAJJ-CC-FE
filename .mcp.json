@@ -1,0 +1,34 @@
+{
+  "mcpServers": {
+    "pw-phone": {
+      "command": "node",
+      "args": [
+        "qa/node_modules/playwright/cli.js", "mcp",
+        "--device", "iPhone 15",
+        "--isolated",
+        "--caps", "devtools",
+        "--init-script", "qa/mcp/fake-camera.js",
+        "--output-dir", "qa/runs/latest/phone",
+        "--console-level", "warning",
+        "--timeout-action", "8000"
+      ]
+    },
+    "pw-desktop": {
+      "command": "node",
+      "args": [
+        "qa/node_modules/playwright/cli.js", "mcp",
+        "--viewport-size", "1440x900",
+        "--isolated",
+        "--caps", "devtools",
+        "--init-script", "qa/mcp/fake-camera.js",
+        "--output-dir", "qa/runs/latest/desktop",
+        "--console-level", "warning",
+        "--timeout-action", "8000"
+      ]
+    },
+    "playwright-test": {
+      "command": "node",
+      "args": ["qa/node_modules/playwright/cli.js", "run-test-mcp-server", "--config", "qa/playwright.config.mjs"]
+    }
+  }
+}

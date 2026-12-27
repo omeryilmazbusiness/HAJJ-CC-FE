@@ -90,3 +90,7 @@ Description, Zone, Sector, Camp, Tent, SLA, Manager. A sample is in `public/samp
 - The "3D" tent view is three fixed SVG views, not an orbitable model.
 - WhatsApp messages and AI translations are sample data; replies are stored but not sent.
 - The camp-manager mobile app from the mobile PDF is not part of this build.
+
+## Agent test team
+
+AI tester agents that run the functional test cases in a real browser and write a report: see [`qa/README.md`](qa/README.md). Start with `bash qa/run.sh P1`.

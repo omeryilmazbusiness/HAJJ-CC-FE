@@ -1,0 +1,34 @@
+{
+  "baseUrl": "https://hajj360-demo.wifad-travel.workers.dev",
+  "qmsPath": "/qms/",
+  "reportPath": "/report",
+  "apiPath": "/qms/api",
+  "environment": "demo",
+  "personas": {
+    "gpm": {
+      "id": "gpm",
+      "name": "Dr. Hisham A."
+    },
+    "gm": {
+      "id": "gm-arafat",
+      "name": "Fahad Al-Otaibi"
+    },
+    "supervisor": {
+      "id": "sup-arafat-IQ",
+      "name": "Ali H."
+    },
+    "campManager": {
+      "id": "mgr-arafat-IQ-1",
+      "name": "Ahmet K."
+    }
+  },
+  "languages": [
+    "ar",
+    "en",
+    "tr"
+  ],
+  "limits": {
+    "maxBudgetUsd": 40,
+    "stepRetries": 2
+  }
+}

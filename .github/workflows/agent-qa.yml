@@ -1,0 +1,48 @@
+# Manual agent test run. Actions → "Agent QA" → Run workflow.
+# Needs the repo secret ANTHROPIC_API_KEY.
+name: Agent QA
+on:
+  workflow_dispatch:
+    inputs:
+      cases:
+        description: "ALL, P1, groups (PUB,MGR) or IDs (PUB-03)"
+        default: P1
+      base_url:
+        description: "App to test (never production)"
+        default: https://hajj360-demo.wifad-travel.workers.dev
+
+jobs:
+  fixed-tests:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: qa } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install && npx playwright install --with-deps chromium
+      - run: npx playwright test -c playwright.config.mjs
+        env: { BASE_URL: "${{ inputs.base_url }}", CI: "1", RUN_DIR: runs/fixed }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: fixed-tests-report, path: qa/runs/fixed }
+
+  agents:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: cd qa && npm install && npx playwright install --with-deps chromium
+      - run: npm install -g @anthropic-ai/claude-code
+      - name: Config
+        run: node -e "const c=require('./qa/config.example.json');c.baseUrl=process.argv[1];require('fs').writeFileSync('qa/config.json',JSON.stringify(c,null,2))" "${{ inputs.base_url }}"
+      - name: Run agent team
+        run: HEADLESS=1 bash qa/run.sh "${{ inputs.cases }}"
+        env: { ANTHROPIC_API_KEY: "${{ secrets.ANTHROPIC_API_KEY }}" }
+      - name: Summary
+        if: always()
+        run: cat qa/runs/latest/summary.md >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: agent-test-run, path: qa/runs }
