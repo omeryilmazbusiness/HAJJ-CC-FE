@@ -7,6 +7,7 @@ export const ICON = {
   chevron: 'M9 6l6 6-6 6',
   close: 'M6 6l12 12M18 6L6 18',
   check: 'M5 12.5l4.5 4.5L19 7.5',
+  phone: 'M21 16.500v3a1.500 1.500 0 01-1.700 1.500A17 17 0 013 4.700 1.500 1.500 0 014.500 3h3l1.700 4.500-2 1.500a13 13 0 006 6l1.500-2z',
   back: 'M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3',
   alert: 'M12 4l9 16H3zM12 10v4M12 17h.01',
   play: 'M8 5.5v13l10.5-6.5z',
@@ -21,14 +22,14 @@ export const PRIORITY: Record<Priority, { t: Text; c: string }> = {
   medium: { t: ['Medium', 'متوسطة'], c: COLOR.gray },
 };
 export const STATUS: Record<Status, { t: Text; c: string }> = {
-  awaiting: { t: ['Awaiting approval', 'بانتظار الموافقة'], c: COLOR.cyan },
+  awaiting: { t: ['In review', 'قيد المراجعة'], c: COLOR.cyan },
   blocked: { t: ['Blocked', 'متعثرة'], c: COLOR.rose },
-  approved: { t: ['Approved', 'تمت الموافقة'], c: COLOR.green },
+  approved: { t: ['Completed', 'مكتملة'], c: COLOR.green },
   returned: { t: ['Sent back', 'أُعيدت'], c: COLOR.amber },
 };
 export const ACTION: Record<Action, { t: Text; c: string }> = {
   reported: { t: ['Reported', 'تم الإبلاغ'], c: COLOR.gray },
-  submitted: { t: ['Submitted for approval', 'أُرسلت للموافقة'], c: COLOR.cyan },
+  submitted: { t: ['Sent for review', 'أُرسلت للمراجعة'], c: COLOR.cyan },
   returned: STATUS.returned,
   approved: STATUS.approved,
   blocked: STATUS.blocked,

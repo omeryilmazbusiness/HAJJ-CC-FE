@@ -132,3 +132,13 @@ body:has(.sc-scan){background:radial-gradient(120% 60% at 50% -6%,rgba(30,72,115
 .sc-scan .sq-undo{min-height:50px;margin-top:6px;font-size:16px;font-weight:500;color:#A9B8CB}
 .sc-scan .sq-undo[hidden]{display:block;visibility:hidden}
 @media (prefers-reduced-motion:reduce){.sc-scan :is(main,li,.sq-disc),.sc-scan .sq-disc::before{animation:none!important}}
+
+/* what stands in a tent */
+.sc-scan .sq-things{margin:10px -8px 0}
+.sc-scan .sq-things a{display:flex;align-items:center;gap:14px;min-height:64px;padding:0 8px;border-radius:16px;color:#E2E8F0;text-decoration:none;-webkit-tap-highlight-color:transparent}
+.sc-scan .sq-things a:active{background:rgba(56,189,248,.12)}
+.sc-scan .sq-things a:focus-visible{outline:2px solid rgba(125,211,252,.8);outline-offset:-2px}
+.sc-scan .sq-things .sq-disc{width:48px;height:48px}
+.sc-scan .sq-things b{flex:1;font-size:17px;line-height:23px;font-weight:600}
+.sc-scan .sq-things small{font-size:15px;color:var(--mut)}
+.sc-scan .sq-things a>svg{color:#64748B}

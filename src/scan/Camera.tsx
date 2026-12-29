@@ -1,7 +1,8 @@
 /** Full-screen camera with a frame: a few photos and one short video. Where the page may not use the camera, the phone's own camera app takes over. */
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { GpmIcon } from '../shell/icons';
-import { MAX_PHOTOS, VIDEO_SECONDS, type Media, type Text } from './data';
+import { MAX_PHOTOS, VIDEO_SECONDS, type Media } from './data';
+import type { Text } from './ready';
 import { useWords } from './words';
 
 /** Longest side of a photo in pixels. */

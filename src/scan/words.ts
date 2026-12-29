@@ -1,6 +1,6 @@
 /** Words of the scan page in the chosen language. */
 import { useLocale } from '../i18n/LocaleContext';
-import type { Text } from './data';
+import type { Text } from './ready';
 
 export const useWords = () => {
   const { locale } = useLocale(), ar = locale === 'ar';
