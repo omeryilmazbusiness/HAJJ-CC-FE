@@ -19,9 +19,9 @@ interface LocaleContextValue {
 
 const LocaleContext = createContext<LocaleContextValue | null>(null);
 
-function getInitialLocale(fallback: Locale): Locale {
+function getInitialLocale(key: string, fallback: Locale): Locale {
   try {
-    const saved = window.localStorage.getItem(LOCALE_STORAGE_KEY);
+    const saved = window.localStorage.getItem(key);
     if (saved === 'en' || saved === 'ar') {
       return saved;
     }
@@ -31,8 +31,8 @@ function getInitialLocale(fallback: Locale): Locale {
   return fallback;
 }
 
-export function LocaleProvider({ children, fallback = 'en' }: { children: ReactNode; /** Language until the person has chosen one. */ fallback?: Locale }) {
-  const [locale, setLocale] = useState<Locale>(() => getInitialLocale(fallback));
+export function LocaleProvider({ children, fallback = 'en', storageKey = LOCALE_STORAGE_KEY }: { children: ReactNode; /** Language until the person has chosen one. */ fallback?: Locale; /** Where the language is kept; pages with their own default keep their own. */ storageKey?: string }) {
+  const [locale, setLocale] = useState<Locale>(() => getInitialLocale(storageKey, fallback));
   const isRtl = locale === 'ar';
   const t = TRANSLATIONS[locale];
 
@@ -40,11 +40,11 @@ export function LocaleProvider({ children, fallback = 'en' }: { children: ReactN
     document.documentElement.lang = locale;
     document.documentElement.dir = isRtl ? 'rtl' : 'ltr';
     try {
-      window.localStorage.setItem(LOCALE_STORAGE_KEY, locale);
+      window.localStorage.setItem(storageKey, locale);
     } catch {
       // Ignore storage restrictions
     }
-  }, [locale, isRtl]);
+  }, [locale, isRtl, storageKey]);
 
   const value = useMemo<LocaleContextValue>(
     () => ({ locale, isRtl, t, setLocale }),
