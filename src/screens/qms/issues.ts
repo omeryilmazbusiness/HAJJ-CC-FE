@@ -71,7 +71,7 @@ const submitted = (hours: number, round: number, en: string, ar: string): LogEnt
 const returned = (hours: number, round: number, en: string, ar: string): LogEntry => ({ action: 'returned', at: ago(hours), by: GPM, round, note: [en, ar] });
 const blocked = (hours: number, by: Text, en: string, ar: string): LogEntry => ({ action: 'blocked', at: ago(hours), by, note: [en, ar] });
 
-const SAMPLE: readonly Issue[] = [
+export const SAMPLE: readonly Issue[] = [
   {
     id: 'QMS-0379', title: ['Loose power socket cover', 'غطاء مقبس كهرباء غير مثبت'], category: ELECTRICAL, priority: 'critical',
     zone: 'Mina', country: 'Turkey', camp: 1, tent: '133', contractor: HARAMAIN, status: 'awaiting',

@@ -29,6 +29,20 @@ own database in a temporary folder and removes it afterwards. It never touches t
 `npm run places:load` compares the regions and camps of the catalogue with a backend and lists what is missing; with `-- --write`
 it adds them. It never changes or removes anything and can be repeated. `HAJJ_API`, `HAJJ_USER` and `HAJJ_PASSWORD` say where and as whom.
 
+## Loading the samples of the screens
+
+`npm run samples:load` does the same for what the screens show as sample data, read from their own modules: contractors with
+agreements and papers, tents, people, tasks with their time limits, QMS issues and announcements (as drafts). It needs the places
+first. `HAJJ_LIST` names the file that receives the id of every record made, one per line. `-- --no-files` leaves out the papers
+and issues, which need the storage. Nobody can sign in as the people: their first password is thrown away unread.
+
+Where the backend asks for what the screens do not know, this was filled in: grade A, B or C of a pilgrim tent from the class of its
+camp and always standard service; capacity 1 for kitchens and service tents; open day and night; Amirs on the first pilgrim tent of
+their camp; tasks of the board that name no real camp at the place where their person works. Blocked and finished tasks are stored as
+in progress, and blocked issues as acknowledged, because the backend has no Blocked and closes a task only after photos and a test.
+Not loaded: QR codes (the live backend has no `QR_PUBLIC_BASE_URL`, and a code holds that address for good), ready issues, reminders,
+progress percentages, scores and videos, which have no place in the backend, and the 24 tents without a camp.
+
 ## Adding one
 
 1. `src/api/`: the call. `src/api/problems.ts`: the refusals, in English and Arabic.
@@ -41,9 +55,9 @@ In the order of dependency: nothing can be stored before the place it belongs to
 
 | # | Record | Form | API | What is missing | State |
 |---|---|---|---|---|---|
-| 0 | Season, two sectors | none | ready | The live system calls its season Test Season 2027 | sectors live, season open |
+| 0 | Season, two sectors | none | ready | Nothing | live: sectors and the season Hajj 2027 |
 | 1 | Region | control panel | `POST /regions` | Arabic name is not kept | done |
-| 2 | Camp | control panel | `POST /camps` | Nothing: the season is the active or next planned one, 12/204 is stored as number 12204 and name 12/204 | steps 1 to 3 done |
+| 2 | Camp | control panel | `POST /camps` | Nothing: the season is the active or next planned one, 12/204 is stored as number 12204 and name 12/204 | steps 1 to 3 done, merged; the try of the form on the live system is open |
 | 3 | Tent, one or many | control panel | `POST /tents`, `POST /camps/{id}/tents/import` | Five uses in the form against audience and category in the backend; service class and grade are not asked | open |
 | 4 | Contractor | control panel | `POST /contractors`, `PUT /contractors/{id}/profile` | Group and work have no field; two calls, so half a record is possible | open |
 | 5 | User | control panel, task profile, quick start | `POST /users` | An Amir is held on a tent in the backend, on a camp in the form | open |
