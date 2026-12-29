@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 import { authApi, refreshSessionTokens } from './apiClient';
+import { onSettings, settings } from '../shell/settings/store';
 import { tokenStore } from './tokenStore';
 import { type UserProfile } from './types';
 
@@ -38,7 +39,8 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-const IDLE_TIMEOUT_MINUTES = Math.max(
+/** The longest time without activity; the settings can only make it shorter. */
+export const IDLE_TIMEOUT_MINUTES = Math.max(
   5,
   Number.parseInt(import.meta.env.VITE_IDLE_TIMEOUT_MINUTES ?? '30', 10) || 30,
 );
@@ -163,7 +165,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       idleTimerRef.current = window.setTimeout(() => {
         void logout();
-      }, IDLE_TIMEOUT_MS);
+      }, Math.min(IDLE_TIMEOUT_MS, settings().idle * 60_000));
     };
 
     const events: (keyof WindowEventMap)[] = [
@@ -174,8 +176,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     ];
     events.forEach((evt) => window.addEventListener(evt, resetIdleTimer, { passive: true }));
     resetIdleTimer();
+    const off = onSettings(resetIdleTimer);
 
     return () => {
+      off();
       events.forEach((evt) => window.removeEventListener(evt, resetIdleTimer));
       if (idleTimerRef.current !== null) {
         window.clearTimeout(idleTimerRef.current);

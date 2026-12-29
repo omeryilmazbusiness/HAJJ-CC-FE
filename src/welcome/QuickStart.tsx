@@ -1,10 +1,11 @@
 /** The quick start: what the command center needs before it opens, one question at a time. */
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type MouseEvent, type ReactNode } from 'react';
-import { AiSetup, connected, type Ai } from './AiSetup';
+import { AiSetup, connected } from './AiSetup';
 import { Core, END, STRIKE } from './core';
 import { Dates } from './Dates';
 import { Dial } from './Dial';
-import { PROVIDERS, modelName } from './models';
+import { SAMPLE, YEARS, season, type Draft, type Person } from './draft';
+import { modelName } from './models';
 import type { Fx } from './sound';
 import { FLAG_URL } from '../dashboard/assets';
 import { CompanyLogo } from '../screens/contractor/logos';
@@ -19,19 +20,11 @@ import { Rank } from '../shell/control/ControlPanel';
 import { GpmIcon } from '../shell/icons';
 import { HERO } from './film';
 import type { Scenes, View } from './scenes';
-import { daysTo, hijriDay, iso, type Text } from './words';
+import { daysTo, hijriDay, type Text } from './words';
 
 const CODES = ['iq', 'my', 'sy', 'ru', 'eg', 'kg', 'kz', 'xk'];
 const tint = (c?: string) => ({ '--c': c }) as CSSProperties;
 const Flag = ({ i }: { i: number }) => <span className="qs-flag"><img src={FLAG_URL[CODES[i]]} alt="" /></span>;
-export interface Person { id: number; name: string; phone: string; role: string; /** Sector, country or camp, as the role asks. */ place: string }
-export interface Draft { en: string; ar: string; cr: string; vat: string; city: string; /** Country of the phone code. */ iso: string; phone: string; mail: string; logo: string; people: Person[]; year: number; from: string; to: string; lands: number[]; firms: string[]; limits: Record<string, number>; warn: number; ai: Ai }
-export const YEARS = [1448, 1449];
-const season = (y: number) => ({ from: iso(hijriDay(y, 11, 1)), to: iso(hijriDay(y, 12, 20)) });
-export const EMPTY: Draft = { en: '', ar: '', cr: '', vat: '', city: '', iso: 'SA', phone: '', mail: '', logo: '', people: [], year: 1448, ...season(1448), lands: COUNTRIES.map((_, i) => i), firms: CTR.map((c) => c.k), limits: { Critical: 6, High: 24, Medium: 48, Low: 72 }, warn: 75, ai: { provider: PROVIDERS[0].id, model: PROVIDERS[0].models[0].id, key: '' } };
-/** Stands in for the details that the account does not have yet; marked as a sample on the screen until the user writes over it. */
-export const SAMPLE = { cr: '1010000000', vat: '300000000000003', city: 'Makkah', phone: '12 000 0000' };
-
 export const STEPS: { id: string; name: Text; must: boolean }[] = [
   { id: 'company', name: ['Company', 'الشركة'], must: true }, { id: 'team', name: ['Team', 'الفريق'], must: false }, { id: 'season', name: ['Season', 'الموسم'], must: true }, { id: 'camps', name: ['Camps', 'المخيمات'], must: true },
   { id: 'firms', name: ['Contractors', 'المقاولون'], must: true }, { id: 'times', name: ['Response times', 'أوقات الاستجابة'], must: false }, { id: 'ai', name: ['AI setup', 'إعداد الذكاء الاصطناعي'], must: false }, { id: 'ready', name: ['Ready', 'جاهز'], must: true },

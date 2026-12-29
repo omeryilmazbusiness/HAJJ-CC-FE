@@ -54,6 +54,10 @@ header.gph .gh-lang:hover{color:#CBD5E1}
 header.gph .gh-lang .on{color:#F8FAFC;font-weight:600}
 header.gph .gh-op{display:flex;align-items:center;gap:2px;min-height:48px;padding:0;color:#A3B1C6}
 header.gph .gh-op:hover{color:#E2E8F0}
+header.gph .gh-gear{display:flex;align-items:center;justify-content:center;width:44px;height:44px;margin-inline:-10px;border-radius:50%;padding:0;color:#A3B1C6}
+header.gph .gh-gear:hover{color:#F1F5F9}
+header.gph .gh-gear.open{color:#38BDF8;filter:drop-shadow(0 0 9px rgba(56,189,248,.8))}
+header.gph .gh-av img{position:relative;width:34px;height:34px;border-radius:50%;object-fit:cover}
 header.gph .gh-av{position:relative;display:flex;align-items:center;justify-content:center;width:44px;height:44px}
 header.gph .gh-av svg{position:absolute;inset:0;overflow:visible}
 header.gph .gh-av span{position:relative;font-size:12px;font-weight:600;letter-spacing:.08em;color:#E2E8F0}
