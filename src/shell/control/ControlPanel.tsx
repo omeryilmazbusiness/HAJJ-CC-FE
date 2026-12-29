@@ -86,7 +86,7 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
   };
   const add = (k: Kind, d: Draft = {}) => {
     const place = k === 'region' ? { sector: filter.sector } : k === 'camp' ? { sector: filter.sector, region: filter.region } : k === 'tent' ? tentIn(filter.camp) : {};
-    go({ at: 'form', kind: k }, { ...place, ...(k === 'task' ? { prio: 'Medium', limit: '24' } : {}), ...d });
+    go({ at: 'form', kind: k }, { ...place, ...(k === 'task' ? { prio: 'Medium', limit: '24', key: crypto.randomUUID() } : {}), ...d });
   };
   const stepBack = () => {
     if (ask) setAsk(false); else if (pick) setPick(''); else if (trail.length > 1) leave(); else onClose();
