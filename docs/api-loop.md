@@ -74,8 +74,7 @@ Announcements and SLA profiles have an API but no form. The support message is a
 ## Update
 
 What is on a printed QR sticker cannot be changed: the country of a region, the digits of a camp, the number of a tent, and the
-place each of them belongs to. A wrong one is deleted and added again. A record that is still a sample on the screen is found
-in the backend by its place and number.
+place each of them belongs to. A wrong one is deleted and added again.
 
 | # | Record | Form | API | What can change | State |
 |---|---|---|---|---|---|
@@ -100,3 +99,14 @@ any of them with people, tasks or issues. What is gone already counts as removed
 | 5 | Ready issues | QMS board | `DELETE /qms/ready-issues/{id}` (new) | Removed for good. Samples go in the browser only and can be brought back | steps 1 to 3 done; the try on the live system is open |
 
 A single QR code can be revoked (`POST /qr/labels/{id}/revoke`), but no screen has a button for it.
+
+## Read
+
+The screens stop showing samples, one after the other. A screen that has not been read yet still shows them.
+
+| # | Screen | API | What is different | State |
+|---|---|---|---|---|
+| 1 | Control panel | `GET /tents/brief` (new: all tents in one answer) and the lists of sectors, regions, camps, users, contractors, tasks and time limits | Read each time the panel opens. Not in the lists: finished and cancelled tasks, deleted people, the accounts of the head office and places outside Arafat and Mina. Arabic names are only known for what the samples had | steps 1 to 3 done; the try on the live system is open |
+
+Every record now goes by its id, so the forms no longer look for samples in the backend. Kitchens and dining tents are one kind in the
+backend; what stands in them (`seating_or_sleeping_type`) or the model of the catalogue tells them apart.

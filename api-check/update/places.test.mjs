@@ -85,14 +85,6 @@ test('a refusal and a lost connection are shown, and the form stays filled in', 
   assert.equal(await sql(`SELECT count(*) FROM regions WHERE name = 'Uganda'`), '1');
 });
 
-test('a place that the screen only knows as a sample is found, or it says that it is not there', async () => {
-  await panel().locator('.cp-list .cp-row', { hasText: 'Kosovo' }).click(); await field('Name').fill('Kosova');
-  await send(); await alert('The region Kosovo, Montenegro is not set up');
-  await make('regions', { sector_id: arafat, code: 'XKX', name: 'Kosovo', country_code: 'XK' });
-  await send(); await toast('Kosova saved');
-  assert.equal(await sql(`SELECT count(*) FROM regions WHERE name = 'Kosova' AND country_code = 'XK'`), '1');
-});
-
 test('the backend itself refuses what is wrong or not allowed', async () => {
   const good = { code: 'SDN', name: 'Sudan 2', country_code: 'SD' }, put = (path, body, who) => call(api, 'PUT', `/api/v1/${path}`, { ...as(who), body });
   for (const [why, path, body, who, status, code] of [

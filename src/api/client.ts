@@ -19,3 +19,13 @@ type Asked<P extends keyof paths> = Op<P, 'get'> extends { parameters: { query?:
 /** Has something done that needs no more than its path. */
 export const act = <P extends With<'post'>>(path: P, at: Record<string, string>) => authenticatedRequest<Answer<Op<P, 'post'>, 200>>(fill(path, at), { method: 'POST' });
 export const read = <P extends With<'get'>>(path: P, query?: Asked<P>, at: Record<string, string> = {}) => authenticatedRequest<Answer<Op<P, 'get'>, 200>>(fill(path, at) + (query ? `?${new URLSearchParams(query as Record<string, string>)}` : ''), { method: 'GET' });
+/** Every record of a list that comes in pages. */
+export async function readAll<P extends With<'get'>>(path: P, query: Omit<NonNullable<Asked<P>>, 'after' | 'limit'> | Record<string, never> = {}): Promise<Listed<P>[]> {
+  const out: Listed<P>[] = [];
+  for (let after: string | null | undefined = ''; after !== null && after !== undefined;) {
+    const page = await read(path, { ...query, limit: 200, ...(after && { after }) } as unknown as Asked<P>) as { items: Listed<P>[]; next_cursor?: string | null };
+    out.push(...page.items); after = page.next_cursor;
+  }
+  return out;
+}
+type Listed<P extends keyof paths> = Answer<Op<P, 'get'>, 200> extends { items: (infer I)[] } ? I : never;

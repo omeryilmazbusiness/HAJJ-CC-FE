@@ -1,4 +1,4 @@
-/** What the control panel creates, changes and removes. People, tasks and contractors are MOCK data; regions, camps and tents are the Hajj 2027 catalogue. */
+/** What the control panel creates, changes and removes: the kinds of records and their choices. load.ts reads the records from the backend. */
 import type { IconName } from '../icons';
 import { CTR, GROUPS } from '../../screens/contractor/roster';
 import { CAMPS, COUNTRIES, KIND_ONE, KINDS, TENTS, countryOf, type Kind as TentKind } from '../../screens/site/data';
@@ -81,7 +81,8 @@ const task: Rec[] = [
 ];
 const contractor: Rec[] = CTR.map((c) => ({ id: c.k, name: c.n[0], ar: c.n[1], group: String(c.g), work: c.spec[0], workAr: c.spec[1], contact: c.lead[0], phone: c.ph, email: '', lic: c.lic, on: '1' }));
 
-export const FIRST: Store = { user, task, region, camp, tent, contractor };
+/** What the screens showed before there was a backend: `npm run samples:load` stores it, and it knows the Arabic names. */
+export const SAMPLES: Store = { user, task, region, camp, tent, contractor };
 export const byId = (l: Rec[], id: string) => l.find((r) => r.id === id);
 /** How many records hang on this one; it can only be removed when there are none. */
 export const inside = (s: Store, kind: Kind, id: string) => (kind === 'region' ? s.camp.filter((c) => c.region === id).length : kind === 'camp' ? s.tent.filter((t) => t.camp === id).length : 0);

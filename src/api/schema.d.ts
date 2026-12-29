@@ -926,6 +926,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tents/brief": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List all tents in short
+         * @description Every tent the caller may see, in one answer without pages, by camp and number.
+         */
+        get: operations["listTentsBrief"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tents/{id}": {
         parameters: {
             query?: never;
@@ -3819,6 +3839,26 @@ export interface components {
             created_at: string;
             /** Format: date-time */
             updated_at: string;
+        };
+        TentBrief: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            camp_id: string;
+            number: number;
+            name: string;
+            /** @enum {string} */
+            category: "pilgrim_accommodation" | "food" | "prayer" | "toilet" | "clinic" | "other";
+            /** @enum {string} */
+            status: "planned" | "ready" | "operational" | "maintenance" | "closed";
+            /** @description 0 when it is not known. */
+            max_capacity: number;
+            /** @description 0 when it is not known. */
+            width_m: number;
+            /** @description 0 when it is not known. */
+            length_m: number;
+            model_ref: string;
+            seating_or_sleeping_type: string;
         };
         TentPage: {
             items: components["schemas"]["Tent"][];
@@ -7030,6 +7070,39 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    listTentsBrief: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description All tents. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["TentBrief"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["TenantNotFound"];
             429: components["responses"]["RateLimited"];
         };
     };

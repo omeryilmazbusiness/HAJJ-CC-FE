@@ -70,12 +70,6 @@ test('when only the answer is lost, sending again does not make the task twice',
   assert.equal(await stored('Clear the exit'), 1);
 });
 
-test('a person of the samples without an account is refused with a reason', async () => {
-  await button('New task').click(); await fill({ Task: 'For a sample' }); await among('Type', 'Imtithal'); await button('Arafat').click(); await pick('Assign to', 'Khalid Al-Mutairi'); await send();
-  await alert('Khalid Al-Mutairi has no account');
-  assert.equal(await stored('For a sample'), 0);
-});
-
 test('the backend itself refuses what is wrong or not allowed', async () => {
   const none = '00000000-0000-7000-8000-000000000000', good = { title: 'Never done', program: 'imtithal', scope_kind: 'sector', scope_id: arafat };
   for (const [why, body, who, status, code] of [
