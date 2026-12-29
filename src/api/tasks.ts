@@ -1,7 +1,8 @@
 /** Tasks in the backend. */
 import { AuthApiError } from '../auth/types';
-import { create, read } from './client';
+import { create, read, update } from './client';
 import { sectorId } from './places';
+import { Refusal } from './problems';
 import { placeId, userId, type Post } from './users';
 
 const PRIORITY = { Critical: 'urgent', High: 'high', Medium: 'normal', Low: 'low' } as const;
@@ -31,11 +32,25 @@ async function scopeOf(at: Post): Promise<{ scope_kind: 'sector' | 'region' | 'c
   return { scope_kind: 'sector', scope_id: await sectorId(at.sector) };
 }
 
+export interface TaskText { title: string; description: string; priority: Priority; program: Program; hours: number; who?: Parameters<typeof userId>[0] }
+/** What can also be changed later. */
+async function said(t: TaskText) {
+  const [assignee_id, sla_profile_id] = await Promise.all([t.who ? userId(t.who) : null, limitId(t.hours)]);
+  return { title: t.title, description: t.description, priority: PRIORITY[t.priority], program: PROGRAM[t.program], assignee_id, sla_profile_id };
+}
+
 /** `id` is chosen by the form and stays the same when it is sent again, so a lost answer never makes the task twice. */
-export async function createTask(t: { id: string; title: string; description: string; priority: Priority; program: Program; hours: number; at: Post; who?: Parameters<typeof userId>[0] }): Promise<string> {
-  const [scope, assignee_id, sla_profile_id] = await Promise.all([scopeOf(t.at), t.who ? userId(t.who) : null, limitId(t.hours)]);
-  try { return (await create('/api/v1/tasks', { id: t.id, title: t.title, description: t.description, priority: PRIORITY[t.priority], program: PROGRAM[t.program], ...scope, assignee_id, sla_profile_id })).id; } catch (e) {
+export async function createTask(t: TaskText & { id: string; at: Post }): Promise<string> {
+  const [scope, body] = await Promise.all([scopeOf(t.at), said(t)]);
+  try { return (await create('/api/v1/tasks', { id: t.id, ...body, ...scope })).id; } catch (e) {
     if (refusedAs(e, 'task_exists')) return t.id;
     throw e;
   }
+}
+
+/** The place stays: the work that is done there hangs on it. */
+export async function changeTask(id: string, t: TaskText): Promise<void> {
+  // The sample tasks were taken out of the backend again, so there is nothing to look for.
+  if (!/^[\da-f]{8}-/.test(id)) throw new Refusal(['This is a sample task. It is not in the system.', 'هذه مهمة تجريبية وغير موجودة في النظام.']);
+  await update('/api/v1/tasks/{id}', await said(t), { id });
 }

@@ -83,5 +83,5 @@ in the backend by its place and number.
 | 2 | Tent | control panel | `PUT /tents/{id}` | Use, size, pilgrims, status. What the form does not show stays as it is | steps 1 to 3 done; the try on the live system is open |
 | 3 | Contractor | control panel | `PUT /contractors/{id}`, `/contractors/{id}/profile` | Everything on the form. The name goes first, because it can be refused | steps 1 to 3 done; the try on the live system is open |
 | 4 | User | control panel | `PUT /users/{id}`, `/users/{id}/assignments`, `/enable`, `/disable` | Everything on the form. The new place is given before the old one is taken away. Somebody who works in several places is refused | steps 1 to 3 done; the try on the live system is open |
-| 5 | Task | control panel, task profile | none for the text, priority, limit and place; only `/assign` | An API is missing | open |
-| 6 | Ready issues | QMS | none | An API is missing | open |
+| 5 | Task | control panel | `PUT /tasks/{id}` (new) | Everything but the place. The time limit runs from the creation of the task, also after a change. The task profile is still a sample | steps 1 to 3 done; the try on the live system is open |
+| 6 | Ready issues | QMS board | `PUT /qms/ready-issues/{id}` (new) | Everything on the form. The samples in the lists change in the browser only | steps 1 to 3 done; the try on the live system is open |
