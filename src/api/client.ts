@@ -8,7 +8,7 @@ type Op<P extends keyof paths, M extends 'get' | 'post'> = paths[P] extends Reco
 type Sent<P extends keyof paths> = Op<P, 'post'> extends { requestBody: infer B } ? Json<B> : never;
 type Answer<O, S extends number> = O extends { responses: Record<S, infer R> } ? Json<R> : never;
 
-/** Stores a new record and returns it as the backend keeps it. */
-export const create = <P extends With<'post'>>(path: P, body: Sent<P>) => authenticatedRequest<Answer<Op<P, 'post'>, 201>>(path, { method: 'POST', body });
+/** Stores a new record and returns it as the backend keeps it. `at` fills the {names} in the path. */
+export const create = <P extends With<'post'>>(path: P, body: Sent<P>, at: Record<string, string> = {}) => authenticatedRequest<Answer<Op<P, 'post'>, 201>>(path.replace(/{(\w+)}/g, (_, k: string) => encodeURIComponent(at[k])), { method: 'POST', body });
 type Asked<P extends keyof paths> = Op<P, 'get'> extends { parameters: { query?: infer Q } } ? Q : never;
 export const read = <P extends With<'get'>>(path: P, query?: Asked<P>) => authenticatedRequest<Answer<Op<P, 'get'>, 200>>(query ? `${path}?${new URLSearchParams(query as Record<string, string>)}` : path, { method: 'GET' });

@@ -14,6 +14,11 @@ const SAID: Record<string, Text> = {
   // 7/56 and 75/6 would get the same sticker code.
   camp_number_taken: ['Another camp of this region has the same digits, so their QR codes would be the same.', 'يوجد مخيم آخر في هذه المنطقة بالأرقام نفسها، فيتطابق رمزا QR.'],
   camp_invalid: ['The backend did not accept this camp number. It may have up to five digits.', 'لم يُقبل رقم المخيم. الحد الأقصى خمسة أرقام.'],
+  tent_name_taken: ['This camp already has a tent with this number.', 'توجد خيمة بهذا الرقم في هذا المخيم.'],
+  tent_invalid: ['The backend did not accept these values. Check the number and the pilgrims.', 'لم تُقبل هذه القيم. تحقق من الرقم وعدد الحجاج.'],
+  // The form checks everything else, so what is left is a number that another person has used meanwhile.
+  tent_import_invalid: ['None of these tents was added, because some of the numbers are already taken in this camp.', 'لم تُضف أي خيمة، لأن بعض هذه الأرقام مستخدم في هذا المخيم.'],
+  camp_not_found: ['This camp no longer exists.', 'لم يعد هذا المخيم موجودًا.'],
   season_closed: ['The season is closed.', 'الموسم مغلق.'],
   region_not_found: ['This region no longer exists.', 'لم تعد هذه المنطقة موجودة.'],
   permission_denied: ['Your account may not do this.', 'لا يملك حسابك صلاحية لذلك.'],
@@ -24,6 +29,7 @@ const SAID: Record<string, Text> = {
   timeout: ['The server did not answer in time. Try again.', 'لم يرد الخادم في الوقت المحدد. حاول مرة أخرى.'],
   invalid_token: ['Your session has ended. Sign in again.', 'انتهت جلستك. سجّل الدخول مرة أخرى.'],
 };
+SAID.tent_code_taken = SAID.tent_name_taken;
 SAID.invalid_refresh_token = SAID.token_stale = SAID.invalid_token;
 
 export function explain(e: unknown): Text {
