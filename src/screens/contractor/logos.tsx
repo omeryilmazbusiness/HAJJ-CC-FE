@@ -16,6 +16,8 @@ const MARKS: Record<string, [string, ReactNode]> = {
   wf: ['#A7F3D0', <><path d="M12 16h40l-6 42H18z" opacity=".55" /><path d="M8 6h48v8H8zM15 28h34l-2 14H17z" /></>],
 };
 
+/** Only the sample companies have a logo. */
+export const hasLogo = (id: string) => id in MARKS;
 export function CompanyLogo({ id }: { id: string }) {
   const [color, mark] = MARKS[id];
   return <svg className="clg" viewBox="0 0 64 64" fill={color} aria-hidden="true">{mark}</svg>;

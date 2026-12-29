@@ -63,7 +63,7 @@ In the order of dependency: nothing can be stored before the place it belongs to
 | 1 | Region | control panel | `POST /regions` | Arabic name is not kept | done |
 | 2 | Camp | control panel | `POST /camps` | Nothing: the season is the active or next planned one, 12/204 is stored as number 12204 and name 12/204 | steps 1 to 3 done, merged; the try of the form on the live system is open |
 | 3 | Tent, one or many | control panel | `POST /tents`, `POST /camps/{id}/tents/import` | Service class and grade are not asked: taken from the pilgrim tents of the camp, else standard and C. Without a number, a shared tent gets capacity 1. Shared tents are open day and night | steps 1 to 3 done; the try on the live system is open |
-| 4 | Contractor | control panel | `POST /contractors`, `PUT /contractors/{id}/profile` | Group and work have no field; two calls, so half a record is possible | open |
+| 4 | Contractor | control panel | `POST /contractors` with `profile` | Nothing: name and profile go in one call, all or none | steps 1 to 3 done; the try on the live system is open |
 | 5 | User | control panel, task profile, quick start | `POST /users` | An Amir is held on a tent in the backend, on a camp in the form | open |
 | 6 | Task | control panel | `POST /tasks` | The time limit has to become an SLA profile | open |
 | 7 | QR codes | QR screen | `POST /tents/{id}/qr/ensure`, `/tents/{id}/assets/import`, `/qr/labels` | no "printed" state | open |

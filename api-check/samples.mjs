@@ -17,6 +17,7 @@ const ROLE = { gpm: 'GPM', gm: 'Sector GM', sup: 'Region Supervisor', cm: 'Camp 
 const PRIORITY = { Critical: 'urgent', High: 'high', Medium: 'normal', Low: 'low', crit: 'urgent', high: 'high', med: 'normal', low: 'low' };
 const PROGRAM = { c: 'cahiziye', i: 'imtithal', q: 'quality_quantity' };
 /** What a contractor looks after, in the words of the backend. One firm for each part of a tent. */
+const TRADE = ['structures_hvac', 'textiles_interiors', 'catering_disposables', 'safety_hygiene'];
 const PART = { as: 'tent_structure_and_insulation', ab: 'hvac', he: 'electrical_and_lighting', mw: 'water_and_sanitation', rf: 'furniture_and_fitout', ns: 'fire_and_safety', zd: 'cleaning_and_catering_support', lg: 'other' };
 const PAPER = { INS: 'insurance', LIC: 'license', CR: 'commercial_registration', HSE: 'safety_cert', AGR: 'contract_pdf', SLA: 'contract_pdf' };
 
@@ -129,6 +130,7 @@ export async function loadSamples(api, session, write, say = () => undefined, { 
       const r = await ask('POST', 'contractors', { name: c.n[0], status: 'active' });
       await ask('PUT', `contractors/${r.id}/profile`, {
         legal_name: c.co[0], registration_no: `4030${no}27`, tax_id: `3000${no}1700003`, contact_name: c.lead[0], contact_email: `info@${c.k}-contracting.example`, contact_phone: c.ph, address: c.facts.Address,
+        trade_group: TRADE[c.g], work: c.spec[0], licence_no: c.lic,
         notes: [`${c.co[1]} (${c.n[1]})`, c.about, `Group: ${c.group}. Work: ${c.spec[0]} (${c.spec[1]}). Services: ${c.services.join(', ')}.`, `Code ${c.code}, licence ${c.lic}, founded ${c.facts.Founded}. Lead: ${c.lead[0]} (${c.lead[1]}), ${c.title[0]}.`].join('\n'),
       });
       return r;

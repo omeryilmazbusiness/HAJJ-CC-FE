@@ -975,7 +975,7 @@ export interface paths {
         put?: never;
         /**
          * Create a contractor
-         * @description Requires `topology.manage`. Errors: `contractor_invalid`, `contractor_name_taken`, `out_of_scope`.
+         * @description Requires `topology.manage`. With `profile`, both are stored or neither. Errors: `contractor_invalid`, `contractor_profile_invalid`, `contractor_name_taken`, `out_of_scope`.
          */
         post: operations["createContractor"];
         delete?: never;
@@ -3768,6 +3768,31 @@ export interface components {
             name: string;
             /** @enum {string} */
             status: "active" | "inactive";
+        };
+        NewContractorRequest: {
+            name: string;
+            /** @enum {string} */
+            status: "active" | "inactive";
+            profile?: components["schemas"]["ContractorProfileFields"];
+        };
+        /** @description A field that is left out is stored as empty. */
+        ContractorProfileFields: {
+            legal_name?: string;
+            registration_no?: string;
+            tax_id?: string;
+            contact_name?: string;
+            contact_email?: string;
+            contact_phone?: string;
+            address?: string;
+            notes?: string;
+            /**
+             * @description Group in the contractor directory; empty while unknown.
+             * @enum {string}
+             */
+            trade_group?: "" | "structures_hvac" | "textiles_interiors" | "catering_disposables" | "safety_hygiene";
+            /** @description What the firm does */
+            work?: string;
+            licence_no?: string;
         };
         ContractorPage: {
             items: components["schemas"]["Contractor"][];
@@ -7109,7 +7134,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ContractorRequest"];
+                "application/json": components["schemas"]["NewContractorRequest"];
             };
         };
         responses: {
@@ -7122,7 +7147,7 @@ export interface operations {
                     "application/json": components["schemas"]["Contractor"];
                 };
             };
-            /** @description `contractor_invalid` or a malformed request. */
+            /** @description `contractor_invalid`, `contractor_profile_invalid` or a malformed request. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -7373,7 +7398,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": Record<string, never>;
+                "application/json": components["schemas"]["ContractorProfileFields"];
             };
         };
         responses: {
