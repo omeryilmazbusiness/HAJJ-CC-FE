@@ -2,14 +2,18 @@ import { Soft } from './Soft';
 import { Suspense, lazy, useEffect, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import type { Sector, ShellProps } from '../dc/types';
 import { BrandMark, GpmIcon, type IconName } from './icons';
+import { useSettings } from './settings/store';
 import './header.css';
 
 // The panel brings the camp catalogue with it: it is loaded after the first screen, or when the mark is first pressed.
 const ControlPanel = lazy(() => import('./control/ControlPanel').then((m) => ({ default: m.ControlPanel })));
 
+const SettingsPanel = lazy(() => import('./settings/SettingsPanel').then((m) => ({ default: m.SettingsPanel })));
+
 /** Screen that is currently open; drives the highlighted entry in the menu and the icon nav. */
 export type HeaderScreen = 'main' | 'dash2' | 'camp' | 'qms' | 'tasks' | 'contractor';
 
+type Menu = 'dash' | 'profile' | 'panel' | 'settings';
 interface Item { screen: HeaderScreen; target: string; en: string; ar: string }
 
 export const FILES: Record<HeaderScreen, string> = {
@@ -47,10 +51,11 @@ const arDigits = (s: string) => s.replace(/\d/g, (x) => '٠١٢٣٤٥٦٧٨٩'[N
 
 /** The one header shared by every GPM screen. Rendered inside the 1920x1080 stage. */
 export function GpmHeader({
-  active, lang, onToggleLang, onNavigate, sector, onSector, userName, userEmail, signingOut, onSignOut,
+  active, lang, onToggleLang, onNavigate, sector, onSector, userName, userEmail, signingOut, onSignOut, onWelcome,
 }: ShellProps & { active: HeaderScreen }) {
-  const [menu, setMenu] = useState<'dash' | 'profile' | 'panel' | null>(null);
-  const [panel, setPanel] = useState(false);
+  const [menu, setMenu] = useState<Menu | null>(null);
+  const [panel, setPanel] = useState(false), [gear, setGear] = useState(false);
+  const { days: showDays, heat, photo } = useSettings();
   const [, tick] = useState(0);
   // Each screen mounts its own header: start the loops at the page clock so they carry on across screens.
   const [phase] = useState(() => performance.now());
@@ -66,10 +71,10 @@ export function GpmHeader({
   useEffect(() => {
     if (!menu) return;
     const onDown = (e: PointerEvent) => {
-      if (!(e.target as HTMLElement).closest('.gh-pop')) setMenu(null);
+      if (!(e.target as HTMLElement).closest('.gh-pop,.gh-gear,.cp')) setMenu(null);
     };
-    // The control panel first goes back one step on Escape and closes itself.
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && menu !== 'panel') setMenu(null); };
+    // The two panels first go back one step on Escape and close themselves.
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && menu !== 'panel' && menu !== 'settings') setMenu(null); };
     document.addEventListener('pointerdown', onDown);
     document.addEventListener('keydown', onKey);
     return () => {
@@ -84,7 +89,7 @@ export function GpmHeader({
   const hover = (on: boolean) => (e: ReactPointerEvent) => {
     if (e.pointerType !== 'mouse') return;
     window.clearTimeout(wait.current);
-    wait.current = window.setTimeout(() => setMenu((m) => (m === 'panel' ? m : on ? 'dash' : m === 'dash' ? null : m)), on ? REST : AWAY);
+    wait.current = window.setTimeout(() => setMenu((m) => (m === 'panel' || m === 'settings' ? m : on ? 'dash' : m === 'dash' ? null : m)), on ? REST : AWAY);
   };
 
   const go = (target: string) => (e: MouseEvent) => {
@@ -93,7 +98,7 @@ export function GpmHeader({
     setMenu(null);
     onNavigate(target);
   };
-  const toggle = (m: 'dash' | 'profile' | 'panel') => () => setMenu((cur) => (cur === m ? null : m));
+  const toggle = (m: Menu) => () => setMenu((cur) => (cur === m ? null : m));
 
   const cur = SECTORS.find((s) => s.id === sector) ?? SECTORS[0];
   const days = String(Math.floor(Math.max(0, HAJJ_AT - Date.now()) / 86400000));
@@ -107,7 +112,6 @@ export function GpmHeader({
       <div className="gh-start">
         <div className="gh-pop">
           <button type="button" className={`gh-brand${menu === 'panel' ? ' open' : ''}`} aria-haspopup="dialog" aria-expanded={menu === 'panel'} aria-label={T('HAJJ 360, control panel', 'حج 360، لوحة التحكم')} title={T('Control panel', 'لوحة التحكم')} onClick={() => { setPanel(true); toggle('panel')(); }}><BrandMark /><span>HAJJ<b>360</b></span></button>
-          {panel && <Suspense><ControlPanel open={menu === 'panel'} lang={lang} onClose={() => setMenu(null)} /></Suspense>}
         </div>
         {/* The other screens cover both sectors or choose one themselves. */}
         {dash && <div className="gh-sectors" role="group" aria-label={T('Sector', 'القطاع')}>
@@ -156,20 +160,21 @@ export function GpmHeader({
 
       <div className="gh-end">
         <div className="gh-tel">
-          <span title={T('Hajj countdown', 'العد التنازلي للحج')}>
+          {showDays && <span title={T('Hajj countdown', 'العد التنازلي للحج')}>
             <GpmIcon name="calendar" color="#38BDF8" />
             <b>{T(`${days}d`, `${D(days)} ي`)}</b>
-          </span>
-          <span title={T(`${cur.en} temperature`, `حرارة ${cur.ar}`)}>
+          </span>}
+          {heat && <span title={T(`${cur.en} temperature`, `حرارة ${cur.ar}`)}>
             <GpmIcon name="heat" color="#F59E0B" />
             <b dir="ltr">{D(cur.temp)}</b>
-          </span>
+          </span>}
         </div>
         <button type="button" className="gh-lang" onClick={onToggleLang} aria-label={langLabel} title={langLabel}>
           <GpmIcon name="globe" size={20} />
           <span className={ar ? '' : 'on'}>EN</span>
           <span className={ar ? 'on' : ''}>عربي</span>
         </button>
+        <button type="button" className={`gh-gear${menu === 'settings' ? ' open' : ''}`} aria-haspopup="dialog" aria-expanded={menu === 'settings'} aria-label={T('Settings', 'الإعدادات')} title={T('Settings', 'الإعدادات')} onClick={() => { setGear(true); toggle('settings')(); }}><GpmIcon name="settings" size={24} /></button>
         <div className="gh-pop">
           <button type="button" className="gh-op" aria-haspopup="menu" aria-expanded={menu === 'profile'} aria-label={opLabel} title={opLabel} onClick={toggle('profile')}>
             <span className="gh-av">
@@ -178,7 +183,7 @@ export function GpmHeader({
                 <circle cx="22" cy="22" r="18" stroke="rgba(176,210,236,.22)" />
                 <circle className="gh-arc" style={{ animationDelay: `-${phase % 8000}ms` }} cx="22" cy="22" r="20.5" stroke="#38BDF8" strokeWidth="1.2" strokeLinecap="round" strokeDasharray="26 103" />
               </svg>
-              <span>{T('GP', 'م م')}</span>
+              {photo ? <img src={photo} alt="" /> : <span>{T('GP', 'م م')}</span>}
               <i />
             </span>
             <GpmIcon name="down" size={16} />
@@ -192,6 +197,8 @@ export function GpmHeader({
           )}</Soft>
         </div>
       </div>
+      {panel && <Suspense><ControlPanel open={menu === 'panel'} lang={lang} onClose={() => setMenu(null)} /></Suspense>}
+      {gear && <Suspense><SettingsPanel open={menu === 'settings'} onClose={() => setMenu(null)} onWelcome={onWelcome} signingOut={signingOut} onSignOut={onSignOut} /></Suspense>}
     </header>
   );
 }

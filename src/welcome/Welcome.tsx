@@ -7,16 +7,14 @@ import { words } from '../screens/site/data';
 import { still as calm } from '../screens/site/ui';
 import { CUT, HERO, play } from './film';
 import { FilmText, type Teller } from './FilmText';
-import { QuickStart, EMPTY, SAMPLE, type Draft } from './QuickStart';
+import { EMPTY, filled, type Draft } from './draft';
+import { QuickStart } from './QuickStart';
 import { Scenes, type Layer } from './scenes';
 import type { Sound } from './sound';
 import './welcome.css';
 
 export interface WelcomeProps { /** The company of the account. */ company?: { slug: string; name: string }; lang: 'en' | 'ar'; emblem: string; /** Music and interface sounds. */ sound?: Sound; /** Begin with this step instead of the film. */ from?: number; draft?: Partial<Draft>; onLang: () => void; onDone: (draft: Draft) => void; onLater: () => void; onScenes?: (s: Scenes) => void; onMap?: (m: SiteMap) => void }
 const LAYERS: Layer[] = ['orbit', 'map', 'tent'];
-
-/** The account only knows the name of the company; the rest is a sample until the backend has it. */
-const filled = (c: { slug: string; name: string }, emblem: string): Partial<Draft> => ({ ...SAMPLE, en: c.name, ar: c.slug.toLowerCase() === 'emaar' ? 'إعمار' : '', logo: c.slug.toLowerCase() === 'emaar' ? emblem : '' });
 
 export function Welcome({ company, lang, emblem, sound, from, draft: first, onLang, onDone, onLater, onScenes }: WelcomeProps) {
   const w = useMemo(() => words(lang), [lang]), { T, ar } = w, still = calm();

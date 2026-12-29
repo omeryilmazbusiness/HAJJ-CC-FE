@@ -6,7 +6,7 @@ import {
   type UserProfile,
 } from './types';
 
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '');
+export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '');
 export const TENANT_SLUG = (import.meta.env.VITE_TENANT_SLUG ?? 'emaar')
   .trim()
   .toLowerCase();

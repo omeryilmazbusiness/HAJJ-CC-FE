@@ -17,7 +17,7 @@ type PasswordErrorState = {
   retryAfter?: number;
 };
 
-function isStrongPassword(password: string): boolean {
+export function isStrongPassword(password: string): boolean {
   return (
     password.length >= 12 &&
     /[A-Z]/.test(password) &&

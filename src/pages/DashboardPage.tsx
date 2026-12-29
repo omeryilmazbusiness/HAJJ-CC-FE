@@ -4,6 +4,7 @@ import { useAuth } from '../auth/AuthContext';
 import { LoadingPage } from '../components/RadarLoader';
 import type { Sector, ShellProps } from '../dc/types';
 import { useLocale } from '../i18n/LocaleContext';
+import { openSettings, settings } from '../shell/settings/store';
 import { Switch } from '../shell/Soft';
 
 // The command center is a large, animation-heavy view: keep it out of the login bundle.
@@ -15,6 +16,7 @@ const loadTasksBoard = () => import('../screens/tasks/TasksBoard');
 const loadTaskDetail = () => import('../screens/taskDetail/TaskDetail');
 const loadContractorCommand = () => import('../screens/contractor/ContractorCommand');
 const loadControlPanel = () => import('../shell/control/ControlPanel');
+const loadSettingsPanel = () => import('../shell/settings/SettingsPanel');
 const Welcome = lazy(() => import('../welcome/WelcomeScreen'));
 const GpmDashboard = lazy(loadGpmDashboard);
 const Dashboard2 = lazy(loadDashboard2);
@@ -23,7 +25,7 @@ const QmsIssueBoard = lazy(loadQmsIssueBoard);
 const TasksBoard = lazy(loadTasksBoard);
 const TaskDetail = lazy(loadTaskDetail);
 const ContractorCommand = lazy(loadContractorCommand);
-const LOADERS = [loadGpmDashboard, loadDashboard2, loadTentsScreen, loadQmsIssueBoard, loadTasksBoard, loadTaskDetail, loadContractorCommand, loadControlPanel];
+const LOADERS = [loadGpmDashboard, loadDashboard2, loadTentsScreen, loadQmsIssueBoard, loadTasksBoard, loadTaskDetail, loadContractorCommand, loadControlPanel, loadSettingsPanel];
 
 type View = 'main' | 'dash2' | 'camp' | 'qms' | 'tasks' | 'taskDetail' | 'contractor';
 // Design file name -> screen. Files without a screen on the canvas (05, 08) are ignored.
@@ -64,10 +66,12 @@ export function DashboardPage() {
   const { user, signedIn, logout, logoutAll } = useAuth();
   const { locale, isRtl, t, setLocale } = useLocale();
   const [signingOut, setSigningOut] = useState(false);
+  // Everybody has their own settings; they decide what opens first.
+  const [first] = useState(() => { openSettings(user?.id ?? ''); return settings(); });
   // The film and the quick start open after every sign-in, not after a reload.
-  const [welcome, setWelcome] = useState(signedIn);
-  const [view, setView] = useState<View>('main');
-  const [sector, setSector] = useState<Sector>('Arafat');
+  const [welcome, setWelcome] = useState(signedIn && first.film);
+  const [view, setView] = useState<View>(first.screen);
+  const [sector, setSector] = useState<Sector>(first.sector);
   const onNavigate = (target: string) => {
     const next = ROUTES[target];
     // A transition keeps the current screen, header included, until the next one is ready to paint.
@@ -132,6 +136,7 @@ export function DashboardPage() {
     onSector: setSector,
     userName: user?.full_name || t.dashboard.accountLabel,
     userEmail: user?.email,
+    onWelcome: () => startTransition(() => setWelcome(true)),
     signingOut,
     onSignOut: (all) => void handleLogout(all),
   };

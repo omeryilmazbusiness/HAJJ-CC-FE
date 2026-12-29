@@ -1,5 +1,6 @@
 // @ts-nocheck
 /* eslint-disable */
+import { still } from '../shell/settings/store';
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import './dashboard.css';
 import type { ShellProps } from '../dc/types';
@@ -64,7 +65,7 @@ export function GpmDashboard(shell: ShellProps & { mapStart?: number; still?: bo
 
   if (!ctlRef.current) {
     const now = Date.now();
-    ctlRef.current = { rm: !!shell.still || window.matchMedia('(prefers-reduced-motion: reduce)').matches, dc: {}, nReg: 0, nSp: now + 7600, nIs: now + 6400, nCp: now + 8800, nRg: now + 5200, cpHover: false, rgHover: false, isHover: false, spHover: false, state: () => stateRef.current, patch };
+    ctlRef.current = { rm: !!shell.still || still(), dc: {}, nReg: 0, nSp: now + 7600, nIs: now + 6400, nCp: now + 8800, nRg: now + 5200, cpHover: false, rgHover: false, isHover: false, spHover: false, state: () => stateRef.current, patch };
   }
   const ctl = ctlRef.current;
 

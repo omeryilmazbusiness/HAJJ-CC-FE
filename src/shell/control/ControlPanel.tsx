@@ -222,13 +222,13 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
   const FORM: Record<Kind, () => ReactNode> = {
     user: () => <>
       {Group(Input('name', ['Full name', 'الاسم الكامل']), Input('phone', ['Phone', 'الهاتف'], '+966', 'tel'), Input('email', ['Email', 'البريد'], T('Optional', 'اختياري'), 'email'))}
-      <div className={`cp-tile cp-roles${lacks('role') ? ' bad' : ''}`} role="group" aria-label={T('Role', 'الدور')}>{ROLES.map((r) => <button key={r.k} type="button" aria-pressed={draft.role === r.k} style={tint(r.c)} onClick={() => set('role', r.k)}><span className="cp-disc"><Mark o={r} /></span>{t(r.n)}</button>)}{Need('role')}</div>
+      <div className={`cp-tile cp-roles${lacks('role') ? ' bad' : ''}`} role="group" aria-label={T('Role', 'الدور')}>{ROLES.map((r) => <button key={r.k} type="button" aria-pressed={draft.role === r.k} style={tint(r.c)} onClick={() => set('role', r.k)}><span className="cp-disc"><Mark o={r} size={32} /></span>{t(r.n)}</button>)}{Need('role')}</div>
       {draft.role && Group(...Where(deep))}
       {view.id && Group(Line('on', ['Access', 'الدخول'], Choice('on', [{ k: '1', n: ['Allowed', 'مسموح'] }, { k: '0', n: ['Off', 'موقوف'] }])))}
     </>,
     task: () => <>
       {Group(Input('name', ['Task', 'المهمة'], T('What has to be done?', 'ما المطلوب؟')), <div key="d" className="cp-line"><label className="cp-lr top"><span className="cp-lb">{T('Details', 'التفاصيل')}</span><textarea rows={2} value={draft.desc ?? ''} placeholder={T('Optional', 'اختياري')} onChange={(e) => set('desc', e.target.value)} /></label></div>)}
-      <div className={`cp-tile cp-roles three${lacks('type') ? ' bad' : ''}`} role="group" aria-label={T('Type', 'النوع')}>{TYPES.map((r) => <button key={r.k} type="button" aria-pressed={draft.type === r.k} style={tint(r.c)} onClick={() => set('type', r.k)}><span className="cp-disc"><Mark o={r} /></span>{t(r.n)}</button>)}{Need('type')}</div>
+      <div className={`cp-tile cp-roles three${lacks('type') ? ' bad' : ''}`} role="group" aria-label={T('Type', 'النوع')}>{TYPES.map((r) => <button key={r.k} type="button" aria-pressed={draft.type === r.k} style={tint(r.c)} onClick={() => set('type', r.k)}><span className="cp-disc"><Mark o={r} size={32} /></span>{t(r.n)}</button>)}{Need('type')}</div>
       {Group(...Where(2, true))}
       {Group(Pick('who', ['Assign to', 'إسناد إلى'], people(), { empty: ['Nobody yet', 'لا أحد بعد'] }), Pick('prio', ['Priority', 'الأولوية'], PRIOS), Line('limit', ['Time limit', 'المهلة'], Choice('limit', LIMITS)))}
     </>,
@@ -247,7 +247,7 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
     </>,
     contractor: () => <>
       {Group(Input('name', ['Company', 'الشركة']), Input('work', ['Work', 'العمل'], T('What they do', 'مجال العمل')), Input('lic', ['Licence', 'الترخيص'], 'LIC-SA'))}
-      <div className={`cp-tile cp-roles${lacks('group') ? ' bad' : ''}`} role="group" aria-label={T('Group', 'المجموعة')}>{GROUP_OPTS.map((r) => <button key={r.k} type="button" aria-pressed={draft.group === r.k} style={tint(r.c)} onClick={() => set('group', r.k)}><span className="cp-disc"><Mark o={r} /></span>{t(r.n)}</button>)}{Need('group')}</div>
+      <div className={`cp-tile cp-roles${lacks('group') ? ' bad' : ''}`} role="group" aria-label={T('Group', 'المجموعة')}>{GROUP_OPTS.map((r) => <button key={r.k} type="button" aria-pressed={draft.group === r.k} style={tint(r.c)} onClick={() => set('group', r.k)}><span className="cp-disc"><Mark o={r} size={32} /></span>{t(r.n)}</button>)}{Need('group')}</div>
       {Group(Input('contact', ['Contact', 'المسؤول'], T('Full name', 'الاسم الكامل')), Input('phone', ['Phone', 'الهاتف'], '+966', 'tel'), Input('email', ['Email', 'البريد'], T('Optional', 'اختياري'), 'email'))}
       {view.id && Group(Line('on', ['Status', 'الحالة'], Choice('on', [{ k: '1', n: ['Active', 'نشط'] }, { k: '0', n: ['Inactive', 'غير نشط'] }])))}
     </>,
@@ -287,8 +287,9 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
 
   const widget = ({ k, icon, quick, field }: { k: 'user' | 'task' | 'contractor'; icon: IconName; quick: Option[]; field: string }) => (
     <section className="cp-tile cp-w">
-      <div className="cp-wh"><button type="button" className="cp-open" onClick={() => go({ at: 'list', kind: k })}><GpmIcon name={icon} size={26} /><b>{D(store[k].length)}</b><span>{t(NAMES[k].many)}</span><GpmIcon name="chevron" size={15} className="cp-turn" /></button>{fresh({ k: k })}</div>
-      <div className="cp-roles" style={{ '--n': quick.length } as CSSProperties}>{quick.map((o) => <button key={o.k} type="button" style={tint(o.c)} aria-label={`${t(NAMES[k].add)}, ${t(o.n)}`} onClick={() => add(k, { [field]: o.k })}><span className="cp-disc"><Mark o={o} /></span>{t(o.n)}</button>)}</div>
+      <div className="cp-wh"><button type="button" className="cp-open" onClick={() => go({ at: 'list', kind: k })}><b>{D(store[k].length)}</b><span><GpmIcon name={icon} size={20} />{t(NAMES[k].many)}<GpmIcon name="chevron" size={15} className="cp-turn" /></span></button>{fresh({ k: k })}</div>
+      <div className="cp-spec" aria-hidden="true">{quick.map((o) => ({ o, n: store[k].filter((r) => r[field] === o.k).length })).filter((x) => x.n > 0).map(({ o, n }) => <i key={o.k} style={{ ...tint(o.c), flexGrow: n }} />)}</div>
+      <div className="cp-roles" style={{ '--n': quick.length } as CSSProperties}>{quick.map((o) => <button key={o.k} type="button" style={tint(o.c)} aria-label={`${t(NAMES[k].add)}, ${t(o.n)}`} onClick={() => add(k, { [field]: o.k })}><span className="cp-disc"><Mark o={o} size={32} /></span>{t(o.n)}</button>)}</div>
     </section>
   );
   const count = (k: Kind) => (k === 'tent' ? store.tent.length : new Set(store[k].map((r) => r.id.replace(/^\w+:/, ''))).size).toLocaleString('en');
@@ -299,7 +300,7 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
         {widget({ k: 'user', icon: 'people', quick: ROLES, field: 'role' })}
         {widget({ k: 'task', icon: 'tasks', quick: TYPES, field: 'type' })}
         <section className="cp-tile cp-pl">{PLACES.map((p) => <div key={p.kind}>
-          <button type="button" className="cp-open" onClick={() => go({ at: 'list', kind: p.kind })}><GpmIcon name={p.icon} size={26} /><b>{D(count(p.kind))}</b><span>{t(NAMES[p.kind].many)}<GpmIcon name="chevron" size={15} className="cp-turn" /></span></button>
+          <button type="button" className="cp-open" onClick={() => go({ at: 'list', kind: p.kind })}><b>{D(count(p.kind))}</b><span><GpmIcon name={p.icon} size={20} />{t(NAMES[p.kind].many)}<GpmIcon name="chevron" size={15} className="cp-turn" /></span></button>
           <button type="button" className="cp-new" onClick={() => add(p.kind)}><GpmIcon name="plus" size={18} />{t(NAMES[p.kind].add)}</button>
         </div>)}</section>
         {widget({ k: 'contractor', icon: 'contractor', quick: GROUP_OPTS, field: 'group' })}
@@ -337,11 +338,12 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
   };
 
   return (
-    <Soft>{open && (
+    <Soft>{open && <>
+      <i className="cp-shade" aria-hidden="true" />
       <div ref={box} className="cp" role="dialog" aria-label={T('Control panel', 'لوحة التحكم')} dir={ar ? 'rtl' : 'ltr'} tabIndex={-1}>
         <div key={`${trail.length}${view.at}${place && view.at === 'list' ? 'place' : kind}${view.id ?? ''}`} className={`cp-view${back ? ' back' : ''}`}>{body()}</div>
         <Soft>{undo && view.at !== 'added' && <div className="cp-toast" role="status"><GpmIcon name="check" size={18} /><span>{undo.text}</span><button type="button" onClick={() => { setStore(undo.back); setUndo(null); }}>{T('Undo', 'تراجع')}</button></div>}</Soft>
       </div>
-    )}</Soft>
+    </>}</Soft>
   );
 }

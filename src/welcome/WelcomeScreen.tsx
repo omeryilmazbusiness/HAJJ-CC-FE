@@ -1,6 +1,7 @@
 /** The welcome on the 1920x1080 stage, with its emblem and sound. */
 import { use, useEffect, useState } from 'react';
 import { Stage } from '../dc/Stage';
+import { keepSetup, settings, setupKept } from '../shell/settings/store';
 import { Sound } from './sound';
 import { Welcome } from './Welcome';
 
@@ -16,7 +17,7 @@ const reading = readEmblem().catch(() => 'data:,');
 export default function WelcomeScreen({ company, lang, onLang, onDone }: { company?: { slug: string; name: string }; lang: 'en' | 'ar'; onLang: () => void; onDone: () => void }) {
   const emblem = use(reading), [sound, setSound] = useState<Sound | undefined | null>(null);
   // A browser without sound still gets the pictures.
-  useEffect(() => { let s: Sound | undefined; try { s = new Sound(); } catch { /* silent */ } setSound(s); return () => s?.leave(); }, []);
+  useEffect(() => { let s: Sound | undefined; try { s = new Sound(); if (!settings().sound) s.mute(true); } catch { /* silent */ } setSound(s); return () => s?.leave(); }, []);
   if (sound === null) return null;
-  return <div className="wc-screen"><Stage className="wcs"><Welcome company={company} lang={lang} emblem={emblem} sound={sound} onLang={onLang} onDone={onDone} onLater={onDone} /></Stage></div>;
+  return <div className="wc-screen"><Stage className="wcs"><Welcome company={company} lang={lang} emblem={emblem} sound={sound} draft={setupKept()} onLang={onLang} onDone={(d) => { keepSetup(d); onDone(); }} onLater={onDone} /></Stage></div>;
 }
