@@ -1,3 +1,5 @@
+import { daysTo } from '../welcome/words';
+import { HAJJ } from './hajj';
 import { Soft } from './Soft';
 import { Suspense, lazy, useEffect, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import type { Sector, ShellProps } from '../dc/types';
@@ -46,9 +48,6 @@ const SECTORS: { id: Sector; en: string; ar: string; icon: IconName; temp: strin
   { id: 'Arafat', en: 'Arafat', ar: 'عرفات', icon: 'arafat', temp: '43°C' },
   { id: 'Mina', en: 'Mina', ar: 'منى', icon: 'mina', temp: '41°C' },
 ];
-
-// MOCK countdown target, fixed once per page load so every screen shows the same value.
-const HAJJ_AT = Date.now() + ((15 * 24 + 22) * 60 + 42) * 60000;
 
 const arDigits = (s: string) => s.replace(/\d/g, (x) => '٠١٢٣٤٥٦٧٨٩'[Number(x)]);
 
@@ -106,7 +105,7 @@ export function GpmHeader({
   const toggle = (m: Menu) => () => setMenu((cur) => (cur === m ? null : m));
 
   const cur = SECTORS.find((s) => s.id === sector) ?? SECTORS[0];
-  const days = String(Math.floor(Math.max(0, HAJJ_AT - Date.now()) / 86400000));
+  const days = String(daysTo(HAJJ));
   const dashLabel = T('Dashboards', 'لوحات المعلومات');
   const langLabel = T('Switch language to Arabic', 'التبديل إلى الإنجليزية');
   const opLabel = T('Profile and role · GPM', 'الملف الشخصي والدور · مدير المشروع العام');

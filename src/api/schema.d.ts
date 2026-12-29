@@ -2778,6 +2778,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tasks/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How far the three programmes are
+         * @description Counted in places of work, in the caller's scope. Requires
+         *     `task.read.subtree`. Cancelled work and other tasks are left out. Work for
+         *     a whole region or sector stands without the levels below it.
+         */
+        get: operations["getTaskProgress"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tasks/{id}": {
         parameters: {
             query?: never;
@@ -4545,6 +4567,70 @@ export interface components {
             created_at: string;
             /** Format: date-time */
             updated_at: string;
+        };
+        Announcement: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            body: string;
+            /** @enum {string} */
+            priority: "normal" | "urgent";
+            /** @enum {string} */
+            status: "draft" | "published" | "archived";
+            scope_kind: string;
+            /** Format: uuid */
+            sector_id?: string;
+            /** Format: uuid */
+            region_id?: string;
+            /** Format: uuid */
+            camp_id?: string;
+            /** Format: uuid */
+            created_by: string;
+            /** Format: date-time */
+            published_at?: string;
+            /** Format: date-time */
+            archived_at?: string;
+            /** Format: date-time */
+            expires_at?: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            summary?: {
+                total: number;
+                acknowledged: number;
+                pending: number;
+            };
+        };
+        TaskProgress: {
+            places: {
+                /** Format: uuid */
+                sector_id: string | null;
+                /** Format: uuid */
+                region_id: string | null;
+                /** Format: uuid */
+                camp_id: string | null;
+                /** @enum {string} */
+                program: "cahiziye" | "imtithal" | "quality_quantity";
+                total: number;
+                done: number;
+            }[];
+            /** @description How a programme stood on each of the last 15 days, the oldest first and now last. */
+            history: {
+                /** Format: uuid */
+                sector_id: string | null;
+                /** @enum {string} */
+                program: "cahiziye" | "imtithal" | "quality_quantity";
+                total: number[];
+                done: number[];
+            }[];
+            /** @description Tasks with a time limit that are finished or whose time is over, and those of them that were finished in time. */
+            limits: {
+                /** Format: uuid */
+                sector_id: string | null;
+                due: number;
+                in_time: number;
+            }[];
         };
         TaskPage: {
             items: components["schemas"]["Task"][];
@@ -8917,7 +9003,9 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": {
+                        items: components["schemas"]["Announcement"][];
+                    };
                 };
             };
             401: components["responses"]["Unauthenticated"];
@@ -11755,6 +11843,37 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    getTaskProgress: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Progress. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskProgress"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["TenantNotFound"];
             429: components["responses"]["RateLimited"];
         };
     };
