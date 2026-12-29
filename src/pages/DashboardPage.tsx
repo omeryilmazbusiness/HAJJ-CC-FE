@@ -12,6 +12,7 @@ const loadGpmDashboard = () => import('../dashboard/GpmDashboard');
 const loadDashboard2 = () => import('../dashboard2/Dashboard2');
 const loadTentsScreen = () => import('../screens/tents/TentsScreen');
 const loadQmsIssueBoard = () => import('../screens/qms/QmsIssueBoard');
+const loadQrScreen = () => import('../screens/qr/QrScreen');
 const loadTasksBoard = () => import('../screens/tasks/TasksBoard');
 const loadTaskDetail = () => import('../screens/taskDetail/TaskDetail');
 const loadContractorCommand = () => import('../screens/contractor/ContractorCommand');
@@ -22,18 +23,20 @@ const GpmDashboard = lazy(loadGpmDashboard);
 const Dashboard2 = lazy(loadDashboard2);
 const TentsScreen = lazy(loadTentsScreen);
 const QmsIssueBoard = lazy(loadQmsIssueBoard);
+const QrScreen = lazy(loadQrScreen);
 const TasksBoard = lazy(loadTasksBoard);
 const TaskDetail = lazy(loadTaskDetail);
 const ContractorCommand = lazy(loadContractorCommand);
-const LOADERS = [loadGpmDashboard, loadDashboard2, loadTentsScreen, loadQmsIssueBoard, loadTasksBoard, loadTaskDetail, loadContractorCommand, loadControlPanel, loadSettingsPanel];
+const LOADERS = [loadGpmDashboard, loadDashboard2, loadTentsScreen, loadQmsIssueBoard, loadQrScreen, loadTasksBoard, loadTaskDetail, loadContractorCommand, loadControlPanel, loadSettingsPanel];
 
-type View = 'main' | 'dash2' | 'camp' | 'qms' | 'tasks' | 'taskDetail' | 'contractor';
+type View = 'main' | 'dash2' | 'camp' | 'qr' | 'qms' | 'tasks' | 'taskDetail' | 'contractor';
 // Design file name -> screen. Files without a screen on the canvas (05, 08) are ignored.
 const ROUTES: Record<string, View> = {
   'Main.dc.html': 'main',
   '09_Dashboard2_Tents_Contractors.dc.html': 'dash2',
   '02_Camp_Checklist_and_Tent_Grid.dc.html': 'camp',
   '04_QMS_Kanban_Issue_Board.dc.html': 'qms',
+  '12_QR_Codes.dc.html': 'qr',
   '06_Tasks_Board.dc.html': 'tasks',
   '07_Task_Detail.dc.html': 'taskDetail',
   '11_Contractor_Field_Command.dc.html': 'contractor',
@@ -43,6 +46,7 @@ const SCREENS: Record<View, ComponentType<ShellProps>> = {
   main: GpmDashboard,
   dash2: Dashboard2,
   camp: TentsScreen,
+  qr: QrScreen,
   qms: QmsIssueBoard,
   tasks: TasksBoard,
   taskDetail: TaskDetail,
