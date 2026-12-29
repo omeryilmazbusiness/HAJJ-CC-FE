@@ -52,7 +52,8 @@ export async function start() {
       await pg('initdb', ['-D', data, '-U', 'root_check', '--auth=trust', '-E', 'UTF8', '--locale=C.UTF-8', '--no-sync']);
       await pg('pg_ctl', ['-D', data, '-w', '-l', join(dir, 'data', 'log'), '-o', `-p ${dbPort} -c listen_addresses=127.0.0.1 -c unix_socket_directories= -c fsync=off`, 'start']);
       const first = admin.replace('/hajjcc?', '/postgres?');
-      await run('psql', [first, '-Xq', '-v', 'ON_ERROR_STOP=1', '-c', 'CREATE ROLE hajjcc_owner LOGIN', '-c', 'CREATE DATABASE hajjcc OWNER hajjcc_owner', '-f', join(BE, 'scripts/dev-roles.sql')]);
+      // As on the live database, the owner sees the rows of every company: only then does a scan, which belongs to no company yet, find its code.
+      await run('psql', [first, '-Xq', '-v', 'ON_ERROR_STOP=1', '-c', 'CREATE ROLE hajjcc_owner LOGIN BYPASSRLS', '-c', 'CREATE DATABASE hajjcc OWNER hajjcc_owner', '-f', join(BE, 'scripts/dev-roles.sql')]);
     };
     await Promise.all([
       database(),

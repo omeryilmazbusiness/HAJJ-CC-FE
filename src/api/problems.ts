@@ -29,6 +29,7 @@ const SAID: Record<string, Text> = {
   task_invalid: ['The backend did not accept these values. Check the length of the task and its details.', 'لم تُقبل هذه القيم. تحقق من طول المهمة وتفاصيلها.'],
   assignee_not_found: ['This person no longer has an account.', 'لم يعد لهذا الشخص حساب.'],
   tent_not_found: ['This tent no longer exists.', 'لم تعد هذه الخيمة موجودة.'],
+  site_asset_exists: ['Somebody else is creating codes in the same tent. Try again.', 'يقوم شخص آخر بإنشاء رموز في الخيمة نفسها. حاول مرة أخرى.'],
   season_closed: ['The season is closed.', 'الموسم مغلق.'],
   region_not_found: ['This region no longer exists.', 'لم تعد هذه المنطقة موجودة.'],
   permission_denied: ['Your account may not do this.', 'لا يملك حسابك صلاحية لذلك.'],
