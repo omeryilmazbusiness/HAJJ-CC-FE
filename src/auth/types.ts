@@ -58,6 +58,8 @@ export class AuthApiError extends Error {
   readonly status: number;
   readonly retryAfterSeconds?: number;
   readonly fields?: Record<string, string>;
+  /** The code as the backend sent it, such as region_code_taken. */
+  readonly serverCode?: string;
 
   constructor(
     code: AuthErrorCode,
@@ -66,6 +68,7 @@ export class AuthApiError extends Error {
     options?: {
       retryAfterSeconds?: number;
       fields?: Record<string, string>;
+      serverCode?: string;
     },
   ) {
     super(message);
@@ -74,5 +77,6 @@ export class AuthApiError extends Error {
     this.status = status;
     this.retryAfterSeconds = options?.retryAfterSeconds;
     this.fields = options?.fields;
+    this.serverCode = options?.serverCode;
   }
 }

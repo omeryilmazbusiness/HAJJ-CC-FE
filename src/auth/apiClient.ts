@@ -16,10 +16,11 @@ export const REQUIRED_PROFILE = (import.meta.env.VITE_REQUIRED_PROFILE ?? 'GPM')
 
 const REQUEST_TIMEOUT_MS = 15_000;
 
+/** RFC 9457, as the backend writes every refusal. */
 interface BackendErrorBody {
   code?: string;
-  message?: string;
-  fields?: Record<string, string>;
+  detail?: string;
+  errors?: Record<string, string>;
 }
 
 const KNOWN_ERROR_CODES = new Set<AuthErrorCode>([
@@ -133,7 +134,8 @@ async function rawRequest<T>(
 
   let parsed: unknown = null;
   const contentType = response.headers.get('content-type') ?? '';
-  if (contentType.includes('application/json')) {
+  // Refusals come as application/problem+json.
+  if (/\bjson\b/.test(contentType)) {
     try {
       parsed = await response.json();
     } catch {
@@ -146,11 +148,12 @@ async function rawRequest<T>(
     const code = mapErrorCode(errBody.code, response.status);
     throw new AuthApiError(
       code,
-      errBody.message || `Request failed (${response.status}).`,
+      errBody.detail || `Request failed (${response.status}).`,
       response.status,
       {
         retryAfterSeconds: parseRetryAfter(response.headers.get('retry-after')),
-        fields: errBody.fields,
+        fields: errBody.errors,
+        serverCode: errBody.code,
       },
     );
   }
@@ -198,7 +201,8 @@ export async function refreshSessionTokens(): Promise<TokensResponse> {
   return refreshInFlight;
 }
 
-async function authenticatedRequest<T>(
+/** A request of the person signed in; an expired token is renewed once. */
+export async function authenticatedRequest<T>(
   path: string,
   options: { method: 'GET' | 'POST'; body?: unknown },
 ): Promise<T> {

@@ -1,0 +1,28 @@
+# The loop of docs/api-loop.md: every API that a screen uses is checked again, from the screen to the database.
+name: API check
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: hajj-cc-fe, persist-credentials: false }
+      - uses: actions/checkout@v4
+        with: { repository: omeryilmazbusiness/hajj-cc-be, path: hajj-cc-be, persist-credentials: false }
+      - uses: actions/setup-go@v5
+        with: { go-version-file: hajj-cc-be/go.mod, cache-dependency-path: hajj-cc-be/go.sum }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: hajj-cc-fe/package-lock.json }
+      - run: npm ci
+        working-directory: hajj-cc-fe
+      # Kept out of package.json: the image of the web app does not need a browser.
+      - run: npm install --no-save playwright@1.63.0 && npx playwright install --with-deps chromium
+        working-directory: hajj-cc-fe
+      - run: npm run api:check
+        working-directory: hajj-cc-fe
