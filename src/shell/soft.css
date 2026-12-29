@@ -9,18 +9,18 @@
 @keyframes soft-lift{to{opacity:0;transform:translateY(-5px) scale(.985)}}
 
 /* windows: the shade, then the window */
-.soft :is(.popbg,.mbpb,.tkpbd,.cpbd){animation:soft-in .45s ease-out backwards}
-.soft :is(.popc,.mbpc,.tkpc,.cpc){animation:soft-pop .55s var(--soft) backwards}
-.soft[data-leaving] :is(.popbg,.mbpb,.tkpbd,.cpbd){animation:soft-out .3s var(--soft-out) both}
-.soft[data-leaving] :is(.popc,.mbpc,.tkpc,.cpc){animation:soft-sink .28s var(--soft-out) both}
+.soft :is(.popbg,.mbpb,.tkpbd,.cpbd,.yqb){animation:soft-in .45s ease-out backwards}
+.soft :is(.popc,.mbpc,.tkpc,.cpc,.yqp){animation:soft-pop .55s var(--soft) backwards}
+.soft[data-leaving] :is(.popbg,.mbpb,.tkpbd,.cpbd,.yqb){animation:soft-out .3s var(--soft-out) both}
+.soft[data-leaving] :is(.popc,.mbpc,.tkpc,.cpc,.yqp){animation:soft-sink .28s var(--soft-out) both}
 
 /* the small radar between two screens */
 .soft>.radar-pass{animation:soft-in .2s ease-out backwards}
 .soft[data-leaving]>.radar-pass{animation:soft-out .3s var(--soft-out) both}
 
 /* menus */
-.soft>:is(.gh-menu,.mbfm,.qfm,.spdd){animation:soft-drop .32s var(--soft) backwards;transform-origin:50% 0}
-.soft[data-leaving]>:is(.gh-menu,.mbfm,.qfm,.spdd){animation:soft-lift .2s var(--soft-out) both}
+.soft>:is(.gh-menu,.mbfm,.qfm,.spdd,.ymn){animation:soft-drop .32s var(--soft) backwards;transform-origin:50% 0}
+.soft[data-leaving]>:is(.gh-menu,.mbfm,.qfm,.spdd,.ymn){animation:soft-lift .2s var(--soft-out) both}
 
 /* screens: the header stays, what is under it changes */
 .soft header.gph+*{animation:soft-in .5s ease-out backwards}

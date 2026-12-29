@@ -20,8 +20,12 @@ export const REGION_CODES = ['IRQ', 'MYS', 'SYR', 'RUS', 'EGY', 'KGZ', 'KAZ', 'X
 export const ITEM_CODES: { k: string; name: Text; icon: IconName }[] = [
   { k: 'AC', name: ['Air conditioner', 'مكيف هواء'], icon: 'cooling' }, { k: 'EP', name: ['Electrical panel', 'لوحة كهرباء'], icon: 'electric' },
   { k: 'SK', name: ['Power socket', 'مقبس كهرباء'], icon: 'electric' }, { k: 'LED', name: ['Ceiling light', 'إضاءة السقف'], icon: 'spark' },
-  { k: 'FE', name: ['Fire extinguisher', 'طفاية حريق'], icon: 'imtithal' }, { k: 'WP', name: ['Water point', 'نقطة مياه'], icon: 'water' },
+  { k: 'FE', name: ['Fire extinguisher', 'طفاية حريق'], icon: 'imtithal' }, { k: 'WP', name: ['Water dispenser', 'برادة مياه'], icon: 'water' },
   { k: 'WC', name: ['Toilet cabin', 'مرحاض'], icon: 'water' }, { k: 'BED', name: ['Bunk bed', 'سرير بطابقين'], icon: 'bedding' },
+  { k: 'SD', name: ['Smoke detector', 'كاشف دخان'], icon: 'bell' }, { k: 'SCR', name: ['Screen', 'شاشة'], icon: 'screen' },
+  { k: 'SPK', name: ['Speaker', 'مكبر صوت'], icon: 'sound' }, { k: 'FAN', name: ['Fan', 'مروحة'], icon: 'cooling' },
+  { k: 'MT', name: ['Mosquito trap', 'مصيدة بعوض'], icon: 'open' }, { k: 'FR', name: ['Fridge', 'ثلاجة'], icon: 'company' },
+  { k: 'CK', name: ['Cooker', 'موقد'], icon: 'fire' }, { k: 'SHW', name: ['Shower', 'دش'], icon: 'water' }, { k: 'BS', name: ['Basin', 'مغسلة'], icon: 'tap' },
 ];
 /** Words that the sticker shows after the code. */
 export const SPOTS: { k: string; name: Text }[] = [

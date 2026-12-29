@@ -16,11 +16,13 @@ const TRADE: Record<string, readonly string[]> = {
   rf: ['sofa_beds', 'bunk_beds', 'carpet_m2', 'shoe_shelf_pairs', 'desks', 'chair', 'cabinet', 'shelf', 'prayer_rows', 'mihrab'],
   tl: ['pillow_blanket_sets', 'med_beds', 'stretchers', 'wheelchairs', 'fridge_first_aid'],
   ns: ['door', 'fire_extinguishers', 'smoke_detectors'],
-  mw: ['wc_cabins', 'wc_accessible', 'showers', 'basins', 'urinals_if_male_block', 'sink'],
+  mw: ['water_dispenser', 'wc_cabins', 'wc_accessible', 'showers', 'basins', 'urinals_if_male_block', 'sink'],
   zd: ['cook', 'prep', 'fridge', 'seats', 'table', 'bench'],
   wf: ['bins_50l', 'bins_10l', 'mosquito_traps'],
 };
 const OWNER = new Map(Object.entries(TRADE).flatMap(([k, things]) => things.map((t) => [t, k] as const)));
+/** The firm that brings the things of this line. */
+export const firmOf = (line: string) => CTR.find((c) => c.k === OWNER.get(line));
 /** Lines that describe another line instead of being a thing of their own. */
 const PROPERTIES = new Set(['cooling_btu', 'carpet_mm']);
 

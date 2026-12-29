@@ -14,6 +14,7 @@ export interface ReadyIssue { id: string; name: Text; icon: IconName; priority: 
 /** The things that carry a sticker, by their line in the equipment list. */
 export const KINDS: Record<string, { name: Text; icon: IconName }> = {
   ac_package_60000btu: { name: ['Air conditioner', 'مكيف الهواء'], icon: 'aircon' },
+  water_dispenser: { name: ['Water dispenser', 'برادة المياه'], icon: 'water' },
   sockets_220v_usb: { name: ['Power socket', 'مقبس كهرباء'], icon: 'socket' },
   led_panels_600: { name: ['Ceiling light', 'إضاءة السقف'], icon: 'bulb' },
   fire_extinguishers: { name: ['Fire extinguisher', 'طفاية حريق'], icon: 'extinguisher' },
@@ -60,6 +61,14 @@ const FIRST: Record<string, readonly ReadyIssue[]> = {
     { id: 'noise', name: ['Loud noise', 'صوت مرتفع'], icon: 'sound', priority: 'medium' },
     { id: 'smell', name: ['Bad smell', 'رائحة كريهة'], icon: 'smell', priority: 'medium' },
     { id: 'smoke', name: ['Smoke or sparks', 'دخان أو شرر'], icon: 'fire', priority: 'critical' },
+  ],
+  water_dispenser: [
+    { id: 'no-water', name: ['No water', 'لا توجد مياه'], icon: 'tap', priority: 'critical' },
+    { id: 'warm', name: ['Water is warm', 'الماء دافئ'], icon: 'warm', priority: 'high' },
+    { id: 'no-power', name: ['Does not turn on', 'لا تعمل'], icon: 'power', priority: 'high' },
+    { id: 'leak', name: ['Water leak', 'تسرب مياه'], icon: 'water', priority: 'high' },
+    { id: 'smell', name: ['Bad smell or taste', 'رائحة أو طعم كريه'], icon: 'smell', priority: 'high' },
+    { id: 'dirty', name: ['Dirty', 'متسخة'], icon: 'dirty', priority: 'medium' },
   ],
   sockets_220v_usb: [
     { id: 'no-power', name: ['No power', 'لا توجد كهرباء'], icon: 'power', priority: 'medium' },

@@ -11,7 +11,7 @@ const ControlPanel = lazy(() => import('./control/ControlPanel').then((m) => ({ 
 const SettingsPanel = lazy(() => import('./settings/SettingsPanel').then((m) => ({ default: m.SettingsPanel })));
 
 /** Screen that is currently open; drives the highlighted entry in the menu and the icon nav. */
-export type HeaderScreen = 'main' | 'dash2' | 'camp' | 'qms' | 'tasks' | 'contractor';
+export type HeaderScreen = 'main' | 'dash2' | 'camp' | 'qr' | 'qms' | 'tasks' | 'contractor';
 
 type Menu = 'dash' | 'profile' | 'panel' | 'settings';
 interface Item { screen: HeaderScreen; target: string; en: string; ar: string }
@@ -20,6 +20,7 @@ export const FILES: Record<HeaderScreen, string> = {
   main: 'Main.dc.html',
   dash2: '09_Dashboard2_Tents_Contractors.dc.html',
   camp: '02_Camp_Checklist_and_Tent_Grid.dc.html',
+  qr: '12_QR_Codes.dc.html',
   qms: '04_QMS_Kanban_Issue_Board.dc.html',
   tasks: '06_Tasks_Board.dc.html',
   contractor: '11_Contractor_Field_Command.dc.html',
@@ -34,6 +35,7 @@ const REST = 70, AWAY = 220;
 
 const NAV: (Item & { icon: IconName })[] = [
   { screen: 'camp', target: FILES.camp, en: 'Camps and tents', ar: 'المخيمات والخيام', icon: 'camp' },
+  { screen: 'qr', target: FILES.qr, en: 'QR codes', ar: 'رموز QR', icon: 'code' },
   { screen: 'qms', target: FILES.qms, en: 'QMS issues', ar: 'مشكلات الجودة', icon: 'issue' },
   { screen: 'tasks', target: FILES.tasks, en: 'Tasks', ar: 'المهام', icon: 'tasks' },
   { screen: 'contractor', target: FILES.contractor, en: 'Contractors', ar: 'المقاولون', icon: 'contractor' },

@@ -30,7 +30,7 @@ const LIST: { name: Text; items: { k: Section; icon: IconName; n: Text }[] }[] =
 const ALL = LIST.flatMap((g) => g.items);
 const SCREENS: Choice<HeaderScreen>[] = [
   { k: 'main', n: ['Dashboard 1', 'اللوحة ١'] }, { k: 'dash2', n: ['Dashboard 2', 'اللوحة ٢'] }, { k: 'camp', n: ['Camps and tents', 'المخيمات والخيام'] },
-  { k: 'qms', n: ['QMS issues', 'مشكلات الجودة'] }, { k: 'tasks', n: ['Tasks', 'المهام'] }, { k: 'contractor', n: ['Contractors', 'المقاولون'] },
+  { k: 'qr', n: ['QR codes', 'رموز QR'] }, { k: 'qms', n: ['QMS issues', 'مشكلات الجودة'] }, { k: 'tasks', n: ['Tasks', 'المهام'] }, { k: 'contractor', n: ['Contractors', 'المقاولون'] },
 ];
 const EVENTS: { k: string; n: Text; icon: IconName; c: string }[] = [
   { k: 'critical', n: ['New critical issue', 'مشكلة حرجة جديدة'], icon: 'issue', c: '#FB7185' }, { k: 'blocked', n: ['Issue is blocked', 'مشكلة متوقفة'], icon: 'blocked', c: '#FBBF24' },
