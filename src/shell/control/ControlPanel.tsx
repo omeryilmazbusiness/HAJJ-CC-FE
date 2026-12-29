@@ -6,7 +6,7 @@ import { explain } from '../../api/problems';
 import { GpmIcon, type IconName } from '../icons';
 import { Soft } from '../Soft';
 import { FIRST, GROUP_OPTS, LIMITS, PRIOS, ROLES, SECTORS, SIZES, STATES, TENT_KINDS, TYPES, byId, inside, pad, settle, type Kind, type Option, type Rec, type Sector, type Store, type Text } from './data';
-import { CREATE } from './remote';
+import { CREATE, FIXED, UPDATE } from './remote';
 import './controlPanel.css';
 
 export interface View { at: 'home' | 'list' | 'form' | 'added'; kind: Kind; /** Record shown; none for a new one. */ id?: string }
@@ -128,8 +128,8 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
   /** How many tents are added at once. */
   const many = kind === 'tent' && !view.id ? Math.max(1, +draft.count || 1) : 1;
   const deep = draft.role === 'gm' ? 0 : draft.role === 'sup' ? 1 : 2;
-  /** An Amir leads one tent. The samples only know the camp, so it is asked for new people only. */
-  const leads = kind === 'user' && !view.id && draft.role === 'am';
+  /** An Amir leads one tent. The samples only know the camp, so for them it is asked when they get another place. */
+  const leads = kind === 'user' && draft.role === 'am' && (() => { const old = byId(store.user, view.id ?? ''); return !old || !!old.tent || old.role !== 'am' || old.camp !== draft.camp; })();
   const NEEDS: Record<Kind, string[]> = {
     user: ['name', 'phone', 'role', ...(draft.role ? ['sector', 'region', 'camp'].slice(0, deep + 1) : []), ...(leads ? ['tent'] : [])],
     task: ['name', 'type', 'sector'], region: ['name', 'code', 'sector'], camp: ['name', 'region'], tent: ['camp', 'name', 'kind'], contractor: ['name', 'group', 'contact', 'phone'],
@@ -140,13 +140,15 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
     if (!v) return !NEEDS[kind].includes(k) ? null : k === 'role' ? ['Choose a role', 'اختر دورًا'] : k === 'type' ? ['Choose a type', 'اختر نوعًا'] : k === 'group' ? ['Choose a group', 'اختر مجموعة'] : ['Fill this in', 'هذا الحقل مطلوب'];
     if (k === 'phone' && !/^\+?[\d ()-]*$/.test(v)) return ['Digits only', 'أرقام فقط'];
     if (k === 'phone' && v.replace(/\D/g, '').length < 7) return ['This number is too short', 'هذا الرقم قصير جدًا'];
-    if (kind === 'user' && k === 'phone' && !view.id && !/^(\+|00)[1-9]/.test(v)) return ['Start with the country code, such as +966', 'ابدأ برمز الدولة، مثل ‎+966'];
+    if (kind === 'user' && k === 'phone' && !/^(\+|00)[1-9]/.test(v)) return ['Start with the country code, such as +966', 'ابدأ برمز الدولة، مثل ‎+966'];
     if (k === 'email' && !/^\S+@\S+\.\S+$/.test(v)) return ['This is not an email address', 'هذا ليس بريدًا إلكترونيًا'];
     if (k === 'code' && !/^[A-Z]{2}$/.test(v)) return ['Two letters, such as TR', 'حرفان لاتينيان مثل TR'];
     if (k === 'code' && others.some((r) => r.sector === draft.sector && r.code === v)) return ['This sector already has this country', 'هذه الدولة موجودة في هذا القطاع'];
     if (kind === 'camp' && k === 'name') {
       if (!/^\d+(\/\d+)?$/.test(v)) return ['A number such as 7 or 7/56', 'رقم مثل 7 أو 7/56'];
       if (others.some((r) => r.sector === draft.sector && r.name === v)) return ['This number is already taken', 'هذا الرقم مستخدم'];
+      const was = byId(store.camp, view.id ?? '')?.name;
+      if (was && was.replace('/', '') !== v.replace('/', '')) return ['The digits are on the printed QR codes, so they cannot change', 'الأرقام مطبوعة على رموز QR، لذلك لا يمكن تغييرها'];
     }
     if (kind === 'tent' && k === 'name') {
       const from = Number(v), to = from + many - 1;
@@ -172,8 +174,18 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
     if (kind === 'user' && deep < 2) { d.camp = ''; if (deep < 1) d.region = ''; }
     if (kind === 'user' && !leads) d.tent = '';
     if (old) {
-      const r = { ...d, ...(kind === 'tent' ? { name: pad(+d.name) } : {}), id: old.id } as Rec;
-      change(T(`${label(kind, r)} saved`, `تم حفظ ${label(kind, r)}`), { ...store, [kind]: store[kind].map((x) => (x.id === r.id ? r : x)) });
+      const r = { ...d, ...(kind === 'tent' ? { name: pad(+d.name) } : {}), id: old.id } as Rec, update = UPDATE[kind], put = (s: Store): Store => ({ ...s, [kind]: s[kind].map((x) => (x.id === r.id ? r : x)) });
+      const said = () => T(`${label(kind, r)} saved`, `تم حفظ ${label(kind, r)}`);
+      if (update) {
+        const form = trailNow.current;
+        if (Object.keys(r).some((k) => (r[k] ?? '') !== (old[k] ?? ''))) {
+          setFault(null); setBusy(true);
+          try { Object.assign(r, await update(r, old, store)); } catch (e) { setFault(explain(e)); return; } finally { setBusy(false); }
+          kept.store = settle(put(kept.store)); setStore(kept.store);
+        }
+        setUndo({ text: said() });
+        if (trailNow.current !== form) return;
+      } else change(said(), put(store));
       leave();
       return;
     }
@@ -205,12 +217,13 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
   };
 
   // Form pieces
+  const held = (k: string) => !!view.id && !!FIXED[kind]?.includes(k);
   const Line = (k: string, lb: Text, body: ReactNode, more?: ReactNode) => (
     <div key={k} className={`cp-line${lacks(k) ? ' bad' : ''}`}><div className="cp-lr"><span className="cp-lb">{t(lb)}</span>{body}</div>{more}{Need(k)}</div>
   );
   /** Numbers and codes are always kept in Latin digits and capitals, however they are typed. */
   const typed = (k: string, v: string) => (k === 'code' ? v.toUpperCase().slice(0, 2) : k === 'cap' ? enDigits(v).replace(/\D/g, '').slice(0, 4) : k === 'phone' || (k === 'name' && (kind === 'camp' || kind === 'tent')) ? enDigits(v) : v);
-  const Input = (k: string, lb: Text, hint = '', type = 'text') => (
+  const Input = (k: string, lb: Text, hint = '', type = 'text') => held(k) ? Line(k, lb, <span className="cp-fix">{D(draft[k])}</span>) : (
     <div key={k} className={`cp-line${lacks(k) ? ' bad' : ''}`}><label className="cp-lr"><span className="cp-lb">{t(lb)}</span><input type={type} inputMode={k === 'cap' ? 'numeric' : undefined} dir={type === 'tel' || type === 'email' ? 'ltr' : undefined} value={draft[k] ?? ''} placeholder={hint} aria-invalid={lacks(k)} onChange={(e) => set(k, typed(k, e.target.value))} /></label>{Need(k)}</div>
   );
   const Choice = (k: string, l: Option[], val = draft[k], on = (v: string) => set(k, v)) => (
@@ -219,6 +232,7 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
   /** A line that opens its choices under itself. */
   const Pick = (k: string, lb: Text, l: Option[], o: { empty?: Text; val?: string; on?: (v: string) => void; off?: boolean } = {}) => {
     const val = o.val ?? draft[k], cur = opt(l, val), opened = pick === k && !o.off;
+    if (held(k)) return Line(k, lb, <span className="cp-fix">{cur && t(cur.n)}</span>);
     return Line(k, lb, (
       <button type="button" className="cp-val" aria-expanded={opened} disabled={o.off} style={tint(cur?.c)} onClick={() => setPick(opened ? '' : k)}>
         {cur && <Mark o={cur} size={18} />}<span className={cur ? '' : 'none'}>{cur ? t(cur.n) : t(o.empty ?? ['Choose', 'اختر'])}</span><GpmIcon name="down" size={16} />
@@ -230,14 +244,13 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
   const regionsIn = (s: string): Option[] => store.region.filter((r) => r.sector === s).map((r) => ({ k: r.id, n: [r.name, r.ar || r.name], flag: r.code }));
   const campsIn = (r: string): Option[] => store.camp.filter((c) => c.region === r).map((c) => ({ k: c.id, n: [`Camp ${c.name}`, `مخيم ${arDigits(c.name)}`], sub: [`${inside(store, 'camp', c.id)} tents`, `${arDigits(String(inside(store, 'camp', c.id)))} خيمة`] }));
   const tentsIn = (c: string): Option[] => store.tent.filter((x) => x.camp === c).map((x) => ({ k: x.id, n: [`Tent ${x.name}`, `خيمة ${arDigits(x.name)}`], sub: opt(TENT_KINDS, x.kind)?.n }));
-  /** A region or a camp never moves to the other sector; its number and its tents belong to that place. */
-  const SectorLine = () => Line('sector', ['Sector', 'القطاع'], view.id && (kind === 'region' || kind === 'camp') ? <span className="cp-fix">{sectorName(draft.sector)}</span> : Choice('sector', SECTORS));
-  const Where = (levels: number, tentToo = false) => [
+  const SectorLine = () => Line('sector', ['Sector', 'القطاع'], held('sector') ? <span className="cp-fix">{sectorName(draft.sector)}</span> : Choice('sector', SECTORS));
+  const Where = (levels: number, tentToo = false) => { const region = draft.region || byId(store.camp, draft.camp)?.region || ''; return [
     SectorLine(),
-    levels > 0 && Pick('region', ['Region', 'المنطقة'], regionsIn(draft.sector), { off: !draft.sector, empty: tentToo ? ['All regions', 'كل المناطق'] : undefined }),
-    levels > 1 && Pick('camp', ['Camp', 'المخيم'], campsIn(draft.region), { off: !draft.region, empty: tentToo ? ['All camps', 'كل المخيمات'] : undefined }),
+    levels > 0 && Pick('region', ['Region', 'المنطقة'], regionsIn(draft.sector), { off: !draft.sector, empty: tentToo ? ['All regions', 'كل المناطق'] : undefined, val: region }),
+    levels > 1 && Pick('camp', ['Camp', 'المخيم'], campsIn(region), { off: !region, empty: tentToo ? ['All camps', 'كل المخيمات'] : undefined }),
     tentToo && Pick('tent', ['Tent', 'الخيمة'], tentsIn(draft.camp), { off: !draft.camp, empty: ['Whole camp', 'المخيم كله'] }),
-  ];
+  ]; };
   const people = (): Option[] => store.user.filter((u) => u.id === draft.who || (u.on === '1' && (!draft.sector || u.sector === draft.sector))).map((u) => { const r = opt(ROLES, u.role)!; return { k: u.id, n: [u.name, u.ar || u.name], rank: r.k, c: r.c, sub: r.n }; });
   const Group = (...x: ReactNode[]) => <div className="cp-tile cp-group">{x}</div>;
   const Inside = (k: 'camp' | 'tent', n: number, f: Draft) => (

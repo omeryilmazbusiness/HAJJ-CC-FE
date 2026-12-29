@@ -1,5 +1,5 @@
 /** Sectors, regions, camps and tents in the backend. */
-import { create, read } from './client';
+import { create, read, update } from './client';
 import type { components } from './schema';
 import { alpha3 } from './countries';
 import { Refusal } from './problems';
@@ -34,17 +34,27 @@ export async function createRegion(r: { sector: string; name: string; country: s
   return create('/api/v1/regions', { sector_id: await sectorId(r.sector), code, name: r.name, country_code: r.country });
 }
 
+/** Only the name: the country is part of the code on every printed sticker of the region. */
+export async function renameRegion(r: { sector: string; country: string; was: string; name: string }) {
+  const id = await regionId(r.sector, r.country, r.was), { code, country_code } = await read('/api/v1/regions/{id}', undefined, { id });
+  return update('/api/v1/regions/{id}', { code, country_code, name: r.name }, { id });
+}
+
+const digits = (number: string) => Number(number.replace('/', ''));
 /** A camp is known by a number such as 21/56. Its place code leaves the slash out, as on the stickers (C2156). */
 export async function createCamp(c: { sector: string; region: { country: string; name: string }; number: string }) {
   const [region_id, season_id] = await Promise.all([regionId(c.sector, c.region.country, c.region.name), seasonId()]);
-  return create('/api/v1/camps', { region_id, season_id, number: Number(c.number.replace('/', '')), name: c.number });
+  return create('/api/v1/camps', { region_id, season_id, number: digits(c.number), name: c.number });
 }
+
+/** Only the way it is written, such as 2/156 for 21/56: the digits are on the stickers. */
+export const renameCamp = async (c: Parameters<typeof campId>[0], name: string) => update('/api/v1/camps/{id}', { name }, { id: await campId(c) });
 
 type Tent = components['schemas']['TentAttributes'];
 export interface NewTent { number: number; name: string; use: 'pilgrim' | 'service' | 'kitchen' | 'dining' | 'wc'; places: number; status: Tent['status']; width: number; length: number }
 
 export async function campId(c: { sector: string; region: { country: string; name: string }; number: string }): Promise<string> {
-  const found = (await read('/api/v1/camps', { region_id: await regionId(c.sector, c.region.country, c.region.name), limit: 200 })).items.find((x) => x.name === c.number);
+  const found = (await read('/api/v1/camps', { region_id: await regionId(c.sector, c.region.country, c.region.name), limit: 200 })).items.find((x) => x.number === digits(c.number));
   if (!found) throw new Refusal([`Camp ${c.number} is not set up in the system yet.`, `لم يتم إعداد المخيم ${c.number} في النظام بعد.`]);
   return found.id;
 }
@@ -65,21 +75,36 @@ async function tentsOf(camp_id: string) {
 
 /** The five uses of the screens, in the words of the backend. */
 const SHARED = { kitchen: 'food', dining: 'food', wc: 'toilet', service: 'other' } as const;
-/**
- * Adds tents to a camp, all or none, and returns their ids by number. The form does not ask for service class and grade: a
- * pilgrim tent takes those of the pilgrim tents of its camp, and is standard with grade C when it is the first.
- */
+/** What the form says of a tent. A pilgrim tent takes service class and grade from `like`; without it, it is standard with grade C. */
+const fields = (x: NewTent, like?: { service_class?: string | null; quality_grade?: string | null }): Tent => ({
+  number: x.number, name: x.name, status: x.status, dimensions: { width_m: x.width, length_m: x.length, area_sqm: x.width * x.length },
+  ...(x.use === 'pilgrim'
+    ? { audience: 'private', category: 'pilgrim_accommodation', service_class: (like?.service_class ?? 'standard') as Tent['service_class'], quality_grade: (like?.quality_grade ?? 'C') as Tent['quality_grade'], ...(x.places ? { max_capacity: x.places } : {}) }
+    // The backend asks for a capacity: 1 stands for "not known". Shared tents are open day and night.
+    : { audience: 'public', category: SHARED[x.use], public_kind: SHARED[x.use], max_capacity: x.places || 1, service_hours: { opens_at: '00:00', closes_at: '00:00' } }),
+});
+/** The form does not ask for service class and grade: a new pilgrim tent takes those of the pilgrim tents of its camp. */
+const likeIn = async (camp_id: string) => (await tentsOf(camp_id)).find((x) => x.audience === 'private');
+
+/** Adds tents to a camp, all or none, and returns their ids by number. */
 export async function createTents(camp: Parameters<typeof campId>[0], tents: NewTent[]): Promise<Map<number, string>> {
-  const camp_id = await campId(camp), like = tents.some((x) => x.use === 'pilgrim') ? (await tentsOf(camp_id)).find((x) => x.audience === 'private') : undefined;
-  const rows = tents.map((x): Tent => ({
-    number: x.number, name: x.name, status: x.status, dimensions: { width_m: x.width, length_m: x.length, area_sqm: x.width * x.length },
-    ...(x.use === 'pilgrim'
-      ? { audience: 'private', category: 'pilgrim_accommodation', service_class: (like?.service_class ?? 'standard') as Tent['service_class'], quality_grade: (like?.quality_grade ?? 'C') as Tent['quality_grade'], ...(x.places ? { max_capacity: x.places } : {}) }
-      // The backend asks for a capacity: 1 stands for "not known". Shared tents are open day and night.
-      : { audience: 'public', category: SHARED[x.use], public_kind: SHARED[x.use], max_capacity: x.places || 1, service_hours: { opens_at: '00:00', closes_at: '00:00' } }),
-  }));
+  const camp_id = await campId(camp), like = tents.some((x) => x.use === 'pilgrim') ? await likeIn(camp_id) : undefined, rows = tents.map((x) => fields(x, like));
   if (rows.length === 1) return new Map([[rows[0].number, (await create('/api/v1/tents', { camp_id, ...rows[0] })).id]]);
   await create('/api/v1/camps/{id}/tents/import', { tents: rows }, { id: camp_id });
   // They are stored. When only this answer is lost, the person must not be told to try again.
   return new Map((await tentsOf(camp_id).catch(() => [])).map((x) => [x.number, x.id]));
+}
+
+/** Changes what the form holds. Everything else of the tent stays as it is, unless it belongs to the old use. */
+export async function changeTent(camp: Parameters<typeof campId>[0], was: NewTent['use'], x: NewTent): Promise<void> {
+  const id = await tentId(camp, x.number), now = await read('/api/v1/tents/{id}', undefined, { id }), same = was === x.use;
+  const { id: _i, sector_id: _s, region_id: _r, camp_id, code: _c, in_scope: _o, created_at: _a, updated_at: _u, components: parts, service_class: _sc, quality_grade: _q, public_kind: _p, max_capacity: _m, service_hours, ...rest } = now;
+  const next = fields(x, x.use !== 'pilgrim' ? undefined : now.audience === 'private' ? now : await likeIn(camp_id));
+  await update('/api/v1/tents/{id}', {
+    ...rest, ...next, ...(same && service_hours ? { service_hours } : {}),
+    // The backend tells dining tents and kitchens apart no more than toilets from cabins: an unchanged use keeps its words.
+    ...(same ? { category: now.category, ...(now.public_kind ? { public_kind: now.public_kind } : {}) } : {}),
+    dimensions: { ...now.dimensions, ...next.dimensions },
+    components: parts.map(({ component, contractor_id, handover_status }) => ({ component, contractor_id, handover_status })),
+  } as Tent, { id });
 }
