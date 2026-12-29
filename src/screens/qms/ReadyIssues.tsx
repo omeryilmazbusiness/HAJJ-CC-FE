@@ -1,7 +1,7 @@
 /** Where the GPM enters the likely issues of each thing in a tent. They become the buttons of the page behind its QR sticker. */
 import { useEffect, useRef, useState } from 'react';
 import { explain } from '../../api/problems';
-import { changeReadyIssue, createReadyIssue, isKept } from '../../api/ready';
+import { changeReadyIssue, createReadyIssue, isKept, removeReadyIssue } from '../../api/ready';
 import { ISSUE_ICONS, KINDS, readyIssues, saveReadyIssues, useReadyIssues, type ReadyIssue } from '../../scan/ready';
 import { GpmIcon } from '../../shell/icons';
 import { PRIORITY, tint, useL } from './ui';
@@ -15,7 +15,7 @@ function KindRow({ kind, on, onPick }: { kind: string; on: boolean; onPick: () =
   return <li><button type="button" aria-pressed={on} onClick={onPick}><GpmIcon name={KINDS[kind].icon} size={22} /><b>{T(KINDS[kind].name)}</b><span>{N(n)}</span></button></li>;
 }
 
-function Editor({ issue, taken, onSave, onRemove, onClose }: { issue: ReadyIssue; taken: (en: string) => boolean; onSave: (x: ReadyIssue) => Promise<void>; onRemove: () => void; onClose: () => void }) {
+function Editor({ issue, taken, onSave, onRemove, onClose }: { issue: ReadyIssue; taken: (en: string) => boolean; onSave: (x: ReadyIssue) => Promise<void>; onRemove: () => Promise<void>; onClose: () => void }) {
   const { T } = useL(), [draft, setDraft] = useState(issue), [error, setError] = useState(''), first = useRef<HTMLInputElement>(null);
   /** The id of a new issue stays the same when it is sent again. */
   const [key] = useState(() => issue.id || crypto.randomUUID()), [busy, setBusy] = useState(false);
@@ -32,6 +32,10 @@ function Editor({ issue, taken, onSave, onRemove, onClose }: { issue: ReadyIssue
     }
     first.current?.focus();
   };
+  const drop = async () => {
+    setBusy(true); setError('');
+    try { await onRemove(); } catch (e) { setError(T(explain(e, ['It did not work. Try again.', 'لم تنجح العملية. حاول مرة أخرى.']))); setBusy(false); }
+  };
   return (
     <form className="qre" style={tint(COLOR[draft.priority])} onSubmit={(e) => { e.preventDefault(); void save(); }} onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }}>
       <h2>{issue.id ? T(['Edit issue', 'تعديل المشكلة']) : T(['New issue', 'مشكلة جديدة'])}</h2>
@@ -47,7 +51,7 @@ function Editor({ issue, taken, onSave, onRemove, onClose }: { issue: ReadyIssue
         <div className="qri">{ISSUE_ICONS.map((k) => <button key={k} type="button" aria-label={k} aria-pressed={draft.icon === k} onClick={() => setDraft({ ...draft, icon: k })}><GpmIcon name={k} size={24} /></button>)}</div>
       </div>
       <div className="qrb">
-        {issue.id && <button type="button" className="rm" onClick={onRemove}>{T(['Remove', 'إزالة'])}</button>}
+        {issue.id && <button type="button" className="rm" disabled={busy} onClick={() => void drop()}>{T(['Remove', 'إزالة'])}</button>}
         <button type="button" onClick={onClose}>{T(['Cancel', 'إلغاء'])}</button>
         <button type="submit" className="ok" disabled={busy}>{T(['Save', 'حفظ'])}</button>
       </div>
@@ -58,7 +62,7 @@ function Editor({ issue, taken, onSave, onRemove, onClose }: { issue: ReadyIssue
 export function ReadyIssues() {
   const { T, N } = useL();
   const [kind, setKind] = useState(Object.keys(KINDS)[0]), [edit, setEdit] = useState<ReadyIssue | null>(null);
-  const [undo, setUndo] = useState<{ kind: string; list: readonly ReadyIssue[]; name: ReadyIssue['name'] } | null>(null);
+  const [undo, setUndo] = useState<{ kind: string; /** None for what the backend no longer has. */ list?: readonly ReadyIssue[]; name: ReadyIssue['name'] } | null>(null);
   const list = useReadyIssues(kind);
   useEffect(() => {
     if (!undo) return;
@@ -74,7 +78,12 @@ export function ReadyIssues() {
     // Another thing may have been opened while it was being saved.
     setEdit((e) => (e === edit ? null : e));
   };
-  const remove = (x: ReadyIssue) => { setUndo({ kind, list, name: x.name }); saveReadyIssues(kind, list.filter((y) => y.id !== x.id)); setEdit(null); };
+  const remove = async (x: ReadyIssue) => {
+    if (isKept(x.id)) await removeReadyIssue(x.id);
+    const now = readyIssues(kind);
+    setUndo({ kind, name: x.name, ...(isKept(x.id) ? {} : { list: now }) }); saveReadyIssues(kind, now.filter((y) => y.id !== x.id));
+    setEdit((e) => (e === edit ? null : e));
+  };
   return (
     <div className="qrl">
       <ul className="qrk" aria-label={T(['Things in a tent', 'محتويات الخيمة'])}>{Object.keys(KINDS).map((k) => <KindRow key={k} kind={k} on={k === kind} onPick={() => { setKind(k); setEdit(null); }} />)}</ul>
@@ -85,7 +94,7 @@ export function ReadyIssues() {
           {list.map((x) => <li key={x.id}><button type="button" style={tint(COLOR[x.priority])} aria-pressed={edit?.id === x.id} onClick={() => setEdit(x)}><span className="qrc"><GpmIcon name={x.icon} size={36} /></span><b>{T(x.name)}</b></button></li>)}
           <li><button type="button" className="add" aria-pressed={edit?.id === ''} onClick={() => setEdit(NEW)}><span className="qrc"><GpmIcon name="plus" size={34} /></span><b>{T(['Add issue', 'إضافة مشكلة'])}</b></button></li>
         </ul>
-        <div className="qrt" role="status">{undo && <><span>{T([`${undo.name[0]} removed`, `تمت إزالة «${undo.name[1]}»`])}</span><button type="button" onClick={() => { saveReadyIssues(undo.kind, undo.list); setUndo(null); }}>{T(['Undo', 'تراجع'])}</button></>}</div>
+        <div className="qrt" role="status">{undo && <><span>{T([`${undo.name[0]} removed`, `تمت إزالة «${undo.name[1]}»`])}</span>{undo.list && <button type="button" onClick={() => { saveReadyIssues(undo.kind, undo.list!); setUndo(null); }}>{T(['Undo', 'تراجع'])}</button>}</>}</div>
       </section>
       {edit && <Editor key={`${kind}${edit.id}`} issue={edit} taken={(en) => readyIssues(kind).some((x) => x.id !== edit.id && x.name[0].toLowerCase() === en.toLowerCase())} onSave={save} onRemove={() => remove(edit)} onClose={() => setEdit(null)} />}
     </div>

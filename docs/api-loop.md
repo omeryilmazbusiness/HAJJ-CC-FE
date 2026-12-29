@@ -85,3 +85,18 @@ in the backend by its place and number.
 | 4 | User | control panel | `PUT /users/{id}`, `/users/{id}/assignments`, `/enable`, `/disable` | Everything on the form. The new place is given before the old one is taken away. Somebody who works in several places is refused | steps 1 to 3 done; the try on the live system is open |
 | 5 | Task | control panel | `PUT /tasks/{id}` (new) | Everything but the place. The time limit runs from the creation of the task, also after a change. The task profile is still a sample | steps 1 to 3 done; the try on the live system is open |
 | 6 | Ready issues | QMS board | `PUT /qms/ready-issues/{id}` (new) | Everything on the form. The samples in the lists change in the browser only | steps 1 to 3 done; the try on the live system is open |
+
+## Delete
+
+A removal is asked once more and cannot be undone. What still holds something is refused: a region with camps, a camp with tents, and
+any of them with people, tasks or issues. What is gone already counts as removed.
+
+| # | Record | Form | API | What happens | State |
+|---|---|---|---|---|---|
+| 1 | Region, camp, tent | control panel | `DELETE /regions/{id}`, `/camps/{id}`, `/tents/{id}` | The things in a tent and their QR codes go with it. The code of the place itself is revoked, so that a printed sticker says so | steps 1 to 3 done; the try on the live system is open |
+| 2 | Contractor | control panel | `DELETE /contractors/{id}` | Profile, agreements and papers go with it. Refused while it works in a tent | steps 1 to 3 done; the try on the live system is open |
+| 3 | User | control panel | `POST /users/{id}/disable`, `DELETE /users/{id}/assignments/{id}` | The account is closed and has no place any more. The name stays on tasks and reports, so the phone number and email address stay taken | steps 1 to 3 done; the try on the live system is open |
+| 4 | Task | control panel | `POST /tasks/{id}/cancel` | It stays as cancelled | steps 1 to 3 done; the try on the live system is open |
+| 5 | Ready issues | QMS board | `DELETE /qms/ready-issues/{id}` (new) | Removed for good. Samples go in the browser only and can be brought back | steps 1 to 3 done; the try on the live system is open |
+
+A single QR code can be revoked (`POST /qr/labels/{id}/revoke`), but no screen has a button for it.

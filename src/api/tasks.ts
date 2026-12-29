@@ -1,6 +1,6 @@
 /** Tasks in the backend. */
 import { AuthApiError } from '../auth/types';
-import { create, read, update } from './client';
+import { act, create, read, update } from './client';
 import { sectorId } from './places';
 import { Refusal } from './problems';
 import { placeId, userId, type Post } from './users';
@@ -48,9 +48,20 @@ export async function createTask(t: TaskText & { id: string; at: Post }): Promis
   }
 }
 
+/** The sample tasks were taken out of the backend again, so there is nothing to look for. */
+function kept(id: string) { if (!/^[\da-f]{8}-/.test(id)) throw new Refusal(['This is a sample task. It is not in the system.', 'هذه مهمة تجريبية وغير موجودة في النظام.']); }
+
 /** The place stays: the work that is done there hangs on it. */
 export async function changeTask(id: string, t: TaskText): Promise<void> {
-  // The sample tasks were taken out of the backend again, so there is nothing to look for.
-  if (!/^[\da-f]{8}-/.test(id)) throw new Refusal(['This is a sample task. It is not in the system.', 'هذه مهمة تجريبية وغير موجودة في النظام.']);
+  kept(id);
   await update('/api/v1/tasks/{id}', await said(t), { id });
+}
+
+/** It stays in the backend as cancelled. */
+export async function cancelTask(id: string): Promise<void> {
+  kept(id);
+  try { await act('/api/v1/tasks/{id}/cancel', { id }); } catch (e) {
+    // It may be cancelled already, by somebody else or by a first try whose answer got lost.
+    if (!refusedAs(e, 'task_transition_invalid') || (await read('/api/v1/tasks/{id}', undefined, { id })).status !== 'cancelled') throw e;
+  }
 }

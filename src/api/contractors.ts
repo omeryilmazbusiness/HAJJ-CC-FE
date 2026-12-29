@@ -1,6 +1,6 @@
 /** Contractors in the backend: a name in the directory and a profile with the rest. */
-import { create, read, update } from './client';
-import { Refusal } from './problems';
+import { create, read, remove, update } from './client';
+import { Refusal, unlessGone } from './problems';
 
 /** The four groups, in the order of the contractors screen. */
 const GROUP = ['structures_hvac', 'textiles_interiors', 'catering_disposables', 'safety_hygiene'] as const;
@@ -30,3 +30,5 @@ export async function changeContractor(was: { id: string; name: string }, c: Fir
   await update('/api/v1/contractors/{id}/profile', { legal_name, registration_no, tax_id, address, notes, ...profileOf(c) }, { id });
   return name;
 }
+
+export async function removeContractor(c: { id: string; name: string }): Promise<void> { const id = await contractorId(c.id, c.name); await unlessGone(remove('/api/v1/contractors/{id}', { id })); }

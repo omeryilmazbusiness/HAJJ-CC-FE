@@ -6,7 +6,7 @@ import { explain } from '../../api/problems';
 import { GpmIcon, type IconName } from '../icons';
 import { Soft } from '../Soft';
 import { FIRST, GROUP_OPTS, LIMITS, PRIOS, ROLES, SECTORS, SIZES, STATES, TENT_KINDS, TYPES, byId, inside, pad, settle, type Kind, type Option, type Rec, type Sector, type Store, type Text } from './data';
-import { CREATE, FIXED, UPDATE } from './remote';
+import { CREATE, FIXED, REMOVE, UPDATE } from './remote';
 import './controlPanel.css';
 
 export interface View { at: 'home' | 'list' | 'form' | 'added'; kind: Kind; /** Record shown; none for a new one. */ id?: string }
@@ -14,6 +14,15 @@ type Draft = Record<string, string>;
 const HOME: View = { at: 'home', kind: 'user' };
 const tint = (c?: string) => ({ '--c': c }) as CSSProperties;
 const START: Draft = { sector: 'Arafat', region: 'Arafat:iq', camp: 'Arafat:21/56' };
+/** What a removal means, before it is confirmed. */
+const GONE: Record<Kind, Text> = {
+  region: ['Its QR code stops working. This cannot be undone.', 'سيتوقف رمز QR الخاص بها. لا يمكن التراجع عن ذلك.'],
+  camp: ['Its QR code stops working. This cannot be undone.', 'سيتوقف رمز QR الخاص به. لا يمكن التراجع عن ذلك.'],
+  tent: ['The things in it and all its QR codes go with it. This cannot be undone.', 'ستُحذف معها محتوياتها وجميع رموز QR الخاصة بها. لا يمكن التراجع عن ذلك.'],
+  contractor: ['Its agreements and papers go with it. This cannot be undone.', 'ستُحذف معه عقوده ومستنداته. لا يمكن التراجع عن ذلك.'],
+  user: ['This person can no longer sign in.', 'لن يتمكن هذا الشخص من تسجيل الدخول بعد ذلك.'],
+  task: ['', ''],
+};
 /** Every screen mounts its own header, and this panel with it: what was changed or half filled in is kept here meanwhile. */
 const kept: { store: Store; trail: View[]; draft: Draft; filter: Draft } = { store: FIRST, trail: [HOME], draft: {}, filter: START };
 const enDigits = (s: string) => s.replace(/[٠-٩]/g, (x) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(x)));
@@ -50,7 +59,7 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
   const [ask, setAsk] = useState(false);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState(kept.filter);
-  const [undo, setUndo] = useState<{ text: string; /** None for what the backend already keeps. */ back?: Store } | null>(null);
+  const [toast, setToast] = useState('');
   /** The backend is storing a new record; `fault` is why it did not. */
   const [busy, setBusy] = useState(false);
   const [fault, setFault] = useState<Text | null>(null);
@@ -71,13 +80,13 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
   }, [open, view.at, secret]);
   useEffect(() => { if (open) box.current?.focus({ preventScroll: true }); }, [open, trail]);
   useEffect(() => {
-    if (!undo) return;
-    const id = window.setTimeout(() => setUndo(null), 7000);
+    if (!toast) return;
+    const id = window.setTimeout(() => setToast(''), 7000);
     return () => window.clearTimeout(id);
-  }, [undo]);
+  }, [toast]);
 
   const clear = () => { setPick(''); setMissing(false); setAsk(false); setQuery(''); setFault(null); };
-  const go = (v: View, d: Draft = {}) => { clear(); setBack(false); setUndo(null); setDraft(v.id ? { ...byId(store[v.kind], v.id), ...d } : d); setTrail((x) => [...x, v]); };
+  const go = (v: View, d: Draft = {}) => { clear(); setBack(false); setToast(''); setDraft(v.id ? { ...byId(store[v.kind], v.id), ...d } : d); setTrail((x) => [...x, v]); };
   const leave = () => {
     clear(); setSecret(''); setBack(true);
     const next = trail.slice(0, -1), to = next[next.length - 1];
@@ -161,7 +170,6 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
   const lacks = (k: string) => missing && !!wrong(k);
   const Need = (k: string) => lacks(k) && <p className="cp-need">{t(wrong(k)!)}</p>;
 
-  const change = (text: string, next: Store) => { setUndo({ text, back: store }); setStore(settle(next)); };
   const save = async () => {
     if (busy) return;
     if ([...NEEDS[kind], 'email'].some(wrong)) { setMissing(true); return; }
@@ -174,46 +182,44 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
     if (kind === 'user' && deep < 2) { d.camp = ''; if (deep < 1) d.region = ''; }
     if (kind === 'user' && !leads) d.tent = '';
     if (old) {
-      const r = { ...d, ...(kind === 'tent' ? { name: pad(+d.name) } : {}), id: old.id } as Rec, update = UPDATE[kind], put = (s: Store): Store => ({ ...s, [kind]: s[kind].map((x) => (x.id === r.id ? r : x)) });
+      const r = { ...d, ...(kind === 'tent' ? { name: pad(+d.name) } : {}), id: old.id } as Rec, put = (s: Store): Store => ({ ...s, [kind]: s[kind].map((x) => (x.id === r.id ? r : x)) });
       const said = () => T(`${label(kind, r)} saved`, `تم حفظ ${label(kind, r)}`);
-      if (update) {
-        const form = trailNow.current;
-        if (Object.keys(r).some((k) => (r[k] ?? '') !== (old[k] ?? ''))) {
-          setFault(null); setBusy(true);
-          try { Object.assign(r, await update(r, old, store)); } catch (e) { setFault(explain(e)); return; } finally { setBusy(false); }
-          kept.store = settle(put(kept.store)); setStore(kept.store);
-        }
-        setUndo({ text: said() });
-        if (trailNow.current !== form) return;
-      } else change(said(), put(store));
+      const form = trailNow.current;
+      if (Object.keys(r).some((k) => (r[k] ?? '') !== (old[k] ?? ''))) {
+        setFault(null); setBusy(true);
+        try { Object.assign(r, await UPDATE[kind](r, old, store)); } catch (e) { setFault(explain(e)); return; } finally { setBusy(false); }
+        kept.store = settle(put(kept.store)); setStore(kept.store);
+      }
+      setToast(said());
+      if (trailNow.current !== form) return;
       leave();
       return;
     }
     const n = many, stamp = Date.now();
     const recs = Array.from({ length: n }, (_, i) => ({ on: '1', ...d, ...(kind === 'tent' ? { name: pad(+d.name + i) } : {}), id: `new-${stamp}-${i}` }) as Rec);
     const text = n > 1 ? T(`${n} tents added`, `تمت إضافة ${D(n)} خيمة`) : T(`${label(kind, recs[0])} added`, `تمت إضافة ${label(kind, recs[0])}`);
-    const create = CREATE[kind];
-    if (create) {
-      const form = trailNow.current; let first = '';
-      setFault(null); setBusy(true);
-      try { (await create(recs, store)).forEach(({ password, ...made }, i) => { Object.assign(recs[i], made); first = password ?? ''; }); } catch (e) { setFault(explain(e)); return; } finally { setBusy(false); }
-      // The panel may have been closed or used for something else meanwhile; the record is stored all the same.
-      kept.store = settle({ ...kept.store, [kind]: [...recs, ...kept.store[kind]] });
-      setStore(kept.store); setUndo({ text });
-      setSecret(first);
-      if (trailNow.current !== form && !first) return;
-    } else change(text, { ...store, [kind]: [...recs, ...store[kind]] });
+    const form = trailNow.current; let first = '';
+    setFault(null); setBusy(true);
+    try { (await CREATE[kind](recs, store)).forEach(({ password, ...made }, i) => { Object.assign(recs[i], made); first = password ?? ''; }); } catch (e) { setFault(explain(e)); return; } finally { setBusy(false); }
+    // The panel may have been closed or used for something else meanwhile; the record is stored all the same.
+    kept.store = settle({ ...kept.store, [kind]: [...recs, ...kept.store[kind]] });
+    setStore(kept.store); setToast(text);
+    setSecret(first);
+    if (trailNow.current !== form && !first) return;
     if (kind === 'region') setFilter({ sector: d.sector, region: recs[0].id, camp: '' });
     if (kind === 'camp') setFilter({ sector: d.sector, region: d.region, camp: recs[0].id });
     if (kind === 'tent') setFilter({ sector: d.sector, region: d.region, camp: d.camp });
     clear(); setBack(false);
     setTrail(kind === 'user' ? [HOME, { at: 'list', kind }, { at: 'added', kind, id: recs[0].id }] : [HOME, { at: 'list', kind }]);
   };
-  const remove = () => {
-    const r = byId(store[kind], view.id ?? '');
-    if (!r) return;
-    change(T(`${label(kind, r)} ${kind === 'task' ? 'cancelled' : 'deleted'}`, `${kind === 'task' ? 'تم إلغاء' : 'تم حذف'} ${label(kind, r)}`), { ...store, [kind]: store[kind].filter((x) => x.id !== r.id) });
-    leave();
+  const remove = async () => {
+    const r = byId(store[kind], view.id ?? ''), form = trailNow.current;
+    if (!r || busy) return;
+    setFault(null); setBusy(true);
+    try { await REMOVE[kind](r, store); } catch (e) { setFault(explain(e, ['It did not work. Try again.', 'لم تنجح العملية. حاول مرة أخرى.'])); return; } finally { setBusy(false); }
+    kept.store = settle({ ...kept.store, [kind]: kept.store[kind].filter((x) => x.id !== r.id) }); setStore(kept.store);
+    setToast(T(`${label(kind, r)} ${kind === 'task' ? 'cancelled' : 'deleted'}`, `${kind === 'task' ? 'تم إلغاء' : 'تم حذف'} ${label(kind, r)}`));
+    if (trailNow.current === form) leave();
   };
 
   // Form pieces
@@ -365,12 +371,13 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
     </>; }
     const hold = view.id ? inside(store, kind, view.id) : 0, cur = byId(store[kind], view.id ?? '');
     return <>
-      {top({ title: cur ? label(kind, cur) : t(NAMES[kind].add), end: view.id && !ask ? <button type="button" className="cp-del" onClick={() => setAsk(true)}>{kind === 'task' ? T('Cancel task', 'إلغاء المهمة') : T('Delete', 'حذف')}</button> : undefined })}
+      {top({ title: cur ? label(kind, cur) : t(NAMES[kind].add), end: view.id && !ask ? <button type="button" className="cp-del" onClick={() => { setFault(null); setAsk(true); }}>{kind === 'task' ? T('Cancel task', 'إلغاء المهمة') : T('Delete', 'حذف')}</button> : undefined })}
       <form id="cp-form" noValidate className="cp-scroll" onSubmit={(e) => { e.preventDefault(); void save(); }}>{FORM[kind]()}</form>
       <div className="cp-foot">{ask && cur ? <div className="cp-ask" role="alertdialog" aria-label={T('Confirm', 'تأكيد')}>
-        <p>{hold ? (kind === 'region' ? T(`${label(kind, cur)} still has ${hold} camps. Move or delete them first.`, `ما زال في ${label(kind, cur)} ${D(hold)} مخيم. انقلها أو احذفها أولًا.`) : T(`${label(kind, cur)} still has ${hold} tents. Move or delete them first.`, `ما زال في ${label(kind, cur)} ${D(hold)} خيمة. انقلها أو احذفها أولًا.`)) : kind === 'task' ? T('Cancel this task? The people on it will no longer see it.', 'إلغاء هذه المهمة؟ لن تظهر بعد ذلك للمكلفين بها.') : T(`Delete ${label(kind, cur)}?`, `حذف ${label(kind, cur)}؟`)}</p>
-        <button type="button" className="cp-quiet" onClick={() => setAsk(false)}>{T('Keep', 'إبقاء')}</button>
-        {hold ? <button type="button" className="cp-go" onClick={() => { setFilter((f) => ({ ...f, sector: cur.sector, region: kind === 'region' ? cur.id : cur.region, camp: kind === 'camp' ? cur.id : f.camp })); go({ at: 'list', kind: kind === 'region' ? 'camp' : 'tent' }); }}>{kind === 'region' ? T('Show camps', 'عرض المخيمات') : T('Show tents', 'عرض الخيام')}</button> : <button type="button" className="cp-go red" onClick={remove}>{kind === 'task' ? T('Cancel task', 'إلغاء المهمة') : T('Delete', 'حذف')}</button>}
+        <p>{hold ? (kind === 'region' ? T(`${label(kind, cur)} still has ${hold} camps. Move or delete them first.`, `ما زال في ${label(kind, cur)} ${D(hold)} مخيم. انقلها أو احذفها أولًا.`) : T(`${label(kind, cur)} still has ${hold} tents. Move or delete them first.`, `ما زال في ${label(kind, cur)} ${D(hold)} خيمة. انقلها أو احذفها أولًا.`)) : kind === 'task' ? T('Cancel this task? The people on it will no longer see it.', 'إلغاء هذه المهمة؟ لن تظهر بعد ذلك للمكلفين بها.') : `${T(`Delete ${label(kind, cur)}?`, `حذف ${label(kind, cur)}؟`)} ${t(GONE[kind])}`}</p>
+        {fault && <p className="cp-fault" role="alert">{t(fault)}</p>}
+        <button type="button" className="cp-quiet" onClick={() => { setFault(null); setAsk(false); }}>{T('Keep', 'إبقاء')}</button>
+        {hold ? <button type="button" className="cp-go" onClick={() => { setFilter((f) => ({ ...f, sector: cur.sector, region: kind === 'region' ? cur.id : cur.region, camp: kind === 'camp' ? cur.id : f.camp })); go({ at: 'list', kind: kind === 'region' ? 'camp' : 'tent' }); }}>{kind === 'region' ? T('Show camps', 'عرض المخيمات') : T('Show tents', 'عرض الخيام')}</button> : <button type="button" className="cp-go red" disabled={busy} aria-busy={busy} onClick={() => void remove()}>{busy ? T('One moment…', 'لحظة…') : kind === 'task' ? T('Cancel task', 'إلغاء المهمة') : T('Delete', 'حذف')}</button>}
       </div> : <>{fault && <p className="cp-fault" role="alert">{t(fault)}</p>}<button type="submit" form="cp-form" className="cp-go" disabled={busy} aria-busy={busy}>{busy ? T('Saving…', 'جارٍ الحفظ…') : view.id ? T('Save', 'حفظ') : many > 1 ? T(`Add ${many} tents`, `إضافة ${D(many)} خيمة`) : T(`Add ${NAMES[kind].one[0].toLowerCase()}`, `إضافة ${NAMES[kind].one[1].replace(/^ال/, '')}`)}</button></>}</div>
     </>;
   };
@@ -380,7 +387,7 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
       <i className="cp-shade" aria-hidden="true" />
       <div ref={box} className="cp" role="dialog" aria-label={T('Control panel', 'لوحة التحكم')} dir={ar ? 'rtl' : 'ltr'} tabIndex={-1}>
         <div key={`${trail.length}${view.at}${place && view.at === 'list' ? 'place' : kind}${view.id ?? ''}`} className={`cp-view${back ? ' back' : ''}`}>{body()}</div>
-        <Soft>{undo && view.at !== 'added' && <div className="cp-toast" role="status"><GpmIcon name="check" size={18} /><span>{undo.text}</span>{undo.back && <button type="button" onClick={() => { setStore(undo.back!); setUndo(null); }}>{T('Undo', 'تراجع')}</button>}</div>}</Soft>
+        <Soft>{toast && view.at !== 'added' && <div className="cp-toast" role="status"><GpmIcon name="check" size={18} /><span>{toast}</span></div>}</Soft>
       </div>
     </>}</Soft>
   );
