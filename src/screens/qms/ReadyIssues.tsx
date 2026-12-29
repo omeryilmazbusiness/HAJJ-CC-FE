@@ -1,5 +1,7 @@
 /** Where the GPM enters the likely issues of each thing in a tent. They become the buttons of the page behind its QR sticker. */
 import { useEffect, useRef, useState } from 'react';
+import { explain } from '../../api/problems';
+import { createReadyIssue } from '../../api/ready';
 import { ISSUE_ICONS, KINDS, readyIssues, saveReadyIssues, useReadyIssues, type ReadyIssue } from '../../scan/ready';
 import { GpmIcon } from '../../shell/icons';
 import { PRIORITY, tint, useL } from './ui';
@@ -13,19 +15,25 @@ function KindRow({ kind, on, onPick }: { kind: string; on: boolean; onPick: () =
   return <li><button type="button" aria-pressed={on} onClick={onPick}><GpmIcon name={KINDS[kind].icon} size={22} /><b>{T(KINDS[kind].name)}</b><span>{N(n)}</span></button></li>;
 }
 
-function Editor({ issue, taken, onSave, onRemove, onClose }: { issue: ReadyIssue; taken: (en: string) => boolean; onSave: (x: ReadyIssue) => void; onRemove: () => void; onClose: () => void }) {
+function Editor({ issue, taken, onSave, onRemove, onClose }: { issue: ReadyIssue; taken: (en: string) => boolean; onSave: (x: ReadyIssue) => Promise<void>; onRemove: () => void; onClose: () => void }) {
   const { T } = useL(), [draft, setDraft] = useState(issue), [error, setError] = useState(''), first = useRef<HTMLInputElement>(null);
+  /** The id of a new issue stays the same when it is sent again. */
+  const [key] = useState(() => issue.id || crypto.randomUUID()), [busy, setBusy] = useState(false);
   useEffect(() => { first.current?.focus({ preventScroll: true }); }, []);
   const name = (i: 0 | 1, v: string) => { setError(''); setDraft({ ...draft, name: i ? [draft.name[0], v] : [v, draft.name[1]] }); };
-  const save = () => {
+  const save = async () => {
+    if (busy) return;
     const en = draft.name[0].trim(), ar = draft.name[1].trim();
     if (!en) setError(T(['Write a name', 'اكتب اسمًا'])); else if (taken(en)) setError(T(['This name is already in the list', 'هذا الاسم موجود في القائمة']));
     // Until somebody translates it, the Arabic page shows the English name.
-    else { onSave({ ...draft, name: [en, ar || en] }); return; }
+    else {
+      setBusy(true); setError('');
+      try { await onSave({ ...draft, id: key, name: [en, ar || en] }); return; } catch (e) { setError(T(explain(e))); setBusy(false); }
+    }
     first.current?.focus();
   };
   return (
-    <form className="qre" style={tint(COLOR[draft.priority])} onSubmit={(e) => { e.preventDefault(); save(); }} onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }}>
+    <form className="qre" style={tint(COLOR[draft.priority])} onSubmit={(e) => { e.preventDefault(); void save(); }} onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }}>
       <h2>{issue.id ? T(['Edit issue', 'تعديل المشكلة']) : T(['New issue', 'مشكلة جديدة'])}</h2>
       <label><span>{T(['Name', 'الاسم'])}</span><input ref={first} dir="ltr" maxLength={40} value={draft.name[0]} aria-invalid={!!error} placeholder="Not cooling" onChange={(e) => name(0, e.target.value)} /></label>
       {error && <p role="alert">{error}</p>}
@@ -41,7 +49,7 @@ function Editor({ issue, taken, onSave, onRemove, onClose }: { issue: ReadyIssue
       <div className="qrb">
         {issue.id && <button type="button" className="rm" onClick={onRemove}>{T(['Remove', 'إزالة'])}</button>}
         <button type="button" onClick={onClose}>{T(['Cancel', 'إلغاء'])}</button>
-        <button type="submit" className="ok">{T(['Save', 'حفظ'])}</button>
+        <button type="submit" className="ok" disabled={busy}>{T(['Save', 'حفظ'])}</button>
       </div>
     </form>
   );
@@ -57,10 +65,15 @@ export function ReadyIssues() {
     const id = window.setTimeout(() => setUndo(null), 7000);
     return () => window.clearTimeout(id);
   }, [undo]);
-  const save = (x: ReadyIssue) => {
+  // A new issue is kept by the backend. Changing and removing still happen in this browser only.
+  const save = async (x: ReadyIssue) => {
+    const fresh = !edit?.id;
+    if (fresh) await createReadyIssue(kind, x);
     setUndo(null);
-    saveReadyIssues(kind, x.id ? list.map((y) => (y.id === x.id ? x : y)) : [...list, { ...x, id: `own-${Date.now()}` }]);
-    setEdit(null);
+    const now = readyIssues(kind);
+    saveReadyIssues(kind, fresh ? [...now, x] : now.map((y) => (y.id === x.id ? x : y)));
+    // Another thing may have been opened while it was being saved.
+    setEdit((e) => (e === edit ? null : e));
   };
   const remove = (x: ReadyIssue) => { setUndo({ kind, list, name: x.name }); saveReadyIssues(kind, list.filter((y) => y.id !== x.id)); setEdit(null); };
   return (

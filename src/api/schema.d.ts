@@ -2107,6 +2107,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/qms/ready-issues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List ready issues
+         * @description The likely problems of each kind of thing in a tent, in the order they
+         *     were entered. Open to every signed-in user of the company.
+         */
+        get: operations["listQMSReadyIssues"];
+        put?: never;
+        /**
+         * Add a ready issue
+         * @description Requires `qms.issue.manage` company-wide. The name is unique for its item.
+         *     Without `name_ar` the English name stands in. Send your own `id` to try
+         *     again safely after a lost answer. Errors: `qms_ready_issue_invalid`,
+         *     `qms_ready_issue_exists`, `qms_ready_issue_name_taken`, `out_of_scope`.
+         */
+        post: operations["createQMSReadyIssue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/qms/issues": {
         parameters: {
             query?: never;
@@ -4249,6 +4277,42 @@ export interface components {
             actor_id?: string | null;
             /** Format: date-time */
             created_at: string;
+        };
+        /**
+         * @description A thing in a tent, as people call it; finer than the kind of an asset.
+         * @enum {string}
+         */
+        QMSReadyItem: "ac_unit" | "water_point" | "power_socket" | "ceiling_light" | "fire_extinguisher" | "smoke_detector" | "fan" | "screen" | "speaker" | "mosquito_trap" | "fridge" | "cooker" | "toilet" | "shower" | "basin" | "bunk_bed" | "sofa_bed" | "bedding" | "carpet" | "shoe_shelf" | "small_bin" | "large_bin" | "door" | "tent_cover";
+        QMSReadyIssueRequest: {
+            /** Format: uuid */
+            id?: string;
+            item: components["schemas"]["QMSReadyItem"];
+            name: string;
+            name_ar?: string;
+            /** @description Name of the drawing on the button. */
+            icon: string;
+            /** @enum {string} */
+            severity: "low" | "normal" | "high" | "critical";
+        };
+        QMSReadyIssue: {
+            /** Format: uuid */
+            id: string;
+            item: components["schemas"]["QMSReadyItem"];
+            name: string;
+            name_ar: string;
+            /** @description Name of the drawing on the button. */
+            icon: string;
+            /** @enum {string} */
+            severity: "low" | "normal" | "high" | "critical";
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        QMSReadyIssuePage: {
+            items: components["schemas"]["QMSReadyIssue"][];
+            /** Format: uuid */
+            next_cursor: string | null;
         };
         QMSIssuePage: {
             items: components["schemas"]["QMSIssue"][];
@@ -9440,6 +9504,104 @@ export interface operations {
                 };
             };
             /** @description `qms_qr_revoked` or `media_object_missing`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    listQMSReadyIssues: {
+        parameters: {
+            query?: {
+                /** @description The next_cursor of the previous page. */
+                after?: components["parameters"]["After"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+                item?: components["schemas"]["QMSReadyItem"];
+            };
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of ready issues. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QMSReadyIssuePage"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["TenantNotFound"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    createQMSReadyIssue: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QMSReadyIssueRequest"];
+            };
+        };
+        responses: {
+            /** @description The ready issue was added. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QMSReadyIssue"];
+                };
+            };
+            /** @description `qms_ready_issue_invalid` or a malformed request. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description `permission_denied` or `out_of_scope`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: components["responses"]["TenantNotFound"];
+            /** @description `qms_ready_issue_exists` or `qms_ready_issue_name_taken`. */
             409: {
                 headers: {
                     [name: string]: unknown;
