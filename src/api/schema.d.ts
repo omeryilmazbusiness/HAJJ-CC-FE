@@ -10332,7 +10332,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description `sla_profile_not_found`, `camp_not_found`, `tent_not_found` or similar scope miss. */
+            /** @description `assignee_not_found`, `sla_profile_not_found`, `camp_not_found`, `tent_not_found` or similar scope miss. */
             404: {
                 headers: {
                     [name: string]: unknown;
