@@ -1,13 +1,13 @@
 /** Soft openings and closings, the same on every screen. The movement itself is in soft.css. */
 import { createContext, startTransition, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { RadarLoader } from '../components/RadarLoader';
+import { still } from './settings/store';
 import './soft.css';
 
 /** Milliseconds until something that closes is gone, and until a screen makes room for the next; as in soft.css. */
 const CLOSE = 300, SWITCH = 200;
 /** Milliseconds after which a window has opened, so that heavy work does not make it stutter. */
 export const OPENED = 380;
-const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const Leaving = createContext(false);
 /** Whether the window around is closing: time to stop what moves in it. */
 export const useLeaving = () => useContext(Leaving);

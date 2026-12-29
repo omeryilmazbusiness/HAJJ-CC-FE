@@ -10,6 +10,8 @@ export interface ShellProps {
   onSector: (sector: Sector) => void;
   userName: string;
   userEmail?: string | null;
+  /** Opens the welcome film and the quick start again. */
+  onWelcome?: () => void;
   signingOut: boolean;
   onSignOut: (allDevices: boolean) => void;
 }

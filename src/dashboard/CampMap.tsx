@@ -2,6 +2,7 @@
  * Camp boundaries on the real map: the 88 parcels, their tents, the roads and the neighbours at their surveyed place
  * (screens/site data). North is up. The view goes from one group of camps to the next and stops under the pointer.
  */
+import { still as calmed } from '../shell/settings/store';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Sector } from '../dc/types';
 import { useIssues } from '../screens/qms/issues';
@@ -94,7 +95,7 @@ export default function CampMap({ sector, lang, pick, start = 0, still }: CampMa
   const [step, setStep] = useState({ si, i: start }), [over, setOver] = useState(-1);
   const i = step.si === si ? step.i % L.stops.length : 0, stop = L.stops[i];
   const go = (n: number) => setStep({ si, i: (n + L.stops.length) % L.stops.length });
-  const calm = useMemo(() => still || matchMedia('(prefers-reduced-motion: reduce)').matches, [still]);
+  const calm = useMemo(() => still || calmed(), [still]);
 
   const look = useRef({ L, W, stop, over, hot }); look.current = { L, W, stop, over, hot };
   const draw = useRef(() => {});

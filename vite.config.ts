@@ -13,6 +13,7 @@ const securityHeaders = {
 
 export default defineConfig({
   plugins: [react()],
+  define: { __BUILT__: JSON.stringify(new Date().toISOString()) },
   server: {
     port: 5173,
     host: true,

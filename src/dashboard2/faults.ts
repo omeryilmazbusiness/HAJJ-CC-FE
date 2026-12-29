@@ -1,10 +1,10 @@
-/** What the dashboard says about the open QMS issues. The issues come from the QMS board; the time limits here are MOCK data. */
+/** What the dashboard says about the open QMS issues. The issues come from the QMS board; the time limits come from the settings. */
 import type { Issue, Priority } from '../screens/qms/issues';
 import { lastOf } from '../screens/qms/issues';
 import { TENTS, type IssueMap, type Text } from '../screens/site/data';
 
-/** Hours in which an issue has to be solved. */
-const LIMIT_HOURS: Record<Priority, number> = { critical: 24, high: 48, medium: 72 };
+/** The time limits of the settings go by these names. */
+const LIMIT: Record<Priority, string> = { critical: 'Critical', high: 'High', medium: 'Medium' };
 const MINUTE = 60000;
 
 /** Contractor name (in English) to the key of its logo. */
@@ -31,9 +31,9 @@ export interface ContractorFaults {
   critical: number;
 }
 
-export const faultsOf = (issues: IssueMap, now: number): Fault[] => [...issues].map(([tent, issue]) => {
+export const faultsOf = (issues: IssueMap, now: number, /** Hours in which an issue has to be solved. */ hours: Record<string, number>): Fault[] => [...issues].map(([tent, issue]) => {
   const since = lastOf(issue, 'reported')?.at ?? now;
-  return { tent, camp: TENTS[tent].camp, issue, elapsed: Math.max(0, Math.floor((now - since) / MINUTE)), limit: LIMIT_HOURS[issue.priority] * 60 };
+  return { tent, camp: TENTS[tent].camp, issue, elapsed: Math.max(0, Math.floor((now - since) / MINUTE)), limit: hours[LIMIT[issue.priority]] * 60 };
 });
 
 /** Contractors with open faults, the most faults first, then the most critical ones. */

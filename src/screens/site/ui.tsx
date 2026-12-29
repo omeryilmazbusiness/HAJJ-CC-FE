@@ -2,7 +2,7 @@
 import { useEffect, useRef, type CSSProperties, type RefObject } from 'react';
 
 const ARROWS: Record<string, [number, number]> = { ArrowUp: [0, 1], ArrowDown: [0, -1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
-export const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+export { still } from '../../shell/settings/store';
 export const tint = (v: string) => ({ '--c': v }) as CSSProperties;
 export const put = (el: HTMLElement | SVGElement | null, p: readonly number[] | null) => { if (!el) return; el.style.visibility = p ? 'visible' : 'hidden'; if (p) el.style.transform = `translate(${p[0].toFixed(1)}px,${p[1].toFixed(1)}px)`; };
 export const Icon = ({ d, size = 18 }: { d: string; size?: number }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>;

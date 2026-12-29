@@ -878,3 +878,12 @@ html[dir='rtl'] button {
   line-height: 1.6;
 }
 
+
+/* "Calm" in the settings: the same as when the computer asks for less movement. */
+:root[data-calm] :is(*, *::before, *::after) {
+  animation-duration: 0.01ms !important;
+  animation-delay: 0s !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  transition-delay: 0s !important;
+}

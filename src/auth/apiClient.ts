@@ -6,7 +6,7 @@ import {
   type UserProfile,
 } from './types';
 
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '');
+export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '');
 export const TENANT_SLUG = (import.meta.env.VITE_TENANT_SLUG ?? 'emaar')
   .trim()
   .toLowerCase();
@@ -247,6 +247,13 @@ export function assertAuthorizedGpmProfile(profile: UserProfile): void {
       403,
     );
   }
+}
+
+export type SupportTopic = 'problem' | 'question' | 'idea' | 'account';
+
+/** Resolves once the mail to the support team was accepted. The same id is delivered only once. */
+export function sendSupportMessage(body: { id: string; topic: SupportTopic; message: string; screen: string }): Promise<void> {
+  return authenticatedRequest<void>('/api/v1/support/messages', { method: 'POST', body });
 }
 
 export const authApi = {
