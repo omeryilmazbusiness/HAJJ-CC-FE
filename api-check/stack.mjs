@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { bucket } from './bucket.mjs';
 
 const run = promisify(execFile), FE = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const BE = resolve(process.env.HAJJ_BE ?? join(FE, '../hajj-cc-be'));
@@ -37,7 +38,9 @@ export async function start() {
   const root = process.getuid?.() === 0, pg = (cmd, args) => (root ? run('runuser', ['-u', 'postgres', '--', join(bin, cmd), ...args], { cwd: '/' }) : run(join(bin, cmd), args));
   if (root) chownSync(dir, Number(execFileSync('id', ['-u', 'postgres'])), -1);
   const data = join(dir, 'data');
+  const store = await bucket();
   const stop = async () => {
+    store.close();
     for (const p of started) p.kill();
     await pg('pg_ctl', ['-D', data, '-m', 'immediate', 'stop']).catch(() => undefined);
     rmSync(dir, { recursive: true, force: true });
@@ -57,15 +60,18 @@ export async function start() {
     };
     await Promise.all([
       database(),
-      run('go', ['build', '-o', dir, './cmd/api', './cmd/migrate'], { cwd: BE }),
+      run('go', ['build', '-o', dir, './cmd/api', './cmd/migrate', './cmd/worker'], { cwd: BE }),
       run(process.execPath, [join(FE, 'node_modules/vite/bin/vite.js'), 'build', '--outDir', join(dir, 'web'), '--logLevel', 'error'], { cwd: FE, env: { ...process.env, VITE_API_BASE_URL: api, VITE_TENANT_SLUG: 'emaar' } }),
     ]);
     await run(join(dir, 'migrate'), [], { env: { PATH: process.env.PATH, MIGRATE_DATABASE_URL: owner } });
+    const files = { AWS_ENDPOINT_URL: store.url, AWS_S3_BUCKET_NAME: 'check', AWS_ACCESS_KEY_ID: 'check', AWS_SECRET_ACCESS_KEY: 'check', AWS_S3_URL_STYLE: 'path' };
+    const DATABASE_URL = `postgres://hajjcc_api:hajjcc_api@127.0.0.1:${dbPort}/hajjcc?sslmode=disable`;
     // cwd is the temporary folder: a .env of the backend must not decide anything here.
     const apiLog = serve('api', join(dir, 'api'), [], { cwd: dir, env: {
-      PATH: process.env.PATH, APP_ENV: 'development', HTTP_ADDR: `127.0.0.1:${apiPort}`, DATABASE_URL: `postgres://hajjcc_api:hajjcc_api@127.0.0.1:${dbPort}/hajjcc?sslmode=disable`,
-      PLATFORM_API_KEY: platformKey, QR_PUBLIC_BASE_URL: web, AUTH_SIGNING_KEY: randomBytes(32).toString('hex'), CORS_ALLOWED_ORIGINS: web, RATE_LIMIT_AUTH_PER_MINUTE: '0', RATE_LIMIT_API_PER_MINUTE: '0',
+      PATH: process.env.PATH, APP_ENV: 'development', HTTP_ADDR: `127.0.0.1:${apiPort}`, DATABASE_URL, ...files,
+      PLATFORM_API_KEY: platformKey, QR_PUBLIC_BASE_URL: web, AUTH_SIGNING_KEY: randomBytes(32).toString('hex'), CORS_ALLOWED_ORIGINS: web, RATE_LIMIT_AUTH_PER_MINUTE: '0', RATE_LIMIT_API_PER_MINUTE: '0', RATE_LIMIT_PUBLIC_REPORT_PER_MINUTE: '0', RATE_LIMIT_PUBLIC_IPQR_PER_MINUTE: '1000', RATE_LIMIT_PUBLIC_QR_GLOBAL_PER_MINUTE: '1000',
     } });
+    serve('worker', join(dir, 'worker'), [], { cwd: dir, env: { PATH: process.env.PATH, APP_ENV: 'development', DATABASE_URL, WORKER_INTERVAL: '1s', ...files } });
     const webLog = serve('web', process.execPath, [join(FE, 'node_modules/vite/bin/vite.js'), 'preview', '--outDir', join(dir, 'web'), '--host', '127.0.0.1', '--port', String(webPort), '--strictPort'], { cwd: FE });
     await Promise.all([answers(`${api}/readyz`, 'The backend', apiLog), answers(web, 'The web app', webLog)]);
     return { api, web, db: admin, platformKey, sql, stop };

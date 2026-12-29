@@ -1,7 +1,7 @@
 /** Full-screen camera with a frame: a few photos and one short video. Where the page may not use the camera, the phone's own camera app takes over. */
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { GpmIcon } from '../shell/icons';
-import { MAX_PHOTOS, VIDEO_SECONDS, type Media } from './data';
+import { MAX_PHOTOS, VIDEO_BYTES, VIDEO_SECONDS, VIDEO_TYPES, type Media } from './data';
 import type { Text } from './ready';
 import { useWords } from './words';
 
@@ -76,8 +76,10 @@ export function Camera({ title, media, onAdd, onReview, onSend, onClose }: { tit
 
   const shoot = async () => {
     const v = video.current!;
-    if (busy.current || !v.videoWidth) return;
+    if (busy.current) return;
     busy.current = true;
+    // Pressed before the first picture has arrived.
+    if (!v.videoWidth) await new Promise((done) => v.addEventListener('loadeddata', done, { once: true }));
     // Only what the frame shows: the picture is cut to the shape of the view.
     const shape = v.clientWidth / v.clientHeight, w = Math.min(v.videoWidth, v.videoHeight * shape), h = w / shape;
     const blob = await toJpeg(v, (v.videoWidth - w) / 2, (v.videoHeight - h) / 2, w, h);
@@ -102,7 +104,8 @@ export function Camera({ title, media, onAdd, onReview, onSend, onClose }: { tit
     if (mode === 'video') {
       // A phone stops a little after the tenth second.
       const long = await lengthOf(file);
-      if (long < VIDEO_SECONDS + 1) onAdd(make('video', file));
+      if (file.size > VIDEO_BYTES || !VIDEO_TYPES.includes(file.type)) setError(T('This video cannot be sent. Take a photo.', 'لا يمكن إرسال هذا الفيديو. التقط صورة.'));
+      else if (long < VIDEO_SECONDS + 1) onAdd(make('video', file));
       else setError(Number.isNaN(long) ? T('This video cannot be read. Try again.', 'تعذرت قراءة الفيديو. حاول مرة أخرى.') : T('The video is longer than 10 seconds.', `الفيديو أطول من ${N(10)} ثوانٍ.`));
     } else {
       const image = await createImageBitmap(file).catch(() => null), blob = image && await toJpeg(image, 0, 0, image.width, image.height);

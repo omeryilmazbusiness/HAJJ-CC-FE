@@ -1,6 +1,6 @@
 /** The settings behind the button in the header: a list, and what is chosen there opens beside it as a second tab. */
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
-import { API_BASE_URL } from '../../auth/apiClient';
+import { API_BASE_URL } from '../../api/base';
 import { IDLE_TIMEOUT_MINUTES, useAuth } from '../../auth/AuthContext';
 import { AuthApiError } from '../../auth/types';
 import { useLocale } from '../../i18n/LocaleContext';

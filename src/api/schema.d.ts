@@ -2125,6 +2125,55 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/q/{token}/ready-issues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * List the ready issues for a scanned QR
+         * @description The likely problems of each kind of thing, in the order they were entered:
+         *     the buttons of the page behind a sticker. Public capability, no sign-in.
+         *     Errors: `qr_label_not_found`, `qms_qr_revoked`, `qms_qr_not_reportable`.
+         */
+        get: operations["listPublicReadyIssues"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/q/{token}/issues/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Take back a report that was sent by mistake
+         * @description Within two minutes, with the same sticker, and only while nobody has
+         *     started on it. Errors: `qms_issue_not_found`, `qms_issue_transition_invalid`,
+         *     `qr_label_not_found`, `qms_qr_revoked`, `qms_public_rate_limited`.
+         */
+        delete: operations["withdrawPublicQRIssue"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/q/{token}/issues": {
         parameters: {
             query?: never;
@@ -2138,8 +2187,12 @@ export interface paths {
         put?: never;
         /**
          * Submit an anonymous QMS issue (consumes the session)
-         * @description Atomically consumes the one-time session, HeadObject-checks quarantine keys,
-         *     and stages `pending_verification`. Worker scrubs EXIF and promotes to `open`.
+         * @description Atomically consumes the one-time session. With `ready_issue_id` the report
+         *     needs nothing else and is `open` at once. Any other problem needs up to three
+         *     photos and one short video: the quarantine keys are checked and the report is
+         *     `pending_verification` until the worker has verified them.
+         *     A client that sends its own `id` can send again after a lost answer:
+         *     `qms_issue_exists` then says that the first try arrived. Other
          *     Errors: `qms_session_required`, `qms_session_invalid`, `qms_issue_invalid`,
          *     `qms_issue_photo_required`, `qms_issue_too_many_photos`, `qms_photo_too_large`, `qms_photo_not_image`,
          *     `qms_qr_revoked`, `qms_qr_not_reportable`, `qr_label_not_found`,
@@ -4241,6 +4294,14 @@ export interface components {
             tent_id?: string | null;
             /** Format: uuid */
             asset_id?: string | null;
+            /** @description The camp number as people write it, such as 21/56. */
+            camp_name?: string;
+            /** @description What stands in the tent, by the letters of the item codes. Only for the label of a tent. */
+            things?: {
+                /** @example AC */
+                code: string;
+                count: number;
+            }[];
             asset?: components["schemas"]["SiteAsset"];
             report: components["schemas"]["QRReportCapability"];
         };
@@ -4278,24 +4339,48 @@ export interface components {
             max_bytes?: number;
         };
         PublicQRIssueCreateRequest: {
+            /**
+             * Format: uuid
+             * @description Chosen by the client.
+             */
+            id?: string;
             /** @description Optional when cookie or X-QR-Session is set. */
             session_token?: string;
-            description: string;
+            /**
+             * Format: uuid
+             * @description Gives the report its title, thing and severity. No photo is needed then.
+             */
+            ready_issue_id?: string;
+            item?: components["schemas"]["QMSReadyItem"];
+            description?: string;
             /**
              * @default normal
              * @enum {string}
              */
             severity: "low" | "normal" | "high" | "critical";
-            photos: {
+            /** @description Up to three photos and one video. */
+            photos?: {
                 object_key: string;
                 content_type?: string;
+            }[];
+        };
+        PublicReadyIssueList: {
+            items: {
+                /** Format: uuid */
+                id: string;
+                item: components["schemas"]["QMSReadyItem"];
+                name: string;
+                name_ar: string;
+                icon: string;
+                /** @enum {string} */
+                severity: "low" | "normal" | "high" | "critical";
             }[];
         };
         PublicQRIssueReceipt: {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            status: "pending_verification";
+            status: "pending_verification" | "open";
             place_code: string;
             /** @enum {string} */
             source: "qr_public";
@@ -4325,6 +4410,10 @@ export interface components {
             /** Format: uuid */
             id: string;
             title: string;
+            /** @description Set when the title comes from a ready issue. */
+            title_ar?: string;
+            /** @description The reported thing, one of the ready issue items; empty when it is about a place. */
+            item?: string;
             description?: string;
             /** @enum {string} */
             status: "pending_verification" | "open" | "acknowledged" | "in_progress" | "resolved" | "closed" | "rejected";
@@ -9691,6 +9780,95 @@ export interface operations {
             429: components["responses"]["RateLimited"];
         };
     };
+    listPublicReadyIssues: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description All ready issues of the company. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicReadyIssueList"];
+                };
+            };
+            /** @description `qms_qr_not_reportable`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `qr_label_not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `qms_qr_revoked`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    withdrawPublicQRIssue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Taken back. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `qms_issue_not_found` or `qr_label_not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `qms_issue_transition_invalid` or `qms_qr_revoked`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+        };
+    };
     createPublicQRIssue: {
         parameters: {
             query?: never;
@@ -9708,7 +9886,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Accepted receipt (pending_verification). */
+            /** @description Accepted receipt. */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -9744,7 +9922,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description `qms_qr_revoked` or `media_object_missing`. */
+            /** @description `qms_qr_revoked`, `qms_issue_exists` or `media_object_missing`. */
             409: {
                 headers: {
                     [name: string]: unknown;

@@ -1,8 +1,9 @@
 /** Where the GPM enters the likely issues of each thing in a tent. They become the buttons of the page behind its QR sticker. */
 import { useEffect, useRef, useState } from 'react';
 import { explain } from '../../api/problems';
-import { changeReadyIssue, createReadyIssue, isKept, removeReadyIssue } from '../../api/ready';
-import { ISSUE_ICONS, KINDS, readyIssues, saveReadyIssues, useReadyIssues, type ReadyIssue } from '../../scan/ready';
+import { changeReadyIssue, createReadyIssue, readReadyIssues, removeReadyIssue, type ReadyLists } from '../../api/ready';
+import { RadarLoader } from '../../components/RadarLoader';
+import { ISSUE_ICONS, KINDS, type ReadyIssue } from '../../scan/ready';
 import { GpmIcon } from '../../shell/icons';
 import { PRIORITY, tint, useL } from './ui';
 
@@ -10,8 +11,10 @@ import { PRIORITY, tint, useL } from './ui';
 const COLOR = { critical: '#FB7185', high: '#FBBF24', medium: '#38BDF8' };
 const NEW: ReadyIssue = { id: '', name: ['', ''], icon: 'issue', priority: 'medium' };
 
-function KindRow({ kind, on, onPick }: { kind: string; on: boolean; onPick: () => void }) {
-  const { T, N } = useL(), n = useReadyIssues(kind).length;
+const NONE: readonly ReadyIssue[] = [];
+
+function KindRow({ kind, n, on, onPick }: { kind: string; n: number; on: boolean; onPick: () => void }) {
+  const { T, N } = useL();
   return <li><button type="button" aria-pressed={on} onClick={onPick}><GpmIcon name={KINDS[kind].icon} size={22} /><b>{T(KINDS[kind].name)}</b><span>{N(n)}</span></button></li>;
 }
 
@@ -59,34 +62,47 @@ function Editor({ issue, taken, onSave, onRemove, onClose }: { issue: ReadyIssue
   );
 }
 
+/** Reads the lists each time the tab is opened: somebody else may have changed them. */
 export function ReadyIssues() {
-  const { T, N } = useL();
-  const [kind, setKind] = useState(Object.keys(KINDS)[0]), [edit, setEdit] = useState<ReadyIssue | null>(null);
-  const [undo, setUndo] = useState<{ kind: string; /** None for what the backend no longer has. */ list?: readonly ReadyIssue[]; name: ReadyIssue['name'] } | null>(null);
-  const list = useReadyIssues(kind);
+  const { T } = useL(), [lists, setLists] = useState<ReadyLists | null>(null), [failed, setFailed] = useState(''), [turn, setTurn] = useState(0);
   useEffect(() => {
-    if (!undo) return;
-    const id = window.setTimeout(() => setUndo(null), 7000);
+    let on = true;
+    setFailed('');
+    readReadyIssues().then((x) => { if (on) setLists(x); }, (e: unknown) => { if (on) setFailed(T(explain(e, ['The data did not load. Try again.', 'لم يتم تحميل البيانات. حاول مرة أخرى.']))); });
+    return () => { on = false; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [turn]);
+  if (lists) return <Lists first={lists} />;
+  return <div className="qrw">{failed ? <><p role="alert">{failed}</p><button type="button" onClick={() => setTurn(turn + 1)}>{T(['Try again', 'حاول مرة أخرى'])}</button></> : <RadarLoader />}</div>;
+}
+
+function Lists({ first }: { first: ReadyLists }) {
+  const { T, N } = useL();
+  const [lists, setLists] = useState(first), [kind, setKind] = useState(Object.keys(KINDS)[0]), [edit, setEdit] = useState<ReadyIssue | null>(null);
+  const [gone, setGone] = useState<ReadyIssue['name'] | null>(null);
+  const list = lists[kind] ?? NONE;
+  useEffect(() => {
+    if (!gone) return;
+    const id = window.setTimeout(() => setGone(null), 7000);
     return () => window.clearTimeout(id);
-  }, [undo]);
+  }, [gone]);
+  const change = (next: (list: readonly ReadyIssue[]) => readonly ReadyIssue[]) => setLists((all) => ({ ...all, [kind]: next(all[kind] ?? NONE) }));
   const save = async (x: ReadyIssue) => {
     const fresh = !edit?.id;
-    if (fresh) await createReadyIssue(kind, x); else if (isKept(x.id)) await changeReadyIssue(x);
-    setUndo(null);
-    const now = readyIssues(kind);
-    saveReadyIssues(kind, fresh ? [...now, x] : now.map((y) => (y.id === x.id ? x : y)));
+    if (fresh) await createReadyIssue(kind, x); else await changeReadyIssue(x);
+    setGone(null);
+    change((now) => (fresh ? [...now, x] : now.map((y) => (y.id === x.id ? x : y))));
     // Another thing may have been opened while it was being saved.
     setEdit((e) => (e === edit ? null : e));
   };
   const remove = async (x: ReadyIssue) => {
-    if (isKept(x.id)) await removeReadyIssue(x.id);
-    const now = readyIssues(kind);
-    setUndo({ kind, name: x.name, ...(isKept(x.id) ? {} : { list: now }) }); saveReadyIssues(kind, now.filter((y) => y.id !== x.id));
+    await removeReadyIssue(x.id);
+    setGone(x.name); change((now) => now.filter((y) => y.id !== x.id));
     setEdit((e) => (e === edit ? null : e));
   };
   return (
     <div className="qrl">
-      <ul className="qrk" aria-label={T(['Things in a tent', 'محتويات الخيمة'])}>{Object.keys(KINDS).map((k) => <KindRow key={k} kind={k} on={k === kind} onPick={() => { setKind(k); setEdit(null); }} />)}</ul>
+      <ul className="qrk" aria-label={T(['Things in a tent', 'محتويات الخيمة'])}>{Object.keys(KINDS).map((k) => <KindRow key={k} kind={k} n={lists[k]?.length ?? 0} on={k === kind} onPick={() => { setKind(k); setEdit(null); }} />)}</ul>
       <section key={kind} className="qrg" aria-label={T(KINDS[kind].name)}>
         <h2 style={tint('#38BDF8')}>{T(KINDS[kind].name)}<span>{N(list.length)}</span></h2>
         <p>{T(['Whoever scans the QR sees these buttons.', 'من يمسح رمز QR يرى هذه الأزرار.'])}</p>
@@ -94,9 +110,9 @@ export function ReadyIssues() {
           {list.map((x) => <li key={x.id}><button type="button" style={tint(COLOR[x.priority])} aria-pressed={edit?.id === x.id} onClick={() => setEdit(x)}><span className="qrc"><GpmIcon name={x.icon} size={36} /></span><b>{T(x.name)}</b></button></li>)}
           <li><button type="button" className="add" aria-pressed={edit?.id === ''} onClick={() => setEdit(NEW)}><span className="qrc"><GpmIcon name="plus" size={34} /></span><b>{T(['Add issue', 'إضافة مشكلة'])}</b></button></li>
         </ul>
-        <div className="qrt" role="status">{undo && <><span>{T([`${undo.name[0]} removed`, `تمت إزالة «${undo.name[1]}»`])}</span>{undo.list && <button type="button" onClick={() => { saveReadyIssues(undo.kind, undo.list!); setUndo(null); }}>{T(['Undo', 'تراجع'])}</button>}</>}</div>
+        <div className="qrt" role="status">{gone && <span>{T([`${gone[0]} removed`, `تمت إزالة «${gone[1]}»`])}</span>}</div>
       </section>
-      {edit && <Editor key={`${kind}${edit.id}`} issue={edit} taken={(en) => readyIssues(kind).some((x) => x.id !== edit.id && x.name[0].toLowerCase() === en.toLowerCase())} onSave={save} onRemove={() => remove(edit)} onClose={() => setEdit(null)} />}
+      {edit && <Editor key={`${kind}${edit.id}`} issue={edit} taken={(en) => list.some((x) => x.id !== edit.id && x.name[0].toLowerCase() === en.toLowerCase())} onSave={save} onRemove={() => remove(edit)} onClose={() => setEdit(null)} />}
     </div>
   );
 }
