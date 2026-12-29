@@ -116,11 +116,12 @@
 .sc-tasks .mbtn button:disabled{cursor:default}
 .sc-tasks .mbtn button:is(.on,:hover:not(:disabled)) b{color:var(--c)}
 .sc-tasks .mbwhy{min-height:70px;margin-top:auto;padding-top:16px;font-size:14px;line-height:22px;color:#CBD5E1}
-.sc-tasks .mbtl li{position:relative;display:grid;grid-template-columns:7px 1fr auto;align-items:center;gap:16px;height:52px;font-size:14px;color:#7C8BA1}
+.sc-tasks .mbtl li{position:relative;display:grid;grid-template-columns:7px 1fr auto;align-items:center;gap:16px;min-height:52px;padding:6px 0;font-size:14px;color:#7C8BA1}
 .sc-tasks .mbtl i{width:7px;height:7px;border-radius:50%;background:#475569}
 .sc-tasks .mbtl li:last-child i{background:var(--c)}
-.sc-tasks .mbtl li+li::before{content:"";position:absolute;inset-inline-start:3px;top:-20px;height:40px;width:1px;background:rgba(255,255,255,.12)}
+.sc-tasks .mbtl li+li::before{content:"";position:absolute;inset-inline-start:3px;top:-22px;height:44px;width:1px;background:rgba(255,255,255,.12)}
 .sc-tasks .mbtl b{font-size:16px;font-weight:600;color:#E2E8F0}
+.sc-tasks .mbtl small{display:block;font-size:13px;line-height:18px;font-weight:400;color:#94A3B8}
 .sc-tasks .mbcmts li{padding-bottom:20px}
 .sc-tasks .mbcmts b{font-size:14px;color:#E2E8F0}
 .sc-tasks .mbcmts time{margin-inline-start:10px;font-size:13px;color:#7C8BA1}
@@ -134,10 +135,13 @@
 .sc-tasks .mbup input{position:absolute;opacity:0;width:1px;height:1px}
 .sc-tasks .mbup label:focus-within{outline:1px solid rgba(56,189,248,.7);outline-offset:2px}
 .sc-tasks .mbil{max-height:640px;overflow-y:auto}
-.sc-tasks .mbir{display:grid;grid-template-columns:110px 1.1fr 1.8fr 100px 70px 70px 130px 34px;gap:24px;align-items:center;min-height:62px}
+.sc-tasks .mbir{display:grid;grid-template-columns:100px 1.1fr 1.6fr 170px 70px 70px 170px 34px;gap:24px;align-items:center;min-height:62px}
 .sc-tasks .mbir.mbih{min-height:0;margin-top:22px}
 .sc-tasks .mbir :is(input,select){width:100%;height:42px;padding:0;border:0;border-bottom:1px solid var(--ln);border-radius:0;outline:0;background:transparent;color:#E2E8F0;font:500 14px/20px Inter,system-ui,sans-serif;color-scheme:dark}
 .sc-tasks .mbir :is(input,select):focus{border-color:#38BDF8}
 .sc-tasks .mbir option{background:#0D1322}
 .sc-tasks .mbac.end{margin-top:24px}
 @media (prefers-reduced-motion:reduce){.sc-tasks :is(.mb,.mbp),.sc-tasks :is(.mb,.mbp) *{animation:none!important}}
+.sc-tasks .mbir :is(input,select)[aria-invalid=true]{border-color:#FB7185}
+.sc-tasks .mbir>p{grid-column:1/-1;margin:-8px 0 10px;font-size:13px;line-height:18px;color:#FDA4AF}
+.sc-tasks .mbup .bad{color:#FDA4AF}

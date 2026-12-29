@@ -1,205 +1,145 @@
-// @ts-nocheck
-/** Personnel Spotlight: the people as a tree, and one person at a time with their tasks. State lives in TasksBoardEngine. */
-import { useEffect, useRef } from 'react';
+/** Personnel Spotlight: the people as a tree, and one person at a time with their tasks. */
+import { useEffect, useRef, useState } from 'react';
+import type { Program } from '../../api/tasks';
 import { Soft } from '../../shell/Soft';
-import { Column, Facts, Filters, ICON, Icon, Popup, Row, Status, tint } from './parts';
+import { useIssues, type Issue } from '../qms/issues';
+import { qrPath, SIZE } from '../qr/encode';
+import { waitingFor, type Person, type Task, type Work } from './data';
+import { Badge, Face, RANK, columns, isLate, when } from './look';
+import { Column, Facts, Filters, ICON, Icon, Over, Popup, Status, tint } from './parts';
+import { ProfilePopup } from './Profile';
+import { TaskPopup } from './TaskPopup';
 import './spotlight.css';
 
-const Face = ({ src, flip }: any) => <img className="psf" src={src} alt="" style={flip ? { transform: 'scaleX(-1)' } : undefined} />;
+interface Chosen { sector: string; role: string; tasks: string; issues: string }
+const NONE: Chosen = { sector: '', role: '', tasks: '', issues: '' };
+const telOf = (phone: string) => phone.replace(/^\+966(\d{2})(\d{3})(\d{4})$/, '+966 $1 $2 $3');
+const URGENT = { critical: ['Critical', '#FB7185'], high: ['High', '#F59E0B'], medium: ['Medium', '#94A3B8'] } as const;
+const STAND: Record<Issue['status'], string> = { open: 'Open', returned: 'Sent back', awaiting: 'In review', blocked: 'Blocked', approved: 'Completed', rejected: 'Rejected' };
 
-function People({ v }: any) {
-  const list = useRef<HTMLDivElement>(null);
-  useEffect(() => { list.current?.querySelector('.on')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, [v.cur.key]);
+function IssuePopup({ x, who, onClose }: { x: Issue; who: string; onClose: () => void }) {
   return (
-    <aside className="psl" aria-label="Personnel">
-      <div className="psq" onKeyDown={(e) => { if (e.key === 'Escape') v.closeSpFo(); }}>
-        <label className="mbs"><Icon d={ICON.search} /><input type="search" value={v.spQ} placeholder="Search people" aria-label="Search people" onChange={v.onSpQ} /></label>
-        <button type="button" className={`mbx${v.spFo || v.spFon ? ' on' : ''}`} aria-label="Filter people" title="Filter" aria-expanded={v.spFo} onClick={v.toggleSpFo}><Icon d={ICON.filter} size={20} /></button>
-        <Soft>{v.spFo && <Filters groups={v.spFilters} label="Filter people" onClose={v.closeSpFo} />}</Soft>
-      </div>
-      {v.spFon && <button type="button" className="psc" onClick={v.clearSp}>Clear filters</button>}
-      <div className="psp" ref={list}>
-        {v.people.map((p: any) => (
-          <div key={p.name} className={`psr${p.on ? ' on' : ''}${p.susp ? ' off' : ''}`} style={{ paddingInlineStart: p.depth * 14 }}>
-            {p.kids ? <button type="button" className="pst" aria-expanded={p.exp} aria-label={`Reports of ${p.name}`} onClick={p.toggle}><Icon d={ICON.chevron} size={16} /></button> : <span className="pst" />}
-            <button type="button" className="psb" aria-pressed={p.on} onClick={p.go}>
-              <Face src={p.photo} flip={p.flip} />
-              <span><b>{p.name}</b><small style={{ color: p.rc }}>{p.role}</small></span>
-              {p.iss > 0 && <em title={`${p.iss} open ${p.iss > 1 ? 'issues' : 'issue'}`}><Icon d={ICON.alert} size={14} />{p.iss}</em>}
-            </button>
-          </div>
-        ))}
-        {!v.people.length && <p className="mbem">No one matches</p>}
-      </div>
-    </aside>
+    <Popup label={x.title[0]} col="#FB7185" onClose={onClose} head={<><b>QMS issue</b><span>{x.no}</span></>}>
+      <h2 className="mbpt">{x.title[0]}</h2>
+      <Status col="#FB7185">{STAND[x.status]}</Status>
+      {x.report && <p className="mbd psds">{x.report[0]}</p>}
+      <Facts rows={[['Priority', ...URGENT[x.priority]], ['Waits for', who], ['Location', [x.zone, x.camp ? `Camp ${x.camp}` : x.country[0], x.tent ? `Tent ${String(x.tent).padStart(3, '0')}` : ''].filter(Boolean).join(' · ')], ['Category', x.category[0]], ['Reported', when(x.reported)]]} />
+      <a className="mbq" href="#" data-nav="04_QMS_Kanban_Issue_Board.dc.html">QMS Issue Board<Icon d={ICON.chevron} size={16} /></a>
+    </Popup>
   );
 }
 
-function Person({ c, onProfile }: any) {
+function One({ p, boss, tasks, issues, onTask, onIssue, onProfile }: { p: Person; boss?: Person; tasks: Task[]; issues: readonly Issue[]; onTask: (id: string) => void; onIssue: (id: string) => void; onProfile: () => void }) {
+  const [only, setOnly] = useState(''), [sorted, setSorted] = useState<Partial<Record<Program, boolean>>>({});
+  const avg = tasks.length ? Math.round(tasks.reduce((n, t) => n + t.pr, 0) / tasks.length) : undefined, late = tasks.filter((t) => isLate(t) && t.st !== 'Done');
+  const alerts = issues.length ? issues.map((x) => ({ key: x.id, t: x.title[0], go: () => onIssue(x.id) })) : late.map((t) => ({ key: t.id, t: t.title, go: () => onTask(t.id) })), col = RANK[p.g].col;
   return (
-    <div className="psn" key={c.key}>
+    <div className="psn">
       <div className="psh">
-        <button type="button" className="psa" style={tint(c.rc)} aria-haspopup="dialog" aria-label={`Profile of ${c.name}`} onClick={onProfile}>
+        <button type="button" className="psa" style={tint(col)} aria-haspopup="dialog" aria-label={`Profile of ${p.name}`} onClick={onProfile}>
           <svg viewBox="0 0 240 240" aria-hidden="true"><circle cx="120" cy="120" r="101" /><path d="M224 120A104 104 0 0 1 120 224" /></svg>
-          <Face src={c.photo} flip={c.flip} />
+          <Face name={p.name} col={col} />
         </button>
         <div className="psi">
-          <span className="psro" style={{ color: c.rc }}><img src={c.rank} alt="" />{c.role}{c.susp && <Status col="#F59E0B">Suspended</Status>}</span>
-          <h2>{c.name}</h2>
-          <p>{c.scope}</p>
-          <p className="psrp">Reports to <b>{c.reports}</b></p>
+          <span className="psro" style={{ color: col }}><Badge g={p.g} />{RANK[p.g].full}{!p.on && <Status col="#F59E0B">Suspended</Status>}</span>
+          <h2>{p.name}</h2>
+          <p>{p.zone} · {p.scope}</p>
+          {boss && <p className="psrp">Reports to <b>{boss.name}</b></p>}
         </div>
-        <a className="psqr" href={c.tel} aria-label={`Call ${c.phone}`}>
-          {c.qr && <svg viewBox="0 0 29 29" width="136" height="136" shapeRendering="crispEdges" aria-hidden="true"><rect width="29" height="29" fill="#0B1322" /><path d={c.qr} fill="#7DD3FC" transform="translate(4 4)" /></svg>}
-          <span><Icon d={ICON.phone} />{c.qr ? 'Scan to Call' : 'Call'}</span>
-          <b>{c.phone}</b>
-        </a>
+        {p.phone && (
+          <a className="psqr" href={`tel:${p.phone}`} aria-label={`Call ${telOf(p.phone)}`}>
+            <svg viewBox={`-4 -4 ${SIZE + 8} ${SIZE + 8}`} width="136" height="136" shapeRendering="crispEdges" aria-hidden="true"><rect x="-4" y="-4" width={SIZE + 8} height={SIZE + 8} fill="#0B1322" /><path d={qrPath(`tel:${p.phone}`)} fill="#7DD3FC" /></svg>
+            <span><Icon d={ICON.phone} />Scan to Call</span>
+            <b>{telOf(p.phone)}</b>
+          </a>
+        )}
       </div>
       <div className="psm">
-        <div style={tint('#38BDF8')}><span className="mblb">Completion</span><b>{c.avg}<small>%</small></b><span className="mbbar"><i style={{ width: `${c.avg}%` }} /></span></div>
-        {c.metrics.map((m: any) => (
-          <button key={m.key} type="button" className={m.on ? 'on' : ''} style={tint(m.col)} aria-pressed={m.on} title={`Show only ${m.label}`} onClick={m.go}><span className="mblb">{m.label}</span><b>{m.n}</b><span className="mbbar"><i style={{ width: m.on ? '100%' : 0 }} /></span></button>
+        <div style={tint('#38BDF8')}><span className="mblb">Completion</span><b>{avg ?? '–'}{avg !== undefined && <small>%</small>}</b><span className="mbbar"><i style={{ width: `${avg ?? 0}%` }} /></span></div>
+        {([['In Progress', '#38BDF8'], ['Blocked', '#FB7185']] as const).map(([st, c]) => (
+          <button key={st} type="button" className={only === st ? 'on' : ''} style={tint(c)} aria-pressed={only === st} title={`Show only ${st}`} onClick={() => setOnly(only === st ? '' : st)}><span className="mblb">{st}</span><b>{tasks.filter((t) => t.st === st).length}</b><span className="mbbar"><i style={{ width: only === st ? '100%' : 0 }} /></span></button>
         ))}
-        <div className="psal" style={tint(c.alerts.length ? '#FB7185' : '#34D399')}>
-          <span className="mblb">{c.alertT}</span>
-          {c.alerts.map((a: any) => <button key={a.key} type="button" aria-haspopup="dialog" onClick={a.go}><i />{a.t}<Icon d={ICON.chevron} size={14} /></button>)}
-          {!c.alerts.length && <Status col="#34D399">All clear</Status>}
+        <div className="psal" style={tint(alerts.length ? '#FB7185' : '#34D399')}>
+          <span className="mblb">{!issues.length && late.length ? 'Overdue' : 'Open issues'}</span>
+          {alerts.slice(0, 3).map((a) => <button key={a.key} type="button" aria-haspopup="dialog" onClick={a.go}><i />{a.t}<Icon d={ICON.chevron} size={14} /></button>)}
+          {alerts.length > 3 && <span className="psmo">{alerts.length - 3} more</span>}
+          {!alerts.length && <Status col="#34D399">All clear</Status>}
         </div>
       </div>
-      <div className="mbcs">{c.cols.map((k: any) => <Column key={k.key} c={k} />)}</div>
+      <div className="mbcs">{columns(tasks.filter((t) => !only || t.st === only), sorted, (k) => setSorted((x) => ({ ...x, [k]: !x[k] })), onTask).map((k) => <Column key={k.key} c={k} />)}</div>
     </div>
   );
 }
 
-export function Spotlight({ v }: any) {
+export function Spotlight({ work }: { work: Work }) {
+  const { people, tasks } = work, issues = useIssues(), list = useRef<HTMLDivElement>(null);
+  const [q, setQ] = useState(''), [menu, setMenu] = useState(false), [f, setF] = useState(NONE), [open, setOpen] = useState<Record<string, boolean>>(() => Object.fromEntries(people.filter((p) => p.depth < 2).map((p) => [p.id, true])));
+  const [at, setAt] = useState(people[0]?.id ?? ''), [play, setPlay] = useState(true), [pop, setPop] = useState<{ task?: string; issue?: string; profile?: boolean }>({}), [toast, setToast] = useState('');
+  useEffect(() => { if (!toast) return; const id = window.setTimeout(() => setToast(''), 2600); return () => window.clearTimeout(id); }, [toast]);
+  const byId = new Map(people.map((p) => [p.id, p])), held = new Map(people.map((p) => [p.id, waitingFor(p, issues)])), of = (p: Person) => tasks.filter((t) => t.who === p.id);
+  const filtered = Object.values(f).some(Boolean), active = filtered || !!q.trim();
+  const match = (p: Person) => (!q.trim() || `${p.name} ${RANK[p.g].full} ${p.zone} ${p.region} ${p.scope} ${p.phone}`.toLowerCase().includes(q.trim().toLowerCase())) && (!f.sector || p.zone.includes(f.sector)) && (!f.role || p.g === f.role)
+    && (!f.tasks || of(p).some((t) => (f.tasks === 'late' ? isLate(t) && t.st !== 'Done' : t.st === f.tasks))) && (!f.issues || (held.get(p.id)!.length > 0) === (f.issues === 'with'));
+  const up = (p: Person): Person[] => { const b = byId.get(p.boss); return b ? [b, ...up(b)] : []; };
+  const seen = active ? people.filter(match) : people.filter((p) => up(p).every((b) => open[b.id]));
+  // Whoever is shown may have left the team or the search: then the first one comes.
+  const cur = (active ? seen.find((p) => p.id === at) ?? seen[0] : undefined) ?? byId.get(at) ?? people[0];
+  const go = (id: string) => { const p = byId.get(id); if (!p) return; setAt(id); setOpen((x) => ({ ...x, ...Object.fromEntries(up(p).map((b) => [b.id, true])) })); };
+  /** The sequence leaves out the Amirs, unless they are looked for. */
+  const order = (active ? seen : people.filter((p) => p.g !== 'am')), pos = order.findIndex((p) => p.id === cur?.id);
+  const step = (d: 1 | -1) => {
+    if (!order.length) return;
+    if (pos >= 0) { go(order[(pos + d + order.length) % order.length].id); return; }
+    const mine = people.indexOf(cur), next = order.findIndex((p) => people.indexOf(p) > mine), gap = next < 0 ? order.length : next;
+    go(order[(d > 0 ? gap : gap - 1 + order.length) % order.length].id);
+  };
+  useEffect(() => { list.current?.querySelector('.on')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, [cur?.id]);
+  const one = (k: keyof Chosen, label: string, opts: [string, string][]) => ({ label, opts: opts.map(([v, name]) => ({ label: name, on: f[k] === v, go: () => setF((x) => ({ ...x, [k]: x[k] === v ? '' : v })) })) });
+  const task = tasks.find((t) => t.id === pop.task), issue = issues.find((x) => x.id === pop.issue), close = () => setPop({});
+  if (!cur) return <div className="tkwait"><p>Nobody works in the team yet. Add people in the control panel.</p></div>;
+
   return (
     <main className="ps">
-      <People v={v} />
-      <section className="psv" aria-label={v.cur.name}>
-        <div className="psx">
-          <button type="button" className="mbx" aria-label="Previous person" title="Previous" onClick={v.prev}><Icon d={ICON.prev} /></button>
-          <button type="button" className="mbx" aria-label={v.play ? 'Pause sequence' : 'Resume sequence'} title={v.play ? 'Pause' : 'Play'} onClick={v.togglePlay}><Icon d={v.play ? ICON.pause : ICON.play} /></button>
-          <button type="button" className="mbx" aria-label="Next person" title="Next" onClick={v.next}><Icon d={ICON.chevron} /></button>
-          <span>{v.spCount}</span>
-          {/* The line is the clock of the sequence: when it is full, the next person comes. */}
-          <i className={v.held ? 'held' : ''}><u key={v.cur.key} onAnimationEnd={v.next} /></i>
-          <button type="button" className="psd" aria-haspopup="dialog" onClick={v.pfOpen}>Profile details</button>
+      <aside className="psl" aria-label="Personnel">
+        <div className="psq" onKeyDown={(e) => { if (e.key === 'Escape') setMenu(false); }}>
+          <label className="mbs"><Icon d={ICON.search} /><input type="search" value={q} placeholder="Search people" aria-label="Search people" onChange={(e) => setQ(e.target.value)} /></label>
+          <button type="button" className={`mbx${menu || filtered ? ' on' : ''}`} aria-label="Filter people" title="Filter" aria-expanded={menu} onClick={() => setMenu(!menu)}><Icon d={ICON.filter} size={20} /></button>
+          <Soft>{menu && <Filters label="Filter people" onClose={() => setMenu(false)} groups={[
+            one('sector', 'Sector', [['Arafat', 'Arafat'], ['Mina', 'Mina']]), one('role', 'Role', Object.entries(RANK).map(([k, r]) => [k, r.short])),
+            one('tasks', 'Tasks', [['In Progress', 'In Progress'], ['Blocked', 'Blocked'], ['late', 'Overdue']]), one('issues', 'Issues', [['with', 'With issues'], ['clean', 'No issues']]),
+          ]} />}</Soft>
         </div>
-        <Person key={v.cur.key} c={v.cur} onProfile={v.pfOpen} />
-      </section>
-    </main>
-  );
-}
-
-function TaskPopup({ m }: any) {
-  return (
-    <Popup label={m.title} col={m.stc} onClose={m.close} head={<><b style={{ color: m.typeCol }}>{m.type}</b><span>{m.id}</span></>}>
-      <h2 className="mbpt">{m.title}</h2>
-      <Status col={m.stc}>{m.st}</Status>
-      <p className="mbd psds">{m.desc}</p>
-      {m.issue && <p className="mbd why">{m.issue}</p>}
-      <div className="mbpg"><div><b>{m.pr}<small>%</small></b></div><span className="mbbar"><i style={{ width: `${m.pr}%` }} /></span></div>
-      <Facts rows={m.facts} />
-    </Popup>
-  );
-}
-
-function IssuePopup({ m }: any) {
-  return (
-    <Popup label={m.title} col="#FB7185" onClose={m.close} head={<><b>QMS issue</b><span>{m.id}</span></>}>
-      <h2 className="mbpt">{m.title}</h2>
-      <Status col="#FB7185">Unresolved</Status>
-      <Facts rows={m.facts} />
-      {m.rows.length > 0 && <div className="mbl pslk"><h3>Linked tasks</h3>{m.rows.map((r: any) => <Row key={r.id} r={r} />)}</div>}
-    </Popup>
-  );
-}
-
-function Field({ label, wide, children, ...input }: any) {
-  return <label className={wide ? 'wide' : ''}><span className="mblb">{label}</span>{children || <input {...input} />}</label>;
-}
-
-function ProfilePopup({ p }: any) {
-  return (
-    <Popup label={`Profile of ${p.name}`} col={p.rc} onClose={p.close} head={<><b>Profile</b><span>{p.id}</span></>}>
-      <div className="psph">
-        <Face src={p.photo} flip={p.flip} />
-        <div>
-          <h2>{p.name}</h2>
-          <span className="psro" style={{ color: p.rc }}><img src={p.rank} alt="" />{p.roleFull}<Status col={p.susp ? '#F59E0B' : '#34D399'}>{p.status}</Status></span>
-        </div>
-      </div>
-      <div className="mbtabs">{p.tabs.map((t: any) => <button key={t.key} type="button" aria-pressed={t.on} onClick={t.go}>{t.label}</button>)}</div>
-      <div className="mbpv pspv" key={p.tab}>
-        {p.tab === 'ov' && (
-          <>
-            <dl className="psst">{p.stats.map((s: any) => <div key={s.k}><dt>{s.k}</dt><dd>{s.v}</dd></div>)}</dl>
-            <Facts rows={p.info.map((r: any) => [r.k, r.v])} />
-            {p.kids.length > 0 && <div className="pssc"><span className="mblb">Direct reports</span><p>{p.kids.join(' · ')}</p></div>}
-            {!p.noLog && <div className="pssc"><span className="mblb">Recent changes</span>{p.log.map((l: any, i: number) => <p key={i}><time>{l.t}</time>{l.x}</p>)}</div>}
-          </>
-        )}
-        {p.tab === 'ed' && (
-          <>
-            <div className="psfm">
-              <Field label="Full name" value={p.d.name} onChange={p.fn} />
-              <Field label="Phone" value={p.d.phone} onChange={p.fp} inputMode="tel" />
-              <Field label="Sector" value={p.d.sector} onChange={p.fs} />
-              <Field label="Region / country" value={p.d.region} onChange={p.fr} />
-              <Field label="Camp / tent scope" value={p.d.scope} onChange={p.fc} />
-              <Field label="Location tag" value={p.d.tag} onChange={p.ft} />
-              {!p.isRoot && <Field label="Reports to" wide><select value={p.d.reports} onChange={p.fb}>{p.mgrs.map((m: string) => <option key={m}>{m}</option>)}</select></Field>}
+        {filtered && <button type="button" className="psc" onClick={() => setF(NONE)}>Clear filters</button>}
+        <div className="psp" ref={list}>
+          {seen.map((p) => { const n = held.get(p.id)!.length; return (
+            <div key={p.id} className={`psr${p.id === cur.id ? ' on' : ''}${p.on ? '' : ' off'}`} style={{ paddingInlineStart: active ? 0 : p.depth * 14 }}>
+              {!active && p.kids > 0 ? <button type="button" className="pst" aria-expanded={!!open[p.id]} aria-label={`Reports of ${p.name}`} onClick={() => setOpen((x) => ({ ...x, [p.id]: !x[p.id] }))}><Icon d={ICON.chevron} size={16} /></button> : <span className="pst" />}
+              <button type="button" className="psb" aria-pressed={p.id === cur.id} onClick={() => go(p.id)}>
+                <Face name={p.name} col={RANK[p.g].col} />
+                <span><b>{p.name}</b><small style={{ color: RANK[p.g].col }}>{RANK[p.g].short}</small></span>
+                {n > 0 && <em title={`${n} open ${n > 1 ? 'issues' : 'issue'}`}><Icon d={ICON.alert} size={14} />{n}</em>}
+              </button>
             </div>
-            <div className="mbac end"><button type="button" onClick={p.reset}>Reset</button><button type="button" className="go" onClick={p.save}>Save changes</button></div>
-          </>
-        )}
-        {p.tab === 'rk' && (
-          <>
-            <ol className="psld">{p.ladder.map((l: any) => <li key={l.label} className={l.on ? 'on' : ''} aria-current={l.on || undefined}><i />{l.label}</li>)}</ol>
-            {p.isRoot ? <p className="mbem">The General Project Manager is the top rank and cannot be changed.</p> : (
-              <>
-                <div className="psfm"><Field label="Note (optional)" wide value={p.note} onChange={p.onNote} placeholder="Reason for the change" /></div>
-                <div className="mbac end">
-                  {p.canDown && <button type="button" onClick={p.down}>Demote to {p.dnLabel}</button>}
-                  {p.canUp && <button type="button" className="go" onClick={p.up}>Promote to {p.upLabel}</button>}
-                </div>
-              </>
-            )}
-          </>
-        )}
-        {p.tab === 'mg' && (
-          <>
-            {p.canAdd && (
-              <>
-                <h3>Add a {p.addRank}</h3>
-                <div className="psfm"><Field label="Full name" value={p.nn} onChange={p.onNn} /><Field label="Phone" value={p.np} onChange={p.onNp} inputMode="tel" placeholder="+966…" /></div>
-                <div className="mbac end"><button type="button" className="go" onClick={p.add}>Create profile</button></div>
-              </>
-            )}
-            {!p.isRoot && (
-              <>
-                <div className="psac"><div><h3>{p.susTxt}</h3><p>{p.susSub}</p></div><button type="button" onClick={p.sus}>{p.susp ? 'Reactivate' : 'Suspend'}</button></div>
-                <div className="psac red">
-                  <div><h3>Delete profile</h3><p>{p.del ? p.delInfo + p.delTasks : 'Permanently removes this profile.'}</p></div>
-                  {p.del ? <><button type="button" onClick={p.delNo}>Cancel</button><button type="button" className="del" onClick={p.delGo}>Confirm delete</button></> : <button type="button" className="del" onClick={p.delAsk}>Delete</button>}
-                </div>
-              </>
-            )}
-          </>
-        )}
-      </div>
-      <p className="pser" role="alert">{p.err}</p>
-    </Popup>
-  );
-}
-
-export function SpotlightPopups({ v }: any) {
-  return (
-    <>
-      <Soft>{v.spIssue && <IssuePopup m={v.spIssue} />}</Soft>
-      <Soft>{v.spTask && <TaskPopup key={v.spTask.id} m={v.spTask} />}</Soft>
-      <Soft>{v.pfv && <ProfilePopup p={v.pfv} />}</Soft>
-      <div className="psto" role="status">{v.pfToast && <Status col="#34D399">{v.pfToast}</Status>}</div>
-    </>
+          ); })}
+          {!seen.length && <p className="mbem">No one matches</p>}
+        </div>
+      </aside>
+      <section className="psv" aria-label={cur.name}>
+        <div className="psx">
+          <button type="button" className="mbx" aria-label="Previous person" title="Previous" onClick={() => step(-1)}><Icon d={ICON.prev} /></button>
+          <button type="button" className="mbx" aria-label={play ? 'Pause sequence' : 'Resume sequence'} title={play ? 'Pause' : 'Play'} onClick={() => setPlay(!play)}><Icon d={play ? ICON.pause : ICON.play} /></button>
+          <button type="button" className="mbx" aria-label="Next person" title="Next" onClick={() => step(1)}><Icon d={ICON.chevron} /></button>
+          <span>{pos < 0 ? '' : `${pos + 1} / ${order.length}`}</span>
+          {/* The line is the clock of the sequence: when it is full, the next person comes. */}
+          <i className={!play || menu || pop.task || pop.issue || pop.profile ? 'held' : ''}><u key={cur.id} onAnimationEnd={() => step(1)} /></i>
+          <button type="button" className="psd" aria-haspopup="dialog" onClick={() => setPop({ profile: true })}>Profile details</button>
+        </div>
+        <One key={cur.id} p={cur} boss={byId.get(cur.boss)} tasks={of(cur)} issues={held.get(cur.id)!} onTask={(id) => setPop({ task: id })} onIssue={(id) => setPop({ issue: id })} onProfile={() => setPop({ profile: true })} />
+      </section>
+      <Over>{issue && <IssuePopup x={issue} who={cur.name} onClose={close} />}</Over>
+      <Over>{task && <TaskPopup key={task.id} t={task} who={byId.get(task.who)?.name} onClose={close} />}</Over>
+      <Over>{pop.profile && <ProfilePopup key={[cur.id, cur.g, ...Object.values(cur.at)].join()} p={cur} work={work} tasks={of(cur)} issues={held.get(cur.id)!.length} onDone={setToast} onClose={close} />}</Over>
+      <div className="psto" role="status">{toast && <Status col="#34D399">{toast}</Status>}</div>
+    </main>
   );
 }

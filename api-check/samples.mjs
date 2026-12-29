@@ -1,6 +1,6 @@
 /**
  * npm run samples:load: what the screens show as sample data, added to a backend where it is missing: contractors with their
- * agreements and papers, tents and people; with --work also tasks and announcements. The data comes from the modules of the screens
+ * agreements and papers, tents and people; with --work also announcements. The data comes from the modules of the screens
  * themselves. The regions and camps have to be there first (places:load). Nothing that exists is changed or removed, and
  * every record made is written to a list as it is made, so that they can be told apart later.
  *
@@ -14,8 +14,6 @@ import { call, signIn } from './people.mjs';
 const ROOT = join(import.meta.dirname, '..');
 const PLACE = { iq: 'IRQ', my: 'MYS', sy: 'SYR', ru: 'RUS', eg: 'EGY', kg: 'KGZ', kz: 'KAZ', xk: 'XKX' };
 const ROLE = { gpm: 'GPM', gm: 'Sector GM', sup: 'Region Supervisor', cm: 'Camp Manager', am: 'Amir' };
-const PRIORITY = { Critical: 'urgent', High: 'high', Medium: 'normal', Low: 'low', crit: 'urgent', high: 'high', med: 'normal', low: 'low' };
-const PROGRAM = { c: 'cahiziye', i: 'imtithal', q: 'quality_quantity' };
 /** What a contractor looks after, in the words of the backend. One firm for each part of a tent. */
 const TRADE = ['structures_hvac', 'textiles_interiors', 'catering_disposables', 'safety_hygiene'];
 const PART = { as: 'tent_structure_and_insulation', ab: 'hvac', he: 'electrical_and_lighting', mw: 'water_and_sanitation', rf: 'furniture_and_fitout', ns: 'fire_and_safety', zd: 'cleaning_and_catering_support', lg: 'other' };
@@ -37,21 +35,19 @@ async function screens() {
     const load = (path) => vite.ssrLoadModule(`/src/${path}`);
     const site = await load('screens/site/data.ts'), { firmsOf } = await load('screens/site/contractors.ts'), { CTR, GROUPS } = await load('screens/contractor/roster.ts');
     const { buildCompany } = await load('screens/contractor/company.ts'), { toPdf } = await load('screens/contractor/pdf.ts'), { SAMPLES } = await load('shell/control/data.ts');
-    const engine = new (await load('screens/tasks/engine.ts')).TasksBoardEngine({});
     return {
       tents: site.TENTS.filter((t) => t.camp >= 0).map((t) => ({ ...t, code: site.CAMPS[t.camp].code, grade: 'ABC'[site.CAMPS[t.camp].class - 1], eq: Object.fromEntries(site.rowsOf(t).map((r) => [r.key, r.count])), firms: firmsOf(t).map((f) => f.firm.k) })),
       contractors: await Promise.all(CTR.map(async (c, i) => {
         const group = GROUPS[c.g][0], { docs, company } = buildCompany(c, i, { grp: group, ar: false, T: (en) => en, N: (x) => x[0], D: String });
         return { ...c, group, about: company.about, services: company.services, facts: Object.fromEntries(company.facts), papers: await Promise.all(Object.values(docs).map(async (d) => ({ ...d.model, id: d.id, pdf: Buffer.from(await toPdf(d.model).arrayBuffer()) }))) };
       })),
-      users: SAMPLES.user, tasks: SAMPLES.task, board: engine.state.tasks, people: engine.spData(),
+      users: SAMPLES.user,
     };
   } finally { await vite.close(); }
 }
 
 /** "31 Aug 2027" to "2027-08-31". */
 const isoDay = (text) => { const t = Date.parse(`${text} UTC`); return Number.isNaN(t) ? null : new Date(t).toISOString().slice(0, 10); };
-const hours = (text) => Number.parseInt(text, 10);
 
 function tentBody(t, firm) {
   const eq = t.eq, own = { number: t.number, name: String(t.number).padStart(3, '0'), status: 'planned' }, { tpl } = t;
@@ -75,7 +71,7 @@ function tentBody(t, firm) {
   };
 }
 
-/** `session` gives a fresh token when the old one has run out. Without a storage behind the backend, photos and papers are only named; with `files` off, the papers are left for later. `work` adds tasks and announcements. */
+/** `session` gives a fresh token when the old one has run out. Without a storage behind the backend, photos and papers are only named; with `files` off, the papers are left for later. `work` adds announcements. */
 export async function loadSamples(api, session, write, say = () => undefined, { files = true, work = false, note = () => undefined } = {}) {
   const data = await screens(), tally = {};
   let who = await session();
@@ -164,7 +160,7 @@ export async function loadSamples(api, session, write, say = () => undefined, { 
   const tentOf = (s, code, number) => tentsIn.get(`${s}:${code}`)?.find((t) => t.number === number);
 
   /* people */
-  const roles = await all('roles'), accounts = await all('users'), people = new Map();
+  const roles = await all('roles'), accounts = await all('users');
   const sectorOf = (r) => (r.sector === 'Mina' ? 1 : 0), codeOf = (id) => id.split(':')[1];
   const place = (u) => {
     const s = sectorOf(u);
@@ -173,8 +169,7 @@ export async function loadSamples(api, session, write, say = () => undefined, { 
     if (u.role === 'sup') return ['region', regionOf(s, codeOf(u.region))?.id];
     return ['camp', campOf(s, codeOf(u.camp)).id];
   };
-  const boss = data.people.find((p) => p.g === 'gpm');
-  for (const u of [{ id: boss.id, name: boss.name, role: 'gpm', on: '1', phone: null, email: 'abdulaziz.alrashidi@example.com' }, ...data.users]) {
+  for (const u of [{ id: 'gpm', name: 'Abdulaziz Al-Rashidi', role: 'gpm', on: '1', phone: null, email: 'abdulaziz.alrashidi@example.com' }, ...data.users]) {
     // An amir leads tents; the panel only knows the camp, so it is the first pilgrim tent of it.
     const scope_id = u.role === 'am' ? tentsIn.get(`${sectorOf(u)}:${codeOf(u.camp)}`).filter((t) => t.audience === 'private').sort((a, b) => a.number - b.number)[0]?.id ?? null : place(u)[1];
     const r = await ensure('people', u.id, accounts.find((x) => x.email === u.email), async () => {
@@ -182,41 +177,9 @@ export async function loadSamples(api, session, write, say = () => undefined, { 
       if (u.on === '0') await ask('POST', `users/${user.id}/disable`);
       return user;
     });
-    people.set(u.id, { ...u, account: r.id });
   }
   say('people');
   if (!work) return { season: season.name, tally };
-
-  /* tasks: those of the control panel first, which stand on real places; the others stand where their person works */
-  const profiles = await all('sla-profiles'), limits = new Map(), tasks = new Map((await all('tasks')).map((t) => [t.external_code, t]));
-  const limit = async (h) => {
-    if (!limits.has(h)) limits.set(h, await ensure('time limits', `${h} h`, profiles.find((p) => p.name === `${h} h`), () => ask('POST', 'sla-profiles', { name: `${h} h`, warn_after_minutes: h * 45, breach_after_minutes: h * 60, escalation_ladder: [] })));
-    return limits.get(h).id;
-  };
-  const wanted = new Map(), onBoard = new Map(data.board.map((t) => [t.id, t])), status = new Map();
-  for (const p of data.people) for (const t of p.tasks) if (!status.has(t.id)) status.set(t.id, t.status);
-  for (const t of data.board) status.set(t.id, { D: 'Done', B: 'Blocked', N: 'Opened' }[/^(.)\1*$/.exec(t.spec)?.[1]] ?? 'In Progress');
-  for (const t of data.tasks) {
-    const s = sectorOf(t), number = Number(t.tent.split(':')[2]), code = codeOf(t.camp), tent = number && tentOf(s, code, number);
-    wanted.set(t.id, { title: t.name, ar: t.ar, desc: t.desc || onBoard.get(t.id)?.desc, type: t.type, prio: t.prio, hours: Number(t.limit), who: t.who, at: tent ? ['tent', tent.id] : ['camp', campOf(s, code).id] });
-  }
-  for (const p of data.people) for (const t of p.tasks) {
-    if (wanted.has(t.id)) continue;
-    const u = people.get(p.id), number = Number(/Tent (\d+)/.exec(t.loc ?? '')?.[1]), tent = number && u.camp && tentOf(sectorOf(u), codeOf(u.camp), number);
-    wanted.set(t.id, { title: t.title, desc: t.desc || onBoard.get(t.id)?.desc, type: t.trk, prio: t.pri ?? onBoard.get(t.id)?.prio ?? 'med', hours: hours(t.sla), who: p.id, at: tent ? ['tent', tent.id] : place(u) });
-  }
-  const names = new Map(data.users.map((u) => [u.name, u.id])), type = { 'T-2033': 'c', 'T-2030': 'i', 'T-2029': 'q', 'T-2027': 'q' };
-  for (const t of data.board) if (!wanted.has(t.id)) { const who = names.get(t.who) ?? 'EMP-3021'; wanted.set(t.id, { title: t.title, desc: t.desc, type: type[t.id], prio: t.prio, hours: hours(t.sla), who, at: place(people.get(who)) }); }
-  for (const [code, t] of wanted) await ensure('tasks', code, tasks.get(code), async () => {
-    const state = status.get(code), reason = onBoard.get(code)?.reason;
-    const r = await ask('POST', 'tasks', {
-      title: t.title, description: [t.desc, t.ar, state === 'Blocked' && `Blocked: ${reason ?? 'waiting for a decision.'}`, state === 'Done' && 'Reported as done, not yet verified.'].filter(Boolean).join('\n'),
-      priority: PRIORITY[t.prio], program: PROGRAM[t.type], external_code: code, scope_kind: t.at[0] ?? undefined, scope_id: t.at[1], sla_profile_id: await limit(t.hours), assignee_id: people.get(t.who).account,
-    });
-    if (state !== 'Opened') await ask('POST', `tasks/${r.id}/start`);
-    return r;
-  });
-  say('tasks');
 
   /* announcements stay drafts: publishing one reaches people */
   const notices = await all('announcements');

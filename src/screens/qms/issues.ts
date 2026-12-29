@@ -40,6 +40,8 @@ export interface Issue {
   /** "Arafat" or "Mina", as the maps know the sector; empty for another one. */
   zone: string;
   country: Text;
+  /** The ids of its place, as far down as it goes. */
+  at: { sector: string; region: string; camp: string };
   /** As people write it, such as 21/56; empty when the issue is about a region. */
   camp: string;
   /** 0 when the issue is not in a tent. */
@@ -104,7 +106,7 @@ export function toIssue(x: Api): Issue | undefined {
   return {
     id: x.id, no: `QMS-${String(x.number).padStart(4, '0')}`, title, item: x.item, icon: kind?.icon ?? 'issue',
     category: CATEGORY[x.category || USUAL[x.item]] ?? CATEGORY.other, priority: x.effective_severity === 'critical' || x.effective_severity === 'high' ? x.effective_severity : 'medium',
-    zone: ZONE[x.place_code.split('-')[0]] ?? '', country: countryOf(x.country_code, x.region_name), camp: x.camp_name, tent: x.tent_number ?? 0,
+    zone: ZONE[x.place_code.split('-')[0]] ?? '', country: countryOf(x.country_code, x.region_name), at: { sector: x.sector_id ?? '', region: x.region_id ?? '', camp: x.camp_id ?? '' }, camp: x.camp_name, tent: x.tent_number ?? 0,
     contractor: line ? firmOf(line) : undefined, report: x.description ? same(x.description) : undefined,
     before: shots(0), after: rounds ? shots(rounds) : [],
     status: last === 'returned' ? 'returned' : STATUS[x.status], heldBy: x.held_by, reported: Date.parse(x.created_at),

@@ -2,6 +2,7 @@ import { Soft } from './Soft';
 import { Suspense, lazy, useEffect, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import type { Sector, ShellProps } from '../dc/types';
 import { BrandMark, GpmIcon, type IconName } from './icons';
+import { onAsked } from './control/ask';
 import { useSettings } from './settings/store';
 import './header.css';
 
@@ -69,6 +70,8 @@ export function GpmHeader({
     const id = window.setInterval(() => { if (!document.hidden) tick((n) => n + 1); }, 60000);
     return () => window.clearInterval(id);
   }, []);
+
+  useEffect(() => onAsked(() => { setPanel(true); setMenu('panel'); }), []);
 
   useEffect(() => {
     if (!menu) return;

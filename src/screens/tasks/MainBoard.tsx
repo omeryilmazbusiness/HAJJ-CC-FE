@@ -1,153 +1,77 @@
-// @ts-nocheck
-/** Main Board of Task Management: frameless lists per task type, with details in a popup. State lives in TasksBoardEngine. */
-import { Soft } from '../../shell/Soft';
+/** Main Board of Task Management: frameless lists per task type, with details in a popup. */
 import { useState } from 'react';
-import { Column, Facts, Filters, ICON, Icon, Popup, Status, tint } from './parts';
+import { askForNew } from '../../shell/control/ask';
+import { Soft } from '../../shell/Soft';
+import type { Program } from '../../api/tasks';
+import type { Task, Work } from './data';
+import { ImportPopup } from './Import';
+import { PLANS, PRIO, RANK, STATUS, columns, planOf, spent } from './look';
+import { Column, Filters, ICON, Icon, Over, Status } from './parts';
+import { TaskPopup } from './TaskPopup';
 
-const PRIORITIES = ['Critical', 'High', 'Medium', 'Low'];
-const CAMPS = [1, 2, 3, 4, 5, 6, 7].map((n) => `Camp ${n}`);
-const SLAS = ['2h', '4h', '6h', '12h', '24h', '48h'];
-const MANAGERS = ['Ahmet K.', 'Mahmoud S.', 'Omar F.'];
-
-export function MainActions({ v }: any) {
+/** How many tasks the last list has made; kept here because the actions stand in the head of the screen. */
+export function MainActions({ work }: { work: Work }) {
+  const [open, setOpen] = useState(false), [made, setMade] = useState(0);
   return (
     <div className="mbac">
-      <button type="button" onClick={v.openImport}><Icon d={ICON.upload} />Import Q&amp;Q</button>
-      <a href="#" data-nav="08_Modal_Create_Task.dc.html"><Icon d={ICON.plus} />New Task</a>
+      <span className="mbfl" role="status">{made > 0 && <><Status col="#34D399">{made} {made === 1 ? 'task' : 'tasks'} created</Status><button type="button" className="mbx" aria-label="Dismiss" onClick={() => setMade(0)}><Icon d={ICON.close} size={16} /></button></>}</span>
+      <button type="button" onClick={() => setOpen(true)}><Icon d={ICON.upload} />Import Q&amp;Q</button>
+      <button type="button" className="go" onClick={() => askForNew('task')}><Icon d={ICON.plus} />New Task</button>
+      <Over>{open && <ImportPopup work={work} onMade={(n) => setMade((x) => x + n)} onClose={() => setOpen(false)} />}</Over>
     </div>
   );
 }
 
-export function MainBoard({ v }: any) {
+const MANY = ['status', 'prio', 'plan', 'who', 'role'] as const;
+type Chosen = Record<(typeof MANY)[number], string[]> & { sector: string; cmp: '' | 'tasks' | 'who' };
+const NONE: Chosen = { status: [], prio: [], plan: [], who: [], role: [], sector: '', cmp: '' };
+
+export function MainBoard({ work: { tasks, people } }: { work: Work }) {
+  const [q, setQ] = useState(''), [menu, setMenu] = useState(false), [f, setF] = useState(NONE), [sorted, setSorted] = useState<Partial<Record<Program, boolean>>>({}), [open, setOpen] = useState('');
+  const person = new Map(people.map((p) => [p.id, p])), rankOf = (t: Task) => person.get(t.who)?.g ?? '', find = q.trim().toLowerCase();
+  const has = (l: string[], v: string) => !l.length || l.includes(v);
+  const shown = tasks.filter((t) => (!f.sector || t.sector === f.sector) && has(f.status, t.st) && has(f.prio, t.prio) && has(f.plan, planOf(t).name) && has(f.who, t.who) && has(f.role, rankOf(t))
+    && (!find || `${t.title} ${t.no} ${t.desc} ${t.place} ${person.get(t.who)?.name ?? ''}`.toLowerCase().includes(find)));
+  const count = MANY.reduce((n, k) => n + f[k].length, 0) + Number(!!f.sector) + Number(!!f.cmp);
+
+  const many = (k: (typeof MANY)[number], label: string, opts: [string, string][]) => ({ label, opts: opts.map(([v, name]) => ({ label: name, on: f[k].includes(v), go: () => setF((x) => ({ ...x, [k]: x[k].includes(v) ? x[k].filter((y) => y !== v) : [...x[k], v] })) })) });
+  const one = <K extends 'sector' | 'cmp'>(k: K, label: string, opts: [Chosen[K], string][]) => ({ label, opts: opts.map(([v, name]) => ({ label: name, on: f[k] === v, go: () => setF((x) => ({ ...x, [k]: x[k] === v ? '' : v })) })) });
+  const same = (l: readonly string[]) => l.map((x): [string, string] => [x, x]);
+  const busy = people.filter((p) => tasks.some((t) => t.who === p.id));
+  const groups = [
+    many('status', 'Status', same(Object.keys(STATUS))), many('prio', 'Priority', same(Object.keys(PRIO))), many('plan', 'Schedule', same(PLANS)),
+    many('who', 'Assignee', [...busy.map((p): [string, string] => [p.id, p.name]), ...(tasks.some((t) => !t.who) ? [['', 'Nobody yet'] as [string, string]] : [])]),
+    many('role', 'Role', [...new Set(busy.map((p) => p.g))].map((g) => [g, RANK[g].short])),
+    one('sector', 'Sector', [['Arafat', 'Arafat'], ['Mina', 'Mina']]), one('cmp', 'Expected vs actual', [['tasks', 'All tasks'], ['who', 'By assignee']]),
+  ].filter((g) => g.opts.length);
+
+  /** Only tasks with a time limit can be early or late. */
+  const compare = (list: readonly Task[], label: string) => {
+    const timed = list.filter((t) => t.due); if (!timed.length) return [];
+    const avg = (g: (t: Task) => number) => Math.round(timed.reduce((n, t) => n + g(t), 0) / timed.length), ex = avg((t) => spent(t)!), ac = avg((t) => t.pr), d = ac - ex;
+    return [{ label, ex, ac, d: `${d > 0 ? '+' : ''}${d}%`, col: d >= -5 ? '#34D399' : d > -20 ? '#F59E0B' : '#FB7185' }];
+  };
+  const compared = f.cmp === 'tasks' ? compare(shown, 'All tasks') : f.cmp === 'who' ? busy.flatMap((p) => compare(shown.filter((t) => t.who === p.id), p.name)) : [];
+  const cur = tasks.find((t) => t.id === open);
+
   return (
     <main className="mb">
-      <div className="mbt" onKeyDown={(e) => { if (e.key === 'Escape') v.closeMenu(); }}>
-        <label className="mbs"><Icon d={ICON.search} /><input type="search" value={v.q} placeholder="Search tasks" aria-label="Search tasks" onChange={v.onQ} /></label>
+      <div className="mbt" onKeyDown={(e) => { if (e.key === 'Escape') setMenu(false); }}>
+        <label className="mbs"><Icon d={ICON.search} /><input type="search" value={q} placeholder="Search tasks" aria-label="Search tasks" onChange={(e) => setQ(e.target.value)} /></label>
         <div className="mbfw">
-          <button type="button" className={`mbtb${v.menuOpen || v.fCount ? ' on' : ''}`} aria-expanded={v.menuOpen} onClick={v.toggleMenu}><Icon d={ICON.filter} />Filter{v.fCount > 0 && <span>{v.fCount}</span>}</button>
-          <Soft>{v.menuOpen && <Filters groups={v.filters} onClose={v.closeMenu} />}</Soft>
+          <button type="button" className={`mbtb${menu || count ? ' on' : ''}`} aria-expanded={menu} onClick={() => setMenu(!menu)}><Icon d={ICON.filter} />Filter{count > 0 && <span>{count}</span>}</button>
+          <Soft>{menu && <Filters groups={groups} onClose={() => setMenu(false)} />}</Soft>
         </div>
-        {v.fCount > 0 && <button type="button" className="mbtb" onClick={v.clearAll}>Clear</button>}
-        {v.shown !== v.total && <span className="mbn">{v.shown} of {v.total}</span>}
-        <div className="mbfl" role="status">{v.flashTxt && <><Status col="#34D399">{v.flashTxt}</Status><button type="button" className="mbx" aria-label="Dismiss" onClick={v.dismissFlash}><Icon d={ICON.close} size={16} /></button></>}</div>
+        {count > 0 && <button type="button" className="mbtb" onClick={() => setF(NONE)}>Clear</button>}
+        {shown.length !== tasks.length && <span className="mbn">{shown.length} of {tasks.length}</span>}
       </div>
-      {v.cmpList.length > 0 && (
+      {compared.length > 0 && (
         <dl className="mbcm">
-          {v.cmpList.map((k: any) => <div key={k.label}><dt>{k.label}</dt><dd><b style={{ color: k.col }}>{k.d}</b>{k.ac}% of {k.ex}% expected</dd></div>)}
+          {compared.map((k) => <div key={k.label}><dt>{k.label}</dt><dd><b style={{ color: k.col }}>{k.d}</b>{k.ac}% of {k.ex}% expected</dd></div>)}
         </dl>
       )}
-      <div className="mbcs">{v.cols.map((c: any) => <Column key={c.key} c={c} />)}</div>
+      <div className="mbcs">{columns(shown, sorted, (k) => setSorted((x) => ({ ...x, [k]: !x[k] })), setOpen).map((c) => <Column key={c.key} c={c} />)}</div>
+      <Over>{cur && <TaskPopup key={cur.id} t={cur} who={person.get(cur.who)?.name} onClose={() => setOpen('')} />}</Over>
     </main>
-  );
-}
-
-function Comments({ m }: any) {
-  const [txt, setTxt] = useState('');
-  const send = (e: any) => {
-    e.preventDefault();
-    if (!txt.trim()) return;
-    m.comment(txt.trim());
-    setTxt('');
-  };
-  return (
-    <>
-      <ul className="mbcmts">{m.acts.map((a: any, i: number) => <li key={i}><b>{a.who}</b><time>{a.time}</time><p>{a.txt}</p></li>)}</ul>
-      {!m.acts.length && <p className="mbem">No activity yet</p>}
-      <form className="mbs mbcf" onSubmit={send}>
-        <input value={txt} placeholder="Add a comment" aria-label="Add a comment" onChange={(e) => setTxt(e.target.value)} />
-        <button type="submit" className="mbx" aria-label="Send comment" disabled={!txt.trim()}><Icon d={ICON.send} /></button>
-      </form>
-    </>
-  );
-}
-
-function TaskPopup({ m }: any) {
-  return (
-    <Popup label={m.title} col={m.stc} onClose={m.close} head={<><b style={{ color: m.typeCol }}>{m.type}</b><span>{m.id}</span></>}>
-      <h2 className="mbpt">{m.title}</h2>
-      <Status col={m.stc}>{m.st}</Status>
-      <div className="mbtabs">{m.tabs.map((t: any) => <button key={t.key} type="button" aria-pressed={t.on} onClick={t.go}>{t.label}</button>)}</div>
-      <div className="mbpv" key={m.sec}>
-        {m.sec === 'overview' && (
-          <>
-            <p className="mbd">{m.desc}</p>
-            {m.reason && <p className="mbd why">{m.reason}</p>}
-            <div className="mbpg">
-              <div><b>{m.pr}<small>%</small></b><span style={{ color: m.planCol }}>{m.plan}</span></div>
-              <span className="mbbar" title={`Expected ${m.el}%`}><i style={{ width: `${m.pr}%`, background: m.planCol }} /><u style={{ insetInlineStart: `${Math.min(m.el, 99.6)}%` }} /></span>
-              <small>Expected {m.el}%</small>
-            </div>
-            <Facts rows={m.facts} />
-            <a className="mbq" href="#" data-nav="04_QMS_Kanban_Issue_Board.dc.html">{m.qms}<Icon d={ICON.chevron} size={16} /></a>
-          </>
-        )}
-        {m.sec === 'tents' && (
-          <>
-            <div className="mbct" role="group" aria-label="Filter tents by status">{m.counts.map((c: any) => <button key={c.key} type="button" className={c.on ? 'on' : ''} aria-pressed={c.on} onClick={c.go} style={tint(c.col)}><i />{c.label}<b>{c.n}</b></button>)}</div>
-            <div className="mbtn">
-              {m.tents.map((x: any) => (
-                <button key={x.n} type="button" className={x.on ? 'on' : ''} disabled={!x.why} aria-pressed={x.on} aria-label={`Tent ${x.n}, ${x.label}, ${x.pct}% complete`} onClick={x.pick} style={tint(x.col)}>
-                  <b>{x.n}</b><small>{x.timer}</small><span className="mbbar"><i style={{ width: `${x.pct}%` }} /></span>
-                </button>
-              ))}
-            </div>
-            <div className="mbwhy" role="status">{m.tent && <><b style={{ color: m.tent.col }}>Tent {m.tent.n} · {m.tent.label}</b><p>{m.tent.reason}</p></>}</div>
-          </>
-        )}
-        {m.sec === 'tl' && <ol className="mbtl">{m.tline.map((e: any) => <li key={e[0]}><i /><b>{e[0]}</b><span>{e[1]}</span></li>)}</ol>}
-        {m.sec === 'act' && <Comments m={m} />}
-      </div>
-    </Popup>
-  );
-}
-
-function Pick({ label, value, opts, onChange }: any) {
-  return <select aria-label={label} value={value} onChange={onChange}>{opts.map((o: string) => <option key={o}>{o}</option>)}</select>;
-}
-
-function ImportPopup({ v }: any) {
-  const review = v.imp === 'review';
-  return (
-    <Popup label="Import Q&Q" wide={review} onClose={v.closeImport} head={<><b>Import Q&amp;Q</b>{review && <span>{v.fileName}</span>}</>}>
-      {!review && (
-        <div className="mbup">
-          <Icon d={ICON.upload} size={40} />
-          <h2 className="mbpt">Upload the Q&amp;Q file</h2>
-          <p className="mbem">.xlsx, .xls or .csv</p>
-          <div className="mbac"><label><input type="file" accept=".xlsx,.xls,.csv" onChange={v.onFile} />Choose file</label><button type="button" onClick={v.useSample}>Use sample file</button></div>
-          <p className="mbem">Prototype: the file is not read yet, sample requests are shown.</p>
-        </div>
-      )}
-      {review && (
-        <>
-          <div className="mbir mbih" aria-hidden="true">{['Priority', 'Title', 'Description', 'Camp', 'Tent', 'SLA', 'Manager'].map((h) => <span key={h} className="mblb">{h}</span>)}</div>
-          <div className="mbil">
-            {v.rows.map((r: any, i: number) => (
-              <div key={i} className="mbir">
-                <Pick label="Priority" value={r.prio} opts={PRIORITIES} onChange={r.set('prio')} />
-                <input aria-label="Task title" value={r.title} onChange={r.set('title')} />
-                <input aria-label="Description" value={r.desc} onChange={r.set('desc')} />
-                <Pick label="Camp" value={r.camp} opts={CAMPS} onChange={r.set('camp')} />
-                <input aria-label="Tent number" value={r.tent} onChange={r.set('tent')} />
-                <Pick label="SLA" value={r.sla} opts={SLAS} onChange={r.set('sla')} />
-                <Pick label="Assigned manager" value={r.who} opts={MANAGERS} onChange={r.set('who')} />
-                <button type="button" className="mbx" aria-label={`Remove ${r.title}`} onClick={r.remove}><Icon d={ICON.close} size={16} /></button>
-              </div>
-            ))}
-            {!v.rows.length && <p className="mbem">No requests left</p>}
-          </div>
-          <div className="mbac end"><button type="button" onClick={v.backUpload}>Replace file</button><button type="button" className="go" disabled={!v.rows.length} onClick={v.approve}>Create {v.rows.length} {v.rows.length === 1 ? 'task' : 'tasks'}</button></div>
-        </>
-      )}
-    </Popup>
-  );
-}
-
-export function MainPopups({ v }: any) {
-  return (
-    <>
-      <Soft>{v.imp && <ImportPopup v={v} />}</Soft>
-      <Soft>{v.m && <TaskPopup key={v.m.id} m={v.m} />}</Soft>
-    </>
   );
 }

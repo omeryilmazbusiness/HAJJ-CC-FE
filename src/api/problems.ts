@@ -27,6 +27,7 @@ const SAID: Record<string, Text> = {
   assignment_invalid: ['This role cannot be given at this place.', 'لا يمكن إسناد هذا الدور في هذا المكان.'],
   role_not_junior: ['You can only give roles below your own.', 'يمكنك إسناد الأدوار الأدنى من دورك فقط.'],
   task_invalid: ['The backend did not accept these values. Check the length of the task and its details.', 'لم تُقبل هذه القيم. تحقق من طول المهمة وتفاصيلها.'],
+  task_note_invalid: ['Write between 1 and 1,000 characters.', 'اكتب ما بين حرف واحد و1000 حرف.'],
   task_closed: ['This task is already finished or cancelled.', 'هذه المهمة منتهية أو ملغاة.'],
   task_not_found: ['This task no longer exists.', 'لم تعد هذه المهمة موجودة.'],
   assignee_not_found: ['This person no longer has an account.', 'لم يعد لهذا الشخص حساب.'],

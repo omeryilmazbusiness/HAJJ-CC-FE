@@ -9,6 +9,7 @@ import { RadarLoader } from '../../components/RadarLoader';
 import { GROUP_OPTS, LIMITS, PRIOS, ROLES, SECTORS, SIZES, STATES, TENT_KINDS, TYPES, byId, inside, pad, settle, type Kind, type Option, type Rec, type Sector, type Store, type Text } from './data';
 import { loadStore } from './load';
 import { CREATE, FIXED, REMOVE, UPDATE } from './remote';
+import { onAsked, takeAsked, tellChanged } from './ask';
 import './controlPanel.css';
 
 export interface View { at: 'home' | 'list' | 'form' | 'added'; kind: Kind; /** Record shown; none for a new one. */ id?: string }
@@ -87,6 +88,10 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
     was.current = open;
   }, [open, view.at, secret]);
   useEffect(() => { if (open) box.current?.focus({ preventScroll: true }); }, [open, trail]);
+  /** A screen may ask for an empty form. One that is half filled in stays. */
+  const answer = useRef(() => {});
+  useEffect(() => { answer.current = () => { const k = takeAsked(); if (!k || secret || (view.at === 'form' && !view.id && kind === k)) return; setTrail([HOME, { at: 'list', kind: k }]); add(k); }; });
+  useEffect(() => { if (open) { answer.current(); return onAsked(() => answer.current()); } }, [open]);
   useEffect(() => {
     if (!toast) return;
     const id = window.setTimeout(() => setToast(''), 7000);
@@ -208,7 +213,7 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
       if (Object.keys(r).some((k) => (r[k] ?? '') !== (old[k] ?? ''))) {
         setFault(null); setBusy(true);
         try { Object.assign(r, await UPDATE[kind](r, old)); } catch (e) { setFault(explain(e)); return; } finally { setBusy(false); }
-        kept.turn++; kept.store = settle(put(kept.store)); setStore(kept.store);
+        kept.turn++; tellChanged(); kept.store = settle(put(kept.store)); setStore(kept.store);
       }
       setToast(said());
       if (trailNow.current !== form) return;
@@ -222,7 +227,7 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
     setFault(null); setBusy(true);
     try { (await CREATE[kind](recs)).forEach(({ password, ...made }, i) => { Object.assign(recs[i], made); first = password ?? ''; }); } catch (e) { setFault(explain(e)); return; } finally { setBusy(false); }
     // The panel may have been closed or used for something else meanwhile; the record is stored all the same.
-    kept.turn++; kept.store = settle({ ...kept.store, [kind]: [...recs, ...kept.store[kind]] });
+    kept.turn++; tellChanged(); kept.store = settle({ ...kept.store, [kind]: [...recs, ...kept.store[kind]] });
     setStore(kept.store); setToast(text);
     setSecret(first);
     if (trailNow.current !== form && !first) return;
@@ -237,7 +242,7 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
     if (!r || busy) return;
     setFault(null); setBusy(true);
     try { await REMOVE[kind](r.id); } catch (e) { setFault(explain(e, ['It did not work. Try again.', 'لم تنجح العملية. حاول مرة أخرى.'])); return; } finally { setBusy(false); }
-    kept.turn++; kept.store = settle({ ...kept.store, [kind]: kept.store[kind].filter((x) => x.id !== r.id) }); setStore(kept.store);
+    kept.turn++; tellChanged(); kept.store = settle({ ...kept.store, [kind]: kept.store[kind].filter((x) => x.id !== r.id) }); setStore(kept.store);
     setToast(T(`${label(kind, r)} ${kind === 'task' ? 'cancelled' : 'deleted'}`, `${kind === 'task' ? 'تم إلغاء' : 'تم حذف'} ${label(kind, r)}`));
     if (trailNow.current === form) leave();
   };
