@@ -5,10 +5,11 @@ import { Stage } from '../../dc/Stage';
 import type { ShellProps } from '../../dc/types';
 import { GpmHeader } from '../../shell/GpmHeader';
 import { IssueDetail } from './IssueDetail';
+import { ReadyIssues } from './ReadyIssues';
 import { lastOf, roundOf, useIssues, type Action, type Issue, type Text } from './issues';
 import { ACTION, COUNTRY, Dot, ICON, Icon, LocaleScope, PRIORITY, STATUS, ZONE, makeLocale, tint, useL } from './ui';
 
-type View = 'board' | 'log';
+type View = 'board' | 'log' | 'ready';
 type FilterKey = 'zone' | 'country' | 'priority';
 type Filters = Partial<Record<FilterKey, string>>;
 
@@ -152,25 +153,27 @@ function Board({ userName }: { userName: string }) {
     );
   }
 
-  const views: [View, string][] = [['board', T(['Board', 'اللوحة'])], ['log', T(['Log', 'السجل'])]];
+  const views: [View, string][] = [['board', T(['Board', 'اللوحة'])], ['log', T(['Log', 'السجل'])], ['ready', T(['Ready issues', 'المشكلات الجاهزة'])]];
   return (
     <Switch id="board"><main className="qb">
       <div className="qtl">
         <h1>{T(['QMS Issue Board', 'لوحة مشكلات الجودة'])}</h1>
         <div className="qtb" role="group">{views.map(([k, label]) => <button key={k} type="button" aria-pressed={view === k} onClick={() => setView(k)}>{label}</button>)}</div>
         <div className="qts" role="status">{toast && <><Dot of={{ ...STATUS[toast.action], t: [`${toast.id} ${STATUS[toast.action].t[0].toLowerCase()}`, `${STATUS[toast.action].t[1]} · ${toast.id}`] }} /><span>{T(['Added to the log', 'أُضيف إلى السجل'])}</span></>}</div>
+        {view !== 'ready' && <>
         <label className="qse"><Icon d={ICON.search} /><input type="search" value={q} placeholder={T(['Search issues', 'بحث في المشكلات'])} aria-label={T(['Search issues', 'بحث في المشكلات'])} onChange={(e) => setQ(e.target.value)} /></label>
         <div className="qfw" onKeyDown={(e) => { if (e.key === 'Escape') setMenu(false); }}>
           <button type="button" className={`qft${menu || active ? ' on' : ''}`} aria-expanded={menu} onClick={() => setMenu(!menu)}><Icon d={ICON.filter} />{T(['Filter', 'تصفية'])}{active > 0 && <span>{N(active)}</span>}</button>
           <Soft>{menu && <FilterMenu value={filters} onChange={setFilters} onClose={() => setMenu(false)} />}</Soft>
         </div>
+        </>}
       </div>
-      {view === 'log' ? <Log issues={found} onOpen={setOpenId} /> : (
+      {view === 'ready' ? <ReadyIssues /> : view === 'log' ? <Log issues={found} onOpen={setOpenId} /> : (
         <div className="qcs">
           <section aria-label={T(STATUS.awaiting.t)} style={tint(STATUS.awaiting.c)}>
             <h2>{T(STATUS.awaiting.t)}<span>{N(awaiting.length)}</span></h2>
             <div className="qgr">{awaiting.map((x) => <ApprovalCard key={x.id} issue={x} onOpen={setOpenId} />)}</div>
-            {!awaiting.length && <p className="qem">{T(['Nothing is waiting for your approval', 'لا يوجد ما ينتظر موافقتك'])}</p>}
+            {!awaiting.length && <p className="qem">{T(['Nothing is waiting for your review', 'لا يوجد ما ينتظر مراجعتك'])}</p>}
           </section>
           <section aria-label={T(STATUS.blocked.t)} style={tint(STATUS.blocked.c)}>
             <h2>{T(STATUS.blocked.t)}<span>{N(stuck.length)}</span></h2>
