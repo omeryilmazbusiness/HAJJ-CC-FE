@@ -1,6 +1,6 @@
 /**
  * npm run samples:load: what the screens show as sample data, added to a backend where it is missing: contractors with their
- * agreements and papers, tents, people, tasks, QMS issues and announcements. The data comes from the modules of the screens
+ * agreements and papers, tents and people; with --work also tasks, QMS issues and announcements. The data comes from the modules of the screens
  * themselves. The regions and camps have to be there first (places:load). Nothing that exists is changed or removed, and
  * every record made is written to a list as it is made, so that they can be told apart later.
  *
@@ -77,8 +77,8 @@ function tentBody(t, firm) {
   };
 }
 
-/** `session` gives a fresh token when the old one has run out. Without a storage behind the backend, photos and papers are only named; with `files` off, the papers and the issues, which need a photo, are left for later. */
-export async function loadSamples(api, session, write, say = () => undefined, files = true, note = () => undefined) {
+/** `session` gives a fresh token when the old one has run out. Without a storage behind the backend, photos and papers are only named; with `files` off, the papers and the issues, which need a photo, are left for later. `work` adds tasks, issues and announcements. */
+export async function loadSamples(api, session, write, say = () => undefined, { files = true, work = false, note = () => undefined } = {}) {
   const data = await screens(), tally = {};
   let who = await session();
   const ask = async (method, path, body) => {
@@ -186,6 +186,7 @@ export async function loadSamples(api, session, write, say = () => undefined, fi
     people.set(u.id, { ...u, account: r.id });
   }
   say('people');
+  if (!work) return { season: season.name, tally };
 
   /* tasks: those of the control panel first, which stand on real places; the others stand where their person works */
   const profiles = await all('sla-profiles'), limits = new Map(), tasks = new Map((await all('tasks')).map((t) => [t.external_code, t]));
@@ -242,7 +243,7 @@ export async function loadSamples(api, session, write, say = () => undefined, fi
 if (process.argv[1] === import.meta.filename) {
   const { HAJJ_API: api, HAJJ_USER: user, HAJJ_PASSWORD: password, HAJJ_TENANT: tenant = 'emaar', HAJJ_LIST: list = 'samples-made.jsonl' } = process.env, write = process.argv.includes('--write');
   if (!api || !user || !password) { console.error('Set HAJJ_API, HAJJ_USER and HAJJ_PASSWORD.'); process.exit(1); }
-  const r = await loadSamples(api, async () => ({ tenant, token: await signIn(api, tenant, user, password) }), write, console.log, !process.argv.includes('--no-files'), (x) => appendFileSync(list, `${JSON.stringify(x)}\n`));
+  const r = await loadSamples(api, async () => ({ tenant, token: await signIn(api, tenant, user, password) }), write, console.log, { files: !process.argv.includes('--no-files'), work: process.argv.includes('--work'), note: (x) => appendFileSync(list, `${JSON.stringify(x)}\n`) });
   console.log(r.season); console.table(r.tally);
   if (!write) console.log('"made" is what is missing. Nothing was written; add -- --write.');
 }

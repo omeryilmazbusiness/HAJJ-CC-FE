@@ -1948,6 +1948,36 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tents/{id}/assets/import": {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create many site assets of one tent and issue their QRs
+         * @description All of them or none, at most 500. Errors: `site_asset_invalid` with every bad row
+         *     (`assets[3].local_code`), `site_asset_exists`, `site_asset_not_found`.
+         */
+        post: operations["importTentSiteAssets"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tents/{id}/qr": {
         parameters: {
             query?: never;
@@ -3997,7 +4027,7 @@ export interface components {
             /** Format: uuid */
             tent_id: string;
             /** @enum {string} */
-            kind: "ac_unit" | "electrical_panel" | "fire_extinguisher" | "water_point" | "restroom_fixture" | "furniture_unit" | "other";
+            kind: "ac_unit" | "electrical_panel" | "fire_extinguisher" | "water_point" | "restroom_fixture" | "furniture_unit" | "power_socket" | "ceiling_light" | "smoke_detector" | "screen" | "speaker" | "fan" | "mosquito_trap" | "fridge" | "cooker" | "other";
             /** @example AC-01 */
             local_code: string;
             name: string;
@@ -9012,7 +9042,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    kind: "ac_unit" | "electrical_panel" | "fire_extinguisher" | "water_point" | "restroom_fixture" | "furniture_unit" | "other";
+                    kind: "ac_unit" | "electrical_panel" | "fire_extinguisher" | "water_point" | "restroom_fixture" | "furniture_unit" | "power_socket" | "ceiling_light" | "smoke_detector" | "screen" | "speaker" | "fan" | "mosquito_trap" | "fridge" | "cooker" | "other";
                     /** @example AC-01 */
                     local_code: string;
                     name: string;
@@ -9030,6 +9060,80 @@ export interface operations {
                     "application/json": {
                         asset: components["schemas"]["SiteAsset"];
                         label: components["schemas"]["QRLabel"];
+                    };
+                };
+            };
+            /** @description `site_asset_invalid`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            /** @description `tent_not_found` / `site_asset_not_found` or unknown tenant. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `site_asset_exists`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    importTentSiteAssets: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    assets: {
+                        /** @enum {string} */
+                        kind: "ac_unit" | "electrical_panel" | "fire_extinguisher" | "water_point" | "restroom_fixture" | "furniture_unit" | "power_socket" | "ceiling_light" | "smoke_detector" | "screen" | "speaker" | "fan" | "mosquito_trap" | "fridge" | "cooker" | "other";
+                        /** @example AC-01 */
+                        local_code: string;
+                        name: string;
+                        notes?: string;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description How many were created. List the assets of the tent to read them. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        created: number;
                     };
                 };
             };

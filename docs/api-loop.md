@@ -32,16 +32,20 @@ it adds them. It never changes or removes anything and can be repeated. `HAJJ_AP
 ## Loading the samples of the screens
 
 `npm run samples:load` does the same for what the screens show as sample data, read from their own modules: contractors with
-agreements and papers, tents, people, tasks with their time limits, QMS issues and announcements (as drafts). It needs the places
-first. `HAJJ_LIST` names the file that receives the id of every record made, one per line. `-- --no-files` leaves out the papers
+agreements and papers, tents and people. Tasks with their time limits, QMS issues and announcements (as drafts) come only with
+`-- --work`: on the live backend they are not wanted yet. It needs the places first. `HAJJ_LIST` names the file that receives the id of every record made, one per line. `-- --no-files` leaves out the papers
 and issues, which need the storage. Nobody can sign in as the people: their first password is thrown away unread.
 
 Where the backend asks for what the screens do not know, this was filled in: grade A, B or C of a pilgrim tent from the class of its
 camp and always standard service; capacity 1 for kitchens and service tents; open day and night; Amirs on the first pilgrim tent of
 their camp; tasks of the board that name no real camp at the place where their person works. Blocked and finished tasks are stored as
 in progress, and blocked issues as acknowledged, because the backend has no Blocked and closes a task only after photos and a test.
-Not loaded: QR codes (the live backend has no `QR_PUBLIC_BASE_URL`, and a code holds that address for good), ready issues, reminders,
+Not loaded: ready issues, reminders,
 progress percentages, scores and videos, which have no place in the backend, and the 24 tents without a camp.
+
+`npm run qr:load` makes the QR codes that the QR screen shows as created: of sectors, regions, camps and tents, then of the things
+in the tents, one call per tent. It needs the places and tents first, can be repeated, and stops when the backend has no public
+address for the codes: a code holds its address for good, so a new address means printing again.
 
 ## Adding one
 
@@ -62,7 +66,7 @@ In the order of dependency: nothing can be stored before the place it belongs to
 | 4 | Contractor | control panel | `POST /contractors`, `PUT /contractors/{id}/profile` | Group and work have no field; two calls, so half a record is possible | open |
 | 5 | User | control panel, task profile, quick start | `POST /users` | An Amir is held on a tent in the backend, on a camp in the form | open |
 | 6 | Task | control panel | `POST /tasks` | The time limit has to become an SLA profile | open |
-| 7 | QR codes | QR screen | `POST /tents/{id}/qr/ensure`, `/tents/{id}/assets`, `/qr/labels` | 7 kinds of things against 15 on the screen; none for many at once | open |
+| 7 | QR codes | QR screen | `POST /tents/{id}/qr/ensure`, `/tents/{id}/assets/import`, `/qr/labels` | no "printed" state | open |
 | 8 | Ready issues | QMS | none | The whole API | open |
 
 Announcements and SLA profiles have an API but no form. The support message is already connected.
