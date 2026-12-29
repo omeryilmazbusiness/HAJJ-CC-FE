@@ -81,12 +81,12 @@ const ARAFAT: Text = ['Arafat', 'عرفات'], MINA: Text = ['Mina', 'منى'];
 const IRAQ: Text = ['Iraq', 'العراق'], RUSSIA: Text = ['Russia', 'روسيا'], EGYPT: Text = ['Egypt', 'مصر'];
 /** Sample stickers on things that stand in these tents according to the Hajj 2027 catalogue. Real tokens are random. */
 const ITEMS: Record<string, Item> = {
-  'sample-air-conditioner': { kind: 'ac_package_60000btu', code: 'ARF-IRQ-2156-T012/AC-01', sector: ARAFAT, region: IRAQ, camp: '21/56', tent: '012' },
-  'sample-power-socket-07': { kind: 'sockets_220v_usb', code: 'MIN-IRQ-1062-T023/SK-07', sector: MINA, region: IRAQ, camp: '10/62', tent: '023' },
-  'sample-ceiling-light-04': { kind: 'led_panels_600', code: 'ARF-RUS-3643-T021/LED-04', sector: ARAFAT, region: RUSSIA, camp: '3/643', tent: '021' },
-  'sample-extinguisher-02': { kind: 'fire_extinguishers', code: 'MIN-EGY-962-T011/FE-02', sector: MINA, region: EGYPT, camp: '9/62', tent: '011' },
-  'sample-bunk-bed-number-12': { kind: 'bunk_beds', code: 'MIN-RUS-4641-T016/BED-12', sector: MINA, region: RUSSIA, camp: '4/641', tent: '016' },
-  'sample-toilet-cabin-03': { kind: 'wc_cabins', code: 'ARF-IRQ-2156-T009/WC-03', sector: ARAFAT, region: IRAQ, camp: '21/56', tent: '009' },
+  'sample-air-conditioner': { kind: 'ac_package_60000btu', code: 'ARF-IRQ-C2156-T012/AC-01', sector: ARAFAT, region: IRAQ, camp: '21/56', tent: '012' },
+  'sample-power-socket-07': { kind: 'sockets_220v_usb', code: 'MNA-IRQ-C1062-T023/SK-07', sector: MINA, region: IRAQ, camp: '10/62', tent: '023' },
+  'sample-ceiling-light-04': { kind: 'led_panels_600', code: 'ARF-RUS-C3643-T021/LED-04', sector: ARAFAT, region: RUSSIA, camp: '3/643', tent: '021' },
+  'sample-extinguisher-02': { kind: 'fire_extinguishers', code: 'MNA-EGY-C962-T011/FE-02', sector: MINA, region: EGYPT, camp: '9/62', tent: '011' },
+  'sample-bunk-bed-number-12': { kind: 'bunk_beds', code: 'MNA-RUS-C4641-T016/BED-12', sector: MINA, region: RUSSIA, camp: '4/641', tent: '016' },
+  'sample-toilet-cabin-03': { kind: 'wc_cabins', code: 'ARF-IRQ-C2156-T009/WC-03', sector: ARAFAT, region: IRAQ, camp: '21/56', tent: '009' },
 };
 /** The thing that carries this sticker, or nothing when the token is unknown. */
 export const itemOf = (token: string): Item | undefined => (Object.hasOwn(ITEMS, token) ? ITEMS[token] : undefined);
