@@ -1,6 +1,6 @@
 /** Which records of the control panel the backend keeps. A kind that is not listed here is still MOCK and lasts until a reload. */
 import { createContractor } from '../../api/contractors';
-import { createCamp, createRegion, createTents, type NewTent } from '../../api/places';
+import { changeTent, createCamp, createRegion, createTents, renameCamp, renameRegion, type NewTent } from '../../api/places';
 import { createTask, type Priority, type Program } from '../../api/tasks';
 import { createUser, type Post, type RoleKey } from '../../api/users';
 import { byId, type Kind, type Rec, type Store } from './data';
@@ -10,6 +10,10 @@ function postOf(r: Rec, store: Store): Post {
   const region = byId(store.region, r.region), camp = byId(store.camp, r.camp), tent = byId(store.tent, r.tent);
   return { sector: r.sector, region: region && { country: region.code, name: region.name }, camp: camp?.name, tent: tent && Number(tent.name) };
 }
+
+/** A camp and the region around it, as the backend is asked for them. */
+function campOf(id: string, store: Store) { const camp = byId(store.camp, id)!, region = byId(store.region, camp.region)!; return { sector: camp.sector, region: { country: region.code, name: region.name }, number: camp.name }; }
+function tentOf(r: Rec): NewTent { const [width, length] = r.size.split('×').map(Number.parseFloat); return { number: Number(r.name), name: r.name, use: r.kind as NewTent['use'], places: Number(r.cap), status: r.state as NewTent['status'], width, length }; }
 
 /** Stores the records of one form, all or none, and returns what the backend decided, first of all their ids. Only tents come several at once. Beside the fields of the record, `password` is the first password of a new person: to be shown once, never kept in the store. */
 export const CREATE: Partial<Record<Kind, (recs: Rec[], store: Store) => Promise<Rec[]>>> = {
@@ -24,9 +28,17 @@ export const CREATE: Partial<Record<Kind, (recs: Rec[], store: Store) => Promise
   region: async ([r]) => { const made = await createRegion({ sector: r.sector, name: r.name, country: r.code }); return [{ id: made.id, name: made.name, code: made.country_code }]; },
   camp: async ([r], store) => { const region = byId(store.region, r.region)!, made = await createCamp({ sector: r.sector, region: { country: region.code, name: region.name }, number: r.name }); return [{ id: made.id, name: made.name }]; },
   tent: async (recs, store) => {
-    const camp = byId(store.camp, recs[0].camp)!, region = byId(store.region, camp.region)!, [width, length] = recs[0].size.split('×').map(Number.parseFloat);
-    const ids = await createTents({ sector: camp.sector, region: { country: region.code, name: region.name }, number: camp.name }, recs.map((r) => ({ number: Number(r.name), name: r.name, use: r.kind as NewTent['use'], places: Number(r.cap), status: r.state as NewTent['status'], width, length })));
+    const ids = await createTents(campOf(recs[0].camp, store), recs.map(tentOf));
     return recs.map((r) => ({ ...r, id: ids.get(Number(r.name)) ?? r.id }));
   },
   contractor: async ([r]) => { const made = await createContractor({ name: r.name, group: Number(r.group), work: r.work ?? '', licence: r.lic ?? '', contact: r.contact, phone: r.phone, email: r.email ?? '' }); return [{ id: made.id, name: made.name }]; },
 };
+
+/** Changes a record. `old` is what the form was opened with; what the backend decided comes back. */
+export const UPDATE: Partial<Record<Kind, (r: Rec, old: Rec, store: Store) => Promise<Partial<Rec>>>> = {
+  region: async (r, old) => ({ name: (await renameRegion({ sector: old.sector, country: old.code, was: old.name, name: r.name })).name }),
+  camp: async (r, old, store) => ({ name: (await renameCamp(campOf(old.id, store), r.name)).name }),
+  tent: async (r, old, store) => { await changeTent(campOf(old.camp, store), old.kind as NewTent['use'], tentOf(r)); return {}; },
+};
+/** On the printed QR stickers, so it stays as it was when the record was made. */
+export const FIXED: Partial<Record<Kind, readonly string[]>> = { region: ['sector', 'code'], camp: ['sector', 'region'], tent: ['sector', 'region', 'camp', 'name'] };

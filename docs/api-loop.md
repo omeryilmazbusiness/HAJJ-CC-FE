@@ -70,3 +70,14 @@ In the order of dependency: nothing can be stored before the place it belongs to
 | 8 | Ready issues | QMS board | `POST /qms/ready-issues` (new) | The lists that the screens start with are samples and are not in the backend; the scan page does not read them yet | steps 1 to 3 done; the try on the live system is open |
 
 Announcements and SLA profiles have an API but no form. The support message is already connected.
+
+## Update
+
+What is on a printed QR sticker cannot be changed: the country of a region, the digits of a camp, the number of a tent, and the
+place each of them belongs to. A wrong one is deleted and added again. A record that is still a sample on the screen is found
+in the backend by its place and number.
+
+| # | Record | Form | API | What can change | State |
+|---|---|---|---|---|---|
+| 1 | Region, camp | control panel | `PUT /regions/{id}`, `/camps/{id}` | The name of a region; how a camp number is written (2/156 for 21/56) | steps 1 to 3 done; the try on the live system is open |
+| 2 | Tent | control panel | `PUT /tents/{id}` | Use, size, pilgrims, status. What the form does not show stays as it is | steps 1 to 3 done; the try on the live system is open |
