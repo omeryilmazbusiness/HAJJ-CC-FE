@@ -1,5 +1,6 @@
 /** All QR codes of the camps by place, down to each thing in a tent: which exist, which do not, and where to create them. */
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import './qr.css';
 import { Stage } from '../../dc/Stage';
 import type { ShellProps } from '../../dc/types';
@@ -220,10 +221,39 @@ function Detail({ i, t, u, filter, w, onCreate, onPrint }: { u: Urgent; i: numbe
   );
 }
 
-/** The first sheet of the labels to be printed. */
-function PrintSheet({ codes, w, onClose, onPrint }: { codes: readonly number[]; w: Words; onClose: () => void; onPrint: () => void }) {
-  const box = useRef<HTMLDivElement>(null), pages = Math.ceil(codes.length / SHEET);
-  useLinks(codes.slice(0, SHEET).map(codeOf));
+/** The sticker itself: the QR, what it stands for and its code. */
+const Label = ({ i }: { i: number }) => { const n = nameOf(i); return (
+  <div className="ylb"><Qr code={codeOf(i)} /><div><span className="ylg"><BrandMark size={16} />HAJJ 360</span><b>{n[0]}</b><b dir="rtl">{n[1]}</b><code>{codeOf(i).replace('/', '\u200b/')}</code></div></div>
+); };
+/** More sheets than this would keep the browser busy for too long; the rest follows in the next part. */
+const MOST = 50 * SHEET;
+
+/** The labels to be printed: the first sheet of each part is shown, and the printer gets all of them. */
+function PrintSheet({ codes, w, onClose }: { codes: readonly number[]; w: Words; onClose: () => void }) {
+  const box = useRef<HTMLDivElement>(null), pages = Math.ceil(codes.length / SHEET), parts = Math.ceil(codes.length / MOST);
+  const [part, setPart] = useState(0), [step, setStep] = useState<'ready' | 'loading' | 'printing'>('ready'), [error, setError] = useState('');
+  const now = codes.slice(part * MOST, (part + 1) * MOST), first = part * (MOST / SHEET);
+  useLinks(now.slice(0, SHEET).map(codeOf));
+  const print = async () => {
+    setStep('loading'); setError('');
+    try {
+      const ask = now.map(codeOf).filter((c) => !links.has(c));
+      if (ask.length) (await linksOf(ask)).forEach((link, c) => links.set(c, link));
+      // A sticker without its QR must not reach the printer.
+      const without = ask.filter((c) => !links.has(c)).length;
+      if (without) { setError(w.T(`${w.n(without)} of these codes are no longer in use. Open the screen again.`, `${w.n(without)} من هذه الرموز لم تعد مستخدمة. افتح الشاشة مرة أخرى.`)); setStep('ready'); return; }
+      setStep('printing');
+    } catch (e) { setError(w.X(explain(e, ['The labels did not load. Try again.', 'لم يتم تحميل الملصقات. حاول مرة أخرى.']) as Text)); setStep('ready'); }
+  };
+  useEffect(() => {
+    if (step !== 'printing') return;
+    const done = () => { if (part + 1 < parts) { setPart(part + 1); setStep('ready'); } else onClose(); };
+    window.addEventListener('afterprint', done, { once: true });
+    // The sheets are on the page now; the fonts have to be there too.
+    void document.fonts.ready.then(() => window.print());
+    return () => window.removeEventListener('afterprint', done);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step]);
   useEffect(() => { const from = document.activeElement as HTMLElement | null; box.current?.focus(); return () => from?.focus?.(); }, []);
   const onKey = (e: React.KeyboardEvent) => {
     if (e.key === 'Escape') onClose();
@@ -238,12 +268,15 @@ function PrintSheet({ codes, w, onClose, onPrint }: { codes: readonly number[]; 
       <div className="yqp" ref={box} role="dialog" aria-modal="true" aria-label={w.T('Print labels', 'طباعة الملصقات')} tabIndex={-1}>
         <div className="yph"><h2>{w.T('Print labels', 'طباعة الملصقات')}</h2><span>{codes.length === 1 ? w.T('1 label', 'ملصق واحد') : w.T(`${w.n(codes.length)} labels on ${w.n(pages)} A4 ${pages === 1 ? 'sheet' : 'sheets'}`, `${w.n(codes.length)} ملصقًا، ${w.n(pages)} ورقة A4`)}</span><button type="button" aria-label={w.T('Close', 'إغلاق')} onClick={onClose}><GpmIcon name="close" size={22} /></button></div>
         <div className={`ysh${codes.length === 1 ? ' one' : ''}`} dir="ltr">
-          {codes.slice(0, SHEET).map((i) => { const n = nameOf(i); return (
-            <div key={i} className="ylb"><Qr code={codeOf(i)} /><div><span className="ylg"><BrandMark size={16} />HAJJ 360</span><b>{n[0]}</b><b dir="rtl">{n[1]}</b><code>{codeOf(i).replace('/', '\u200b/')}</code></div></div>
-          ); })}
+          {now.slice(0, SHEET).map((i) => <Label key={i} i={i} />)}
         </div>
-        <div className="ypf"><button type="button" onClick={onClose}>{w.T('Cancel', 'إلغاء')}</button><button type="button" className="ybt" onClick={onPrint}>{w.T('Print', 'طباعة')}</button></div>
+        <div className="ypf">
+          {error ? <p role="alert">{error}</p> : parts > 1 && <p>{w.T(`Part ${w.n(part + 1)} of ${w.n(parts)}: sheets ${w.n(first + 1)} to ${w.n(first + Math.ceil(now.length / SHEET))}`, `الجزء ${w.n(part + 1)} من ${w.n(parts)}: الأوراق ${w.n(first + 1)} إلى ${w.n(first + Math.ceil(now.length / SHEET))}`)}</p>}
+          <button type="button" onClick={onClose}>{w.T('Cancel', 'إلغاء')}</button><button type="button" className="ybt" disabled={step !== 'ready'} onClick={() => void print()}>{step === 'loading' ? w.T('Preparing', 'جارٍ التحضير') : w.T('Print', 'طباعة')}</button>
+        </div>
       </div>
+      {step === 'printing' && createPortal(
+        <div className="qr-paper" dir="ltr">{Array.from({ length: Math.ceil(now.length / SHEET) }, (_, p) => <section key={p}>{now.slice(p * SHEET, (p + 1) * SHEET).map((i) => <Label key={i} i={i} />)}</section>)}</div>, document.body)}
     </div>
   );
 }
@@ -368,7 +401,7 @@ function Codes(shell: ShellProps) {
             <Detail i={pick} t={t} u={u} filter={filter} w={w} onCreate={create} onPrint={(from, end, own) => setPrint(listed(from, end, true, own))} />
           </div>
         </main>
-        <Soft>{print && <PrintSheet codes={print} w={w} onClose={() => setPrint(null)} onPrint={() => { setPrint(null); setToast({ text: T('Nothing was printed yet: the page behind the QR still shows samples', 'لم تتم الطباعة بعد: الصفحة خلف رمز QR ما زالت تعرض أمثلة') }); }} />}</Soft>
+        <Soft>{print && <PrintSheet codes={print} w={w} onClose={() => setPrint(null)} />}</Soft>
       </div>
     </Stage>
   );

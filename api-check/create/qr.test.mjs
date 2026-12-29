@@ -105,6 +105,24 @@ test('everything is read again: what exists, since when, and the real link; also
   await ui.page.getByLabel('Search QR codes').fill('T035'); await ui.page.getByText('No codes match').first().waitFor();
 });
 
+test('the labels go to the printer with the real links, and not when they cannot be read', async () => {
+  const { page } = ui;
+  await page.evaluate(() => { window.print = () => { window.printed = document.querySelectorAll('.qr-paper section').length; }; });
+  await page.getByLabel('Search QR codes').fill(''); await look(T12);
+  const button = detail().getByRole('button', { name: /^Print \d+ labels/ }), n = Number(/\d+/.exec(await button.textContent())[0]);
+  await button.click();
+  await page.locator('.yqp .ylb path').first().waitFor();
+  await page.route('**/qr/labels?*', (r) => r.abort(), { times: 1 });
+  const print = page.locator('.yqp').getByRole('button', { name: 'Print', exact: true });
+  await print.click(); await page.locator('.yqp').getByRole('alert').filter({ hasText: 'No connection' }).waitFor();
+  assert.equal(await page.locator('.qr-paper').count(), 0);
+  await print.click(); await page.waitForFunction(() => window.printed);
+  assert.ok(n > 24, `${n} labels`);
+  assert.deepEqual([await page.evaluate(() => window.printed), await page.locator('.qr-paper .ylb svg[role=img]').count()], [Math.ceil(n / 24), n]);
+  if (process.env.SHOT) await page.pdf({ path: `${process.env.SHOT}.pdf`, preferCSSPageSize: true, printBackground: true });
+  await page.evaluate(() => window.dispatchEvent(new Event('afterprint'))); await page.locator('.yqp').waitFor({ state: 'detached' });
+});
+
 test('the backend itself refuses what is wrong or not allowed', async () => {
   const good = { kind: 'fan', local_code: 'FAN-09', name: 'Fan 09' };
   for (const [why, id, assets, who, status, code] of [
