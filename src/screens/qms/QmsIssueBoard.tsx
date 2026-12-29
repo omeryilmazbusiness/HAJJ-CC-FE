@@ -136,7 +136,7 @@ function Board() {
 
   const needle = q.trim().toLowerCase();
   const matches = (x: Issue) => groups.every(({ key }) => !filters[key] || valueOf(x, key) === filters[key])
-    && (!needle || [x.no, ...x.title, ...x.contractor?.n ?? [], ...x.category, ...ZONE[x.zone] ?? [], ...x.country, `camp ${x.camp} tent ${x.tent}`, place(x)].join(' ').toLowerCase().includes(needle));
+    && (!needle || [x.no, ...x.title, x.contractor?.name ?? '', ...x.category, ...ZONE[x.zone] ?? [], ...x.country, `camp ${x.camp} tent ${x.tent}`, place(x)].join(' ').toLowerCase().includes(needle));
   const found = issues.filter(matches);
   // The GPM works on these two groups only. Decided issues stay reachable through the log.
   const queue = (status: 'awaiting' | 'blocked') => found.filter((x) => x.status === status && (status === 'awaiting' || x.heldBy === 'gpm')).sort((a, b) => RANK[a.priority] - RANK[b.priority] || pendingSince(a) - pendingSince(b));

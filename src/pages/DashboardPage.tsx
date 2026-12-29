@@ -79,7 +79,7 @@ export function DashboardPage() {
   };
 
   // Whoever signs in next may see other issues, tasks and people.
-  useEffect(() => () => { void import('../screens/qms/issues').then((m) => m.forget()); void import('../screens/tasks/data').then((m) => m.forget()); }, []);
+  useEffect(() => () => { void import('../screens/qms/issues').then((m) => m.forget()); void import('../screens/tasks/data').then((m) => m.forget()); void import('../screens/contractor/firms').then((m) => m.forget()); void import('../screens/site/contractors').then((m) => m.forget()); }, []);
   useEffect(() => {
     document.title = t.dashboardTitle;
   }, [t.dashboardTitle]);

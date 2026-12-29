@@ -5,11 +5,11 @@ import { Stage } from '../dc/Stage';
 import type { ShellProps } from '../dc/types';
 import { GpmHeader } from '../shell/GpmHeader';
 import { Soft, Switch } from '../shell/Soft';
-import { CompanyLogo } from '../screens/contractor/logos';
+import { FirmLogo } from '../screens/contractor/logos';
 import { useIssues } from '../screens/qms/issues';
 import { PRIORITY, STATUS } from '../screens/qms/ui';
 import { MODES, SiteMapView, useSiteView } from '../screens/site/SiteMapView';
-import { firmsOfCamp } from '../screens/site/contractors';
+import { useCampFirms } from '../screens/site/contractors';
 import { TentDetail } from '../screens/site/TentDetail';
 import { CAMPS, COUNTRIES, SECTORS, SECTOR_NAMES, TENTS, areaOf, countIssues, countryOf, openIssues, words, type Words } from '../screens/site/data';
 import { Icon, tint, useDialog } from '../screens/site/ui';
@@ -74,7 +74,7 @@ function FaultPopup({ fault, contractor, w, onLocate, onClose }: { fault: Fault;
         <i className="bar" style={bar(limitColor(fault), used(fault))} />
         <section>
           <h3>{contractor.firm ? T('Responsible contractor', 'المقاول المسؤول') : T('Without a contractor', 'بلا مقاول')}</h3>
-          {contractor.firm && <div className="firm"><CompanyLogo id={contractor.firm.k} /><b>{X(contractor.firm.n)}</b></div>}
+          {contractor.firm && <div className="firm"><FirmLogo name={contractor.firm.name} /><b>{contractor.firm.name}</b></div>}
           <dl className="nums">
             {([[T('Issues', 'المشكلات'), contractor.faults.length], [T('Critical', 'حرجة'), contractor.critical], [T('Over the limit', 'تجاوزت المهلة'), late]] as const).map(([name, v]) => <div key={name}><dt>{name}</dt><dd>{N(v)}</dd></div>)}
           </dl>
@@ -159,7 +159,7 @@ export function Dashboard2(shell: ShellProps) {
   const tent = troubled.includes(filmed) ? filmed : troubled.includes(picked) ? picked : troubled[0] ?? -1;
   const fault = faults.find((f) => f.tent === tent);
   const turnTent = (by: number) => { setLeft(spot); setAt(shown); setPicked(troubled[(troubled.indexOf(tent) + by + troubled.length) % troubled.length]); };
-  const firms = useMemo(() => firmsOfCamp(shown, sector, issues), [shown, sector, issues]);
+  const { state: known, firms } = useCampFirms(shown, sector, issues);
   const facts: [string, string][] = [
     [T('Pilgrims', 'الحجاج'), n(CAMPS[shown].pilgrims)],
     [T('Official places', 'الأماكن الرسمية'), n(CAMPS[shown].official_capacity)],
@@ -260,7 +260,7 @@ export function Dashboard2(shell: ShellProps) {
                 {fault ? (
                   <button key={tent} type="button" className="issue" aria-haspopup="dialog" onClick={() => setOpenFault(fault.issue.id)}>
                     <span className="top"><strong>{w.tent(tent)}</strong><span className="pri" style={tint(PRIORITY[fault.issue.priority].c)}><i />{X(PRIORITY[fault.issue.priority].t)}</span></span>
-                    <span className="what">{X(fault.issue.title)}{fault.issue.contractor && <small>{X(fault.issue.contractor.n)}</small>}</span>
+                    <span className="what">{X(fault.issue.title)}{fault.issue.contractor && <small>{fault.issue.contractor.name}</small>}</span>
                     <i className="bar" style={bar(limitColor(fault), used(fault))} />
                     <span className="time"><span>{T('Elapsed', 'المنقضي')} <b>{span(w, fault.elapsed)}</b></span><span style={tint(limitColor(fault))}>{limitText(w, fault)}</span></span>
                   </button>
@@ -270,9 +270,10 @@ export function Dashboard2(shell: ShellProps) {
               <section className="cons" aria-label={T('Contractors of the camp', 'مقاولو المخيم')}>
                 <h3 style={tint(WARN)}>{T('Contractors', 'المقاولون')}<span className="cols"><i>{T('Tents', 'الخيام')}</i><i>{T('Issues', 'المشكلات')}</i></span></h3>
                 <ul tabIndex={0} aria-label={T('Contractors of the camp', 'مقاولو المخيم')}>
+                  {!firms.length && <li className="none" role="status">{known === 'loading' ? T('Loading…', 'جارٍ التحميل…') : known === 'failed' ? T('The contractors could not be loaded.', 'تعذّر تحميل المقاولين.') : T('No contractor works in this camp yet.', 'لا يعمل أي مقاول في هذا المخيم بعد.')}</li>}
                   {firms.map(({ firm, tents, issues: own }) => {
-                    const row = <><CompanyLogo id={firm.k} /><span className="nm"><b>{X(firm.n)}</b><small>{X(firm.spec)}</small></span><span className="n">{N(tents)}</span><span className={`n${own.length ? ' bad' : ' nil'}`}>{N(own.length)}</span></>;
-                    return <li key={firm.k}>{own.length ? <button type="button" className="crow" aria-haspopup="dialog" onClick={() => setOpenFault(own[0].id)}>{row}</button> : <div className="crow">{row}</div>}</li>;
+                    const row = <><FirmLogo name={firm.name} /><span className="nm"><b>{firm.name}</b><small>{firm.work}</small></span><span className="n">{N(tents)}</span><span className={`n${own.length ? ' bad' : ' nil'}`}>{N(own.length)}</span></>;
+                    return <li key={firm.id}>{own.length ? <button type="button" className="crow" aria-haspopup="dialog" onClick={() => setOpenFault(own[0].id)}>{row}</button> : <div className="crow">{row}</div>}</li>;
                   })}
                 </ul>
               </section>

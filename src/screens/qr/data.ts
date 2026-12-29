@@ -52,7 +52,7 @@ function contents(sector: number, camp: number, x: Places['tents'][number], use:
 }
 
 /* All codes in one row, each place followed by what is in it: the things of a tent stand right behind the tent, and so on. */
-interface Place { code: string; name: Text; use?: TentKind; like?: Tent }
+interface Place { code: string; /** Of a camp, in the backend. */ id?: string; name: Text; use?: TentKind; like?: Tent }
 let places: Place[] = [], refOf = new Int32Array(0);
 export let COUNT = 0, kindOf = new Uint8Array(0), parentOf = new Int32Array(0), endOf = new Int32Array(0);
 export let ROOTS: number[] = [];
@@ -83,7 +83,7 @@ export function build(world: Places, codes: Map<string, string>) {
       const land = COUNTRIES[REGION_CODES.indexOf(r.code)]?.name, regionCode = `${s.code}-${r.code}`;
       const region = put(1, sector, { code: regionCode, name: [r.name, land?.[0] === r.name ? land[1] : r.name] });
       for (const c of (camps.get(r.id) ?? []).sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }))) {
-        const campCode = `${regionCode}-C${two(c.number)}`, camp = put(2, region, { code: campCode, name: [`Camp ${c.name}`, `مخيم ${c.name}`] });
+        const campCode = `${regionCode}-C${two(c.number)}`, camp = put(2, region, { code: campCode, id: c.id, name: [`Camp ${c.name}`, `مخيم ${c.name}`] });
         for (const x of (tents.get(c.id) ?? []).sort((a, b) => a.number - b.number)) {
           const code = `${campCode}-T${three(x.number)}`, use = useOf(x), like = contents(at, c.number, x, use), tent = put(3, camp, { code, name: [`Tent ${three(x.number)}`, `خيمة ${three(x.number)}`], use, like }), count = new Map<number, number>();
           [...(like ? rowsOf(like) : []).map((l) => [l.key, l.count] as const), ['water_dispenser', DISPENSERS[use] ?? 0] as const].forEach(([key, n]) => { const k = BY_LINE.get(key); if (k !== undefined && n) count.set(k, (count.get(k) ?? 0) + n); });
@@ -107,6 +107,12 @@ export const childrenOf = (i: number) => { const out: number[] = []; for (let c 
 /** From the sector down to the code itself. */
 export const pathOf = (i: number) => { const out: number[] = []; for (let x = i; x >= 0; x = parentOf[x]) out.unshift(x); return out; };
 
+/** The camp and the number of the tent that a thing or a tent is in. */
+export function tentAt(i: number): { camp: string; number: number } | undefined {
+  let at = i;
+  while (kindOf[at] > 3) at = parentOf[at];
+  return kindOf[at] === 3 ? { camp: places[refOf[parentOf[at]]].id!, number: Number(places[refOf[at]].code.split('-T')[1]) } : undefined;
+}
 export const codeOf = (i: number): string => (kindOf[i] < PLACES ? places[refOf[i]].code : `${codeOf(parentOf[i])}/${KINDS[kindOf[i]].code}-${two(refOf[i])}`);
 export const nameOf = (i: number): Text => {
   if (kindOf[i] < PLACES) return places[refOf[i]].name;

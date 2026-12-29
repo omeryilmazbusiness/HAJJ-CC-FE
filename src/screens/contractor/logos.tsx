@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { CTR, GROUPS } from './roster';
 
 /** Placeholder company marks, keyed by contractor. Replace an entry with an <image> once the real logo file exists. */
 const MARKS: Record<string, [string, ReactNode]> = {
@@ -21,4 +22,12 @@ export const hasLogo = (id: string) => id in MARKS;
 export function CompanyLogo({ id }: { id: string }) {
   const [color, mark] = MARKS[id];
   return <svg className="clg" viewBox="0 0 64 64" fill={color} aria-hidden="true">{mark}</svg>;
+}
+
+const KEY = new Map(CTR.map((c) => [c.n[0], c.k]));
+/** The mark of a firm by its name; one without a mark gets its first letters. The backend keeps no logos. */
+export function FirmLogo({ name }: { name: string }) {
+  const id = KEY.get(name), words = name.replace(/\bAl[- ]/g, '').split(/\s+/).filter(Boolean);
+  if (id) return <CompanyLogo id={id} />;
+  return <svg className="clg" viewBox="0 0 64 64" fill={GROUPS[0][2]} aria-hidden="true"><text x="32" y="43" textAnchor="middle" fontSize="30" fontWeight="600" fontFamily="inherit">{((words[0]?.[0] ?? '') + (words[1]?.[0] ?? '')).toUpperCase()}</text></svg>;
 }
