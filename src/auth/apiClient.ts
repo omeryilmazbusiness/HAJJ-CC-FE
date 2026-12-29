@@ -249,6 +249,13 @@ export function assertAuthorizedGpmProfile(profile: UserProfile): void {
   }
 }
 
+export type SupportTopic = 'problem' | 'question' | 'idea' | 'account';
+
+/** Resolves once the mail to the support team was accepted. The same id is delivered only once. */
+export function sendSupportMessage(body: { id: string; topic: SupportTopic; message: string; screen: string }): Promise<void> {
+  return authenticatedRequest<void>('/api/v1/support/messages', { method: 'POST', body });
+}
+
 export const authApi = {
   async login(params: {
     identifier: string;
