@@ -163,5 +163,5 @@ function Frame({ children }: { children: ReactNode }) {
 
 export function ScanPage({ token, kind }: { token: string; /** Picked on the page of a tent. */ kind?: string }) {
   const item = itemOf(token, kind), tent = kind ? undefined : tentOf(token);
-  return <LocaleProvider fallback={navigator.language.startsWith('ar') ? 'ar' : 'en'}><Frame>{item ? <Scan item={item} /> : tent ? <InTent token={token} tent={tent} /> : <Unknown />}</Frame></LocaleProvider>;
+  return <LocaleProvider fallback="ar" storageKey="hajj360_scan_locale"><Frame>{item ? <Scan item={item} /> : tent ? <InTent token={token} tent={tent} /> : <Unknown />}</Frame></LocaleProvider>;
 }
