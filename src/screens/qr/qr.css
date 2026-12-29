@@ -226,3 +226,4 @@
 .sc-qr .one .ylg{margin-bottom:6px;font-size:12px}
 .sc-qr .ypf{display:flex;align-items:center;justify-content:flex-end;gap:28px;font-size:15px;font-weight:600;color:#A3B1C6}
 @media (prefers-reduced-motion:reduce){.sc-qr main *{animation:none!important;transition:none!important}}
+.sc-qr .ywt{flex:1;display:grid;place-content:center;justify-items:center;gap:20px;min-height:70vh;text-align:center;font-size:18px;color:#E2E8F0}

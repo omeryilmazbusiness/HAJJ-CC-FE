@@ -1,6 +1,6 @@
-/** A QR code of version 5, error correction M: 37 x 37 squares for a link of up to 84 letters. Returns the dark squares as one path. */
-export const SIZE = 37;
-const DATA = 86, BLOCKS = 2, PER = 43, EC = 24;
+/** A QR code of version 6, error correction M: 41 x 41 squares for a link of up to 106 letters. Returns the dark squares as one path. */
+export const SIZE = 41;
+const DATA = 108, BLOCKS = 4, PER = 27, EC = 16;
 
 const EXP = new Uint8Array(512), LOG = new Uint8Array(256);
 for (let i = 0, x = 1; i < 255; i++) { EXP[i] = EXP[i + 255] = x; LOG[x] = i; x = x & 128 ? (x << 1) ^ 285 : x << 1; }
@@ -28,7 +28,7 @@ export function qrPath(text: string): string {
 
   const m = Array.from({ length: SIZE }, () => new Int8Array(SIZE).fill(-1)), set = (x: number, y: number, v: boolean | number) => { if (x >= 0 && y >= 0 && x < SIZE && y < SIZE) m[y][x] = v ? 1 : 0; };
   for (const [cx, cy] of [[3, 3], [SIZE - 4, 3], [3, SIZE - 4]]) for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) { const r = Math.max(Math.abs(dx), Math.abs(dy)); set(cx + dx, cy + dy, r !== 2 && r !== 4); }
-  for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) set(30 + dx, 30 + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1);
+  for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) set(SIZE - 7 + dx, SIZE - 7 + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1);
   for (let i = 8; i < SIZE - 8; i++) { set(i, 6, i % 2 === 0); set(6, i, i % 2 === 0); }
   // Error correction M (00) with mask 0.
   const format = 0b101010000010010, f = (i: number) => (format >> i) & 1;

@@ -43,10 +43,6 @@ in progress, and blocked issues as acknowledged, because the backend has no Bloc
 Not loaded: ready issues, reminders,
 progress percentages, scores and videos, which have no place in the backend, and the 24 tents without a camp.
 
-`npm run qr:load` makes the QR codes that the QR screen shows as created: of sectors, regions, camps and tents, then of the things
-in the tents, one call per tent. It needs the places and tents first, can be repeated, and stops when the backend has no public
-address for the codes: a code holds its address for good, so a new address means printing again.
-
 ## Adding one
 
 1. `src/api/`: the call. `src/api/problems.ts`: the refusals, in English and Arabic.
@@ -66,7 +62,7 @@ In the order of dependency: nothing can be stored before the place it belongs to
 | 4 | Contractor | control panel | `POST /contractors` with `profile` | Nothing: name and profile go in one call, all or none | steps 1 to 3 done; the try on the live system is open |
 | 5 | User | control panel | `POST /users` | An Amir leads a tent, so the form now asks for it. The task profile and the quick start still add people as samples | steps 1 to 3 done; the try on the live system is open |
 | 6 | Task | control panel | `POST /tasks` | The first task with a time limit makes its SLA profile ("24 h"); Arabic text is not kept | steps 1 to 3 done; the try on the live system is open |
-| 7 | QR codes | QR screen | `POST /tents/{id}/qr/ensure`, `/tents/{id}/assets/import`, `/qr/labels` | No "printed" state. The picture and the address on a label are samples until reading comes, so labels are not to be printed yet; what exists already is skipped | steps 1 to 3 done; the try on the live system is open |
+| 7 | QR codes | QR screen | `POST /tents/{id}/qr/ensure`, `/tents/{id}/assets/import`, `/qr/labels` | No "printed" state. What exists already is skipped | steps 1 to 3 done; the try on the live system is open |
 | 8 | Ready issues | QMS board | `POST /qms/ready-issues` (new) | The lists that the screens start with are samples and are not in the backend; the scan page does not read them yet | steps 1 to 3 done; the try on the live system is open |
 
 Announcements and SLA profiles have an API but no form. The support message is already connected.
@@ -107,6 +103,7 @@ The screens stop showing samples, one after the other. A screen that has not bee
 | # | Screen | API | What is different | State |
 |---|---|---|---|---|
 | 1 | Control panel | `GET /tents/brief` (new: all tents in one answer) and the lists of sectors, regions, camps, users, contractors, tasks and time limits | Read each time the panel opens. Not in the lists: finished and cancelled tasks, deleted people, the accounts of the head office and places outside Arafat and Mina. Arabic names are only known for what the samples had | steps 1 to 3 done; the try on the live system is open |
+| 2 | QR screen | `GET /qr/codes` (new: all codes in one answer), `GET /qr/labels?code=` (new) | The places and the codes that exist, with their day and the real link in the picture. How many things a tent needs still comes from the catalogue; a tent that is not in there gets what one of the same use and size has. Printing waits for the scan page | steps 1 to 3 done; the try on the live system is open |
 
 Every record now goes by its id, so the forms no longer look for samples in the backend. Kitchens and dining tents are one kind in the
 backend; what stands in them (`seating_or_sleeping_type`) or the model of the catalogue tells them apart.
