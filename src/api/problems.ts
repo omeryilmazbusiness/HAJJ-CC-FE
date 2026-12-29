@@ -19,6 +19,9 @@ const SAID: Record<string, Text> = {
   // The form checks everything else, so what is left is a number that another person has used meanwhile.
   tent_import_invalid: ['None of these tents was added, because some of the numbers are already taken in this camp.', 'لم تُضف أي خيمة، لأن بعض هذه الأرقام مستخدم في هذا المخيم.'],
   camp_not_found: ['This camp no longer exists.', 'لم يعد هذا المخيم موجودًا.'],
+  contractor_name_taken: ['There is already a contractor with this name.', 'يوجد مقاول بهذا الاسم.'],
+  contractor_invalid: ['The backend did not accept this company name.', 'لم يُقبل اسم الشركة.'],
+  contractor_profile_invalid: ['The backend did not accept these values. Check the email address and the length of the texts.', 'لم تُقبل هذه القيم. تحقق من البريد الإلكتروني وطول النصوص.'],
   season_closed: ['The season is closed.', 'الموسم مغلق.'],
   region_not_found: ['This region no longer exists.', 'لم تعد هذه المنطقة موجودة.'],
   permission_denied: ['Your account may not do this.', 'لا يملك حسابك صلاحية لذلك.'],

@@ -7,7 +7,7 @@ import { call, signIn } from './people.mjs';
 
 const quote = (s) => `'${String(s).replaceAll("'", "''")}'`;
 
-/** @param x table, path: where the record lives; id; row: its expected columns; seen: the expected answer of the API; by: who made it; other: somebody of another company */
+/** @param x table, path: where the record lives; id; row: its expected columns; seen: the expected answer of the API; by: who made it; also: other actions that belong to the same record; other: somebody of another company */
 export async function verifyCreated({ api, sql }, x) {
   const row = JSON.parse(await sql(`SELECT row_to_json(t) FROM ${x.table} t WHERE id = ${quote(x.id)}`) || 'null');
   assert.ok(row, 'the record is in the database');
@@ -22,5 +22,5 @@ export async function verifyCreated({ api, sql }, x) {
   assert.equal(foreign.status, 404, 'another company cannot see it');
 
   const log = JSON.parse(await sql(`SELECT coalesce(json_agg(json_build_object('action', action, 'actor', actor_id)), '[]') FROM audit_log WHERE entity_id = ${quote(x.id)}`));
-  assert.deepEqual(log, [{ action: x.action, actor: x.by.id }], 'the audit log says who made it, once');
+  assert.deepEqual(log.map((l) => `${l.action} ${l.actor}`).sort(), [x.action, ...(x.also ?? [])].map((action) => `${action} ${x.by.id}`).sort(), 'the audit log says who made it, once');
 }

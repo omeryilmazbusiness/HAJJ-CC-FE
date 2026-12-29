@@ -1,4 +1,5 @@
 /** Which records of the control panel the backend keeps. A kind that is not listed here is still MOCK and lasts until a reload. */
+import { createContractor } from '../../api/contractors';
 import { createCamp, createRegion, createTents } from '../../api/places';
 import type { NewTent } from '../../api/places';
 import { byId, type Kind, type Rec, type Store } from './data';
@@ -12,4 +13,5 @@ export const CREATE: Partial<Record<Kind, (recs: Rec[], store: Store) => Promise
     const ids = await createTents({ sector: camp.sector, region: { country: region.code, name: region.name }, number: camp.name }, recs.map((r) => ({ number: Number(r.name), name: r.name, use: r.kind as NewTent['use'], places: Number(r.cap), status: r.state as NewTent['status'], width, length })));
     return recs.map((r) => ({ ...r, id: ids.get(Number(r.name)) ?? r.id }));
   },
+  contractor: async ([r]) => { const made = await createContractor({ name: r.name, group: Number(r.group), work: r.work ?? '', licence: r.lic ?? '', contact: r.contact, phone: r.phone, email: r.email ?? '' }); return [{ id: made.id, name: made.name }]; },
 };

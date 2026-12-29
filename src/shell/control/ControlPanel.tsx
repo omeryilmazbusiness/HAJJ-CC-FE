@@ -1,6 +1,6 @@
 /** The control panel behind the HAJJ 360 mark: four widgets, and in each of them the list, the form and the removal of its records. */
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { CompanyLogo } from '../../screens/contractor/logos';
+import { CompanyLogo, hasLogo } from '../../screens/contractor/logos';
 import { FLAG_URL } from '../../dashboard/assets';
 import { explain } from '../../api/problems';
 import { GpmIcon, type IconName } from '../icons';
@@ -280,10 +280,10 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
   const rows = (): { n: number; body: ReactNode } => {
     if (kind === 'user') { const l = find(store.user, placeOf); return { n: l.length, body: sections({ by: ROLES, l: l, k: 'role', each: (r) => row({ k: 'user', r: r, lead: <span className="cp-ini">{name(r).split(' ').map((w) => w.replace(/^(Al-|ال)/, '')[0]).slice(0, 2).join(ar ? ' ' : '')}</span>, sub: r.role === 'gm' ? sectorName(r.sector) : placeOf(r), end: r.on === '0' ? T('Off', 'موقوف') : null }) }) }; }
     if (kind === 'task') { const l = find(store.task, placeOf, (r) => name(byId(store.user, r.who))); return { n: l.length, body: sections({ by: TYPES, l: l, k: 'type', each: (r) => row({ k: 'task', r: r, lead: <i className="cp-dot" style={tint(opt(PRIOS, r.prio)?.c)} title={t(opt(PRIOS, r.prio)?.n ?? ['', ''])} />, sub: [name(byId(store.user, r.who)) || T('Nobody yet', 'لا أحد بعد'), r.camp ? campName(r.camp) : sectorName(r.sector)].join(' · '), end: t(opt(LIMITS, r.limit)?.n ?? ['', '']) }) }) }; }
-    if (kind === 'contractor') { const l = find(store.contractor, (r) => r.work, (r) => r.contact); return { n: l.length, body: sections({ by: GROUP_OPTS, l: l, k: 'group', each: (r) => row({ k: 'contractor', r: r, lead: r.id.startsWith('new') ? <span className="cp-ini">{r.name[0]}</span> : <span className="cp-logo"><CompanyLogo id={r.id} /></span>, sub: (ar && r.workAr) || r.work, end: r.on === '0' ? T('Inactive', 'غير نشط') : null }) }) }; }
+    if (kind === 'contractor') { const l = find(store.contractor, (r) => r.work, (r) => r.contact); return { n: l.length, body: sections({ by: GROUP_OPTS, l: l, k: 'group', each: (r) => row({ k: 'contractor', r: r, lead: !hasLogo(r.id) ? <span className="cp-ini">{r.name[0]}</span> : <span className="cp-logo"><CompanyLogo id={r.id} /></span>, sub: (ar && r.workAr) || r.work, end: r.on === '0' ? T('Inactive', 'غير نشط') : null }) }) }; }
     if (kind === 'region') { const l = find(store.region.filter((r) => r.sector === filter.sector)); return { n: l.length, body: <ul>{l.map((r) => row({ k: 'region', r: r, lead: <Flag code={r.code} />, end: T(`${inside(store, 'region', r.id)} camps`, `${D(inside(store, 'region', r.id))} مخيم`) }))}</ul> }; }
     if (kind === 'camp') { const l = find(store.camp.filter((r) => r.region === filter.region)); return { n: l.length, body: <ul>{l.map((r) => row({ k: 'camp', r: r, lead: <span className="cp-ini"><GpmIcon name="mina" size={20} /></span>, end: T(`${inside(store, 'camp', r.id)} tents`, `${D(inside(store, 'camp', r.id))} خيمة`) }))}</ul> }; }
-    const l = find(store.tent.filter((r) => r.camp === filter.camp), (r) => r.kind).sort((a, b) => +b.id.startsWith('new') - +a.id.startsWith('new') || +a.name - +b.name);
+    const l = find(store.tent.filter((r) => r.camp === filter.camp), (r) => r.kind).sort((a, b) => +a.id.includes(':') - +b.id.includes(':') || +a.name - +b.name);
     return { n: l.length, body: <ul>{l.map((r) => { const o = opt(TENT_KINDS, r.kind); return row({ k: 'tent', r: r, lead: <i className="cp-dot" style={tint(o?.c)} />, sub: [o && t(o.n), D(r.size)].filter(Boolean).join(' · '), end: +r.cap ? T(`${r.cap} pilgrims`, `${D(r.cap)} حاجًا`) : null }); })}</ul> };
   };
   const sift = (k: string) => (v: string) => setFilter((f) => {
