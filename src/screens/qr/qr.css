@@ -224,6 +224,28 @@
 .sc-qr .one .ylb b{font-size:20px;line-height:27px;white-space:normal}
 .sc-qr .one .ylb code{margin-top:8px;font-size:15px;line-height:19px}
 .sc-qr .one .ylg{margin-bottom:6px;font-size:12px}
+.sc-qr .ypf p{margin-inline-end:auto;font-weight:500}
+.sc-qr .ypf p[role=alert]{color:#FDA4AF}
 .sc-qr .ypf{display:flex;align-items:center;justify-content:flex-end;gap:28px;font-size:15px;font-weight:600;color:#A3B1C6}
 @media (prefers-reduced-motion:reduce){.sc-qr main *{animation:none!important;transition:none!important}}
 .sc-qr .ywt{flex:1;display:grid;place-content:center;justify-items:center;gap:20px;min-height:70vh;text-align:center;font-size:18px;color:#E2E8F0}
+
+/* the paper: A4, 3 by 8 labels of 64 by 34 mm */
+.qr-paper{display:none}
+@media print{
+  @page{size:A4;margin:0}
+  html,body{height:auto!important;overflow:visible!important;background:#fff!important}
+  body:has(.qr-paper)>:not(.qr-paper){display:none!important}
+  .qr-paper{display:block;color:#000}
+  .qr-paper section{display:grid;grid-template:repeat(8,34mm)/repeat(3,64mm);width:192mm;height:272mm;margin:12.5mm 9mm 0;break-after:page;break-inside:avoid}
+  .qr-paper section:last-child{break-after:auto}
+  .qr-paper .ylb{display:flex;align-items:center;gap:2mm;min-width:0;padding:1.5mm;border:dashed #B8C0CA;border-width:0 .2mm .2mm 0;overflow:hidden}
+  .qr-paper .ylb>svg{flex:none;width:30mm;height:30mm}
+  .qr-paper .ylb>div{flex:1;min-width:0}
+  .qr-paper .ylb b{display:block;overflow:hidden;font-size:8.5pt;line-height:11pt;font-weight:700;text-align:left}
+  .qr-paper .ylb b[dir]{font-family:'Noto Sans Arabic',sans-serif;font-weight:600}
+  .qr-paper .ylb code{display:block;margin-top:1mm;font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-size:7pt;line-height:9pt;font-weight:500;overflow-wrap:anywhere}
+  .qr-paper .ylg{display:flex;align-items:center;gap:1mm;font-size:6pt;line-height:9pt;font-weight:700;letter-spacing:.08em}
+  .qr-paper .ylg svg{width:3.5mm;height:3.5mm}
+  .qr-paper .ylg svg path{stroke:#000}
+}
