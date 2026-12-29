@@ -81,3 +81,7 @@ in the backend by its place and number.
 |---|---|---|---|---|---|
 | 1 | Region, camp | control panel | `PUT /regions/{id}`, `/camps/{id}` | The name of a region; how a camp number is written (2/156 for 21/56) | steps 1 to 3 done; the try on the live system is open |
 | 2 | Tent | control panel | `PUT /tents/{id}` | Use, size, pilgrims, status. What the form does not show stays as it is | steps 1 to 3 done; the try on the live system is open |
+| 3 | Contractor | control panel | `PUT /contractors/{id}`, `/contractors/{id}/profile` | Everything on the form. The name goes first, because it can be refused | steps 1 to 3 done; the try on the live system is open |
+| 4 | User | control panel | `PUT /users/{id}`, `/users/{id}/assignments`, `/enable`, `/disable` | Everything on the form. The new place is given before the old one is taken away. Somebody who works in several places is refused | steps 1 to 3 done; the try on the live system is open |
+| 5 | Task | control panel, task profile | none for the text, priority, limit and place; only `/assign` | An API is missing | open |
+| 6 | Ready issues | QMS | none | An API is missing | open |

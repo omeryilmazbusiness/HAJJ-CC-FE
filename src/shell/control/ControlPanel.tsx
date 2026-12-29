@@ -128,8 +128,8 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
   /** How many tents are added at once. */
   const many = kind === 'tent' && !view.id ? Math.max(1, +draft.count || 1) : 1;
   const deep = draft.role === 'gm' ? 0 : draft.role === 'sup' ? 1 : 2;
-  /** An Amir leads one tent. The samples only know the camp, so it is asked for new people only. */
-  const leads = kind === 'user' && !view.id && draft.role === 'am';
+  /** An Amir leads one tent. The samples only know the camp, so for them it is asked when they get another place. */
+  const leads = kind === 'user' && draft.role === 'am' && (() => { const old = byId(store.user, view.id ?? ''); return !old || !!old.tent || old.role !== 'am' || old.camp !== draft.camp; })();
   const NEEDS: Record<Kind, string[]> = {
     user: ['name', 'phone', 'role', ...(draft.role ? ['sector', 'region', 'camp'].slice(0, deep + 1) : []), ...(leads ? ['tent'] : [])],
     task: ['name', 'type', 'sector'], region: ['name', 'code', 'sector'], camp: ['name', 'region'], tent: ['camp', 'name', 'kind'], contractor: ['name', 'group', 'contact', 'phone'],
@@ -140,7 +140,7 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
     if (!v) return !NEEDS[kind].includes(k) ? null : k === 'role' ? ['Choose a role', 'اختر دورًا'] : k === 'type' ? ['Choose a type', 'اختر نوعًا'] : k === 'group' ? ['Choose a group', 'اختر مجموعة'] : ['Fill this in', 'هذا الحقل مطلوب'];
     if (k === 'phone' && !/^\+?[\d ()-]*$/.test(v)) return ['Digits only', 'أرقام فقط'];
     if (k === 'phone' && v.replace(/\D/g, '').length < 7) return ['This number is too short', 'هذا الرقم قصير جدًا'];
-    if (kind === 'user' && k === 'phone' && !view.id && !/^(\+|00)[1-9]/.test(v)) return ['Start with the country code, such as +966', 'ابدأ برمز الدولة، مثل ‎+966'];
+    if (kind === 'user' && k === 'phone' && !/^(\+|00)[1-9]/.test(v)) return ['Start with the country code, such as +966', 'ابدأ برمز الدولة، مثل ‎+966'];
     if (k === 'email' && !/^\S+@\S+\.\S+$/.test(v)) return ['This is not an email address', 'هذا ليس بريدًا إلكترونيًا'];
     if (k === 'code' && !/^[A-Z]{2}$/.test(v)) return ['Two letters, such as TR', 'حرفان لاتينيان مثل TR'];
     if (k === 'code' && others.some((r) => r.sector === draft.sector && r.code === v)) return ['This sector already has this country', 'هذه الدولة موجودة في هذا القطاع'];
