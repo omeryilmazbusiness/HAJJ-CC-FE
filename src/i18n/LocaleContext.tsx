@@ -19,7 +19,7 @@ interface LocaleContextValue {
 
 const LocaleContext = createContext<LocaleContextValue | null>(null);
 
-function getInitialLocale(): Locale {
+function getInitialLocale(fallback: Locale): Locale {
   try {
     const saved = window.localStorage.getItem(LOCALE_STORAGE_KEY);
     if (saved === 'en' || saved === 'ar') {
@@ -28,11 +28,11 @@ function getInitialLocale(): Locale {
   } catch {
     // Ignore storage restrictions
   }
-  return 'en';
+  return fallback;
 }
 
-export function LocaleProvider({ children }: { children: ReactNode }) {
-  const [locale, setLocale] = useState<Locale>(getInitialLocale);
+export function LocaleProvider({ children, fallback = 'en' }: { children: ReactNode; /** Language until the person has chosen one. */ fallback?: Locale }) {
+  const [locale, setLocale] = useState<Locale>(() => getInitialLocale(fallback));
   const isRtl = locale === 'ar';
   const t = TRANSLATIONS[locale];
 
