@@ -198,7 +198,7 @@ export function GpmHeader({
         </div>
       </div>
       {panel && <Suspense><ControlPanel open={menu === 'panel'} lang={lang} onClose={() => setMenu(null)} /></Suspense>}
-      {gear && <Suspense><SettingsPanel open={menu === 'settings'} onClose={() => setMenu(null)} onWelcome={onWelcome} signingOut={signingOut} onSignOut={onSignOut} /></Suspense>}
+      {gear && <Suspense><SettingsPanel open={menu === 'settings'} active={active} onClose={() => setMenu(null)} onWelcome={onWelcome} signingOut={signingOut} onSignOut={onSignOut} /></Suspense>}
     </header>
   );
 }

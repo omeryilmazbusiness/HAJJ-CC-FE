@@ -12,19 +12,20 @@ import { GpmIcon, type IconName } from '../icons';
 import { Soft } from '../Soft';
 import type { HeaderScreen } from '../GpmHeader';
 import { CodeGuide } from './CodeGuide';
+import { Support } from './Support';
 import { change, keyOfAi, reset, setKeyOfAi, useSettings } from './store';
 import '../control/controlPanel.css';
 import './settings.css';
 
 type Text = readonly [string, string];
-export type Section = 'profile' | 'security' | 'display' | 'start' | 'notify' | 'company' | 'times' | 'ai' | 'code' | 'about';
+export type Section = 'profile' | 'security' | 'display' | 'start' | 'notify' | 'company' | 'times' | 'ai' | 'support' | 'code' | 'about';
 interface Choice<K> { k: K; n: Text; sub?: string; c?: string }
 
 const LIST: { name: Text; items: { k: Section; icon: IconName; n: Text }[] }[] = [
   { name: ['Account', 'الحساب'], items: [{ k: 'profile', icon: 'person', n: ['Profile', 'الملف الشخصي'] }, { k: 'security', icon: 'imtithal', n: ['Password and sign-in', 'كلمة المرور والدخول'] }] },
   { name: ['Application', 'التطبيق'], items: [{ k: 'display', icon: 'screen', n: ['Language and display', 'اللغة والعرض'] }, { k: 'start', icon: 'start', n: ['After sign-in', 'بعد تسجيل الدخول'] }, { k: 'notify', icon: 'bell', n: ['Notifications', 'الإشعارات'] }] },
   { name: ['Operation', 'التشغيل'], items: [{ k: 'company', icon: 'company', n: ['Company and season', 'الشركة والموسم'] }, { k: 'times', icon: 'sla', n: ['Response times', 'أوقات الاستجابة'] }, { k: 'ai', icon: 'spark', n: ['Artificial intelligence', 'الذكاء الاصطناعي'] }] },
-  { name: ['Help', 'المساعدة'], items: [{ k: 'code', icon: 'code', n: ['Code guide', 'دليل الرموز'] }, { k: 'about', icon: 'info', n: ['About', 'حول التطبيق'] }] },
+  { name: ['Help', 'المساعدة'], items: [{ k: 'support', icon: 'support', n: ['Support', 'الدعم'] }, { k: 'code', icon: 'code', n: ['Code guide', 'دليل الرموز'] }, { k: 'about', icon: 'info', n: ['About', 'حول التطبيق'] }] },
 ];
 const ALL = LIST.flatMap((g) => g.items);
 const SCREENS: Choice<HeaderScreen>[] = [
@@ -52,9 +53,9 @@ async function shrink(file: File): Promise<string> {
   } finally { URL.revokeObjectURL(url); }
 }
 
-export interface SettingsPanelProps { open: boolean; onClose: () => void; onWelcome?: () => void; signingOut: boolean; onSignOut: (all: boolean) => void }
+export interface SettingsPanelProps { open: boolean; active: HeaderScreen; onClose: () => void; onWelcome?: () => void; signingOut: boolean; onSignOut: (all: boolean) => void }
 
-export function SettingsPanel({ open, onClose, onWelcome, signingOut, onSignOut }: SettingsPanelProps) {
+export function SettingsPanel({ open, active, onClose, onWelcome, signingOut, onSignOut }: SettingsPanelProps) {
   const { locale, setLocale, t: words } = useLocale(), { user, completePasswordChange } = useAuth(), s = useSettings();
   const ar = locale === 'ar', T = (en: string, a: string) => (ar ? a : en), t = (x: Text) => x[ar ? 1 : 0], D = (x: string | number) => (ar ? arDigits(String(x)) : String(x));
   /** The second tab stays when the list is in front again. */
@@ -114,6 +115,7 @@ export function SettingsPanel({ open, onClose, onWelcome, signingOut, onSignOut 
     company: [(ar && setup.ar) || setup.en, T(`${setup.year} AH`, `${D(setup.year)} هـ`)].filter(Boolean).join(' · '),
     times: T(`Critical in ${s.limits.Critical} h`, `الحرجة خلال ${D(s.limits.Critical)} س`),
     ai: model,
+    support: T('Write to us, day or night', 'راسلنا ليلًا أو نهارًا'),
     code: T('What the code under a QR means', 'معنى الرمز المطبوع أسفل QR'),
     about: T('Version and connection', 'الإصدار والاتصال'),
   };
@@ -172,6 +174,7 @@ export function SettingsPanel({ open, onClose, onWelcome, signingOut, onSignOut 
         <Secret key="k" label={T('API key', 'مفتاح API')} hint={T('Paste your key', 'الصق مفتاحك')} />)}
       {Note(T('Sample: the key is neither checked, stored nor sent. It is gone when the page closes.', 'نموذج: لا يُفحص المفتاح ولا يُخزّن ولا يُرسل، ويزول عند إغلاق الصفحة.'))}
     </>; },
+    support: () => <Support ar={ar} user={user?.id ?? ''} contact={user?.email ?? user?.phone ?? null} screen={SCREENS.find((x) => x.k === active)!.n[0]} />,
     code: () => <CodeGuide ar={ar} />,
     about: () => <>
       <Connection T={T} D={D} Line={Line} ar={ar} />

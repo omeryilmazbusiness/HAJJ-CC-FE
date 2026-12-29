@@ -118,3 +118,19 @@ header.gph .cg-note p{padding-top:8px;line-height:22px;color:#CFDAE7;text-wrap:p
 /* A name in the other script stays on the side of the other values. */
 header.gph .cp-set .cp-lr input{text-align:left}
 header.gph.gh-ar .cp-set .cp-lr input{text-align:right}
+
+/* support */
+header.gph .cp-set :is(.su-head,.su-done h3){padding-top:18px;font-size:24px;line-height:32px;font-weight:600;color:#F8FAFC}
+header.gph .cp-set .su-open{display:flex;align-items:center;gap:10px;padding-top:4px;--c:#34D399;color:#CFDAE7}
+header.gph .su-topics{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding-top:18px}
+header.gph .cp-set .su-topics button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;height:88px;font-size:15px;font-weight:500;text-align:center;color:var(--mut)}
+header.gph .cp-set .su-topics button:hover{color:#E2E8F0}
+header.gph .cp-set .su-topics button[aria-pressed=true]{color:#fff;font-weight:600;background:radial-gradient(60% 60% at 50% 100%,rgba(56,189,248,.32),transparent);box-shadow:inset 0 -2px 0 #38BDF8}
+header.gph .su-topics button[aria-pressed=true] svg{color:#7DD3FC;filter:drop-shadow(0 0 9px rgba(56,189,248,.6))}
+header.gph .su-text{display:block;padding-top:24px;background:linear-gradient(90deg,#38BDF8,rgba(56,189,248,.1)) 0 100%/100% 2px no-repeat;cursor:text}
+header.gph .su-text span{display:block;font-size:14px;line-height:20px;color:var(--mut)}
+header.gph .cp-set .su-text textarea{display:block;width:100%;height:220px;padding:8px 0 12px;resize:none;font-size:17px;line-height:26px}
+header.gph .cp-set .su-count{padding-top:8px;font-size:13px;line-height:18px;text-align:end;color:var(--mut)}
+header.gph .su-done{padding-top:110px;text-align:center}
+header.gph .su-done>span{display:inline-flex;align-items:center;justify-content:center;width:112px;height:112px;border-radius:50%;background:radial-gradient(circle,rgba(52,211,153,.34),transparent 70%);color:#6EE7B7}
+header.gph .cp-set .su-done p{padding:6px 0 14px;color:#CFDAE7}
