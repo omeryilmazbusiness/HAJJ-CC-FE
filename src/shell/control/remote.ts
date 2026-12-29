@@ -1,11 +1,18 @@
 /** Which records of the control panel the backend keeps. A kind that is not listed here is still MOCK and lasts until a reload. */
 import { createContractor } from '../../api/contractors';
+import { createUser, type RoleKey } from '../../api/users';
 import { createCamp, createRegion, createTents } from '../../api/places';
 import type { NewTent } from '../../api/places';
 import { byId, type Kind, type Rec, type Store } from './data';
 
 /** Stores the records of one form, all or none, and returns what the backend decided, first of all their ids. Only tents come several at once. */
+/** Beside the fields of the record, `password` is the first password of a new person: to be shown once, never kept in the store. */
 export const CREATE: Partial<Record<Kind, (recs: Rec[], store: Store) => Promise<Rec[]>>> = {
+  user: async ([r], store) => {
+    const region = byId(store.region, r.region), camp = byId(store.camp, r.camp), tent = byId(store.tent, r.tent);
+    const made = await createUser({ name: r.name, phone: r.phone, email: r.email ?? '', role: r.role as RoleKey, at: { sector: r.sector, region: region && { country: region.code, name: region.name }, camp: camp?.name, tent: tent && Number(tent.name) } });
+    return [{ id: made.user.id, name: made.user.full_name, phone: made.user.phone ?? '', email: made.user.email ?? '', password: made.temporary_password }];
+  },
   region: async ([r]) => { const made = await createRegion({ sector: r.sector, name: r.name, country: r.code }); return [{ id: made.id, name: made.name, code: made.country_code }]; },
   camp: async ([r], store) => { const region = byId(store.region, r.region)!, made = await createCamp({ sector: r.sector, region: { country: region.code, name: region.name }, number: r.name }); return [{ id: made.id, name: made.name }]; },
   tent: async (recs, store) => {

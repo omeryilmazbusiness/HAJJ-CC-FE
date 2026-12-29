@@ -7,14 +7,14 @@ import { Refusal } from './problems';
 /** Place codes of the two sectors, the first part of every QR code. */
 const SECTOR_CODE: Record<string, string> = { Arafat: 'ARF', Mina: 'MNA' };
 
-async function sectorId(name: string): Promise<string> {
+export async function sectorId(name: string): Promise<string> {
   const found = (await read('/api/v1/sectors')).items.find((s) => s.code === SECTOR_CODE[name]);
   if (!found) throw new Refusal([`${name} is not set up in the system yet.`, `لم يتم إعداد قطاع ${name === 'Mina' ? 'منى' : 'عرفات'} في النظام بعد.`]);
   return found.id;
 }
 
 /** A sector has far fewer regions than one page holds. */
-async function regionId(sector: string, country: string, name: string): Promise<string> {
+export async function regionId(sector: string, country: string, name: string): Promise<string> {
   const found = (await read('/api/v1/regions', { sector_id: await sectorId(sector), limit: 200 })).items.find((r) => r.country_code === country);
   if (!found) throw new Refusal([`The region ${name} is not set up in the system yet.`, `لم يتم إعداد هذه المنطقة في النظام بعد: ${name}.`]);
   return found.id;
@@ -43,9 +43,14 @@ export async function createCamp(c: { sector: string; region: { country: string;
 type Tent = components['schemas']['TentAttributes'];
 export interface NewTent { number: number; name: string; use: 'pilgrim' | 'service' | 'kitchen' | 'dining' | 'wc'; places: number; status: Tent['status']; width: number; length: number }
 
-async function campId(c: { sector: string; region: { country: string; name: string }; number: string }): Promise<string> {
+export async function campId(c: { sector: string; region: { country: string; name: string }; number: string }): Promise<string> {
   const found = (await read('/api/v1/camps', { region_id: await regionId(c.sector, c.region.country, c.region.name), limit: 200 })).items.find((x) => x.name === c.number);
   if (!found) throw new Refusal([`Camp ${c.number} is not set up in the system yet.`, `لم يتم إعداد المخيم ${c.number} في النظام بعد.`]);
+  return found.id;
+}
+export async function tentId(camp: Parameters<typeof campId>[0], number: number): Promise<string> {
+  const found = (await tentsOf(await campId(camp))).find((x) => x.number === number);
+  if (!found) throw new Refusal([`Tent ${number} of camp ${camp.number} is not set up in the system yet.`, `لم يتم إعداد الخيمة ${number} في المخيم ${camp.number} في النظام بعد.`]);
   return found.id;
 }
 async function tentsOf(camp_id: string) {

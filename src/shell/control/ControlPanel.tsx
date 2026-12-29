@@ -54,6 +54,8 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
   /** The backend is storing a new record; `fault` is why it did not. */
   const [busy, setBusy] = useState(false);
   const [fault, setFault] = useState<Text | null>(null);
+  /** The first password of the person just added, until "Done". It is nowhere else. */
+  const [secret, setSecret] = useState('');
   const [back, setBack] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const view = trail[trail.length - 1], { kind } = view;
@@ -64,9 +66,9 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
   // An unfinished form is still there when the panel opens again; anything else starts from the widgets.
   const was = useRef(false);
   useEffect(() => {
-    if (open && !was.current && view.at !== 'form') { setTrail([HOME]); setBack(false); }
+    if (open && !was.current && view.at !== 'form' && !secret) { setTrail([HOME]); setBack(false); }
     was.current = open;
-  }, [open, view.at]);
+  }, [open, view.at, secret]);
   useEffect(() => { if (open) box.current?.focus({ preventScroll: true }); }, [open, trail]);
   useEffect(() => {
     if (!undo) return;
@@ -77,7 +79,7 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
   const clear = () => { setPick(''); setMissing(false); setAsk(false); setQuery(''); setFault(null); };
   const go = (v: View, d: Draft = {}) => { clear(); setBack(false); setUndo(null); setDraft(v.id ? { ...byId(store[v.kind], v.id), ...d } : d); setTrail((x) => [...x, v]); };
   const leave = () => {
-    clear(); setBack(true);
+    clear(); setSecret(''); setBack(true);
     const next = trail.slice(0, -1), to = next[next.length - 1];
     if (to.at === 'form' && to.id) setDraft({ ...byId(store[to.kind], to.id) });
     setTrail(next);
@@ -126,8 +128,10 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
   /** How many tents are added at once. */
   const many = kind === 'tent' && !view.id ? Math.max(1, +draft.count || 1) : 1;
   const deep = draft.role === 'gm' ? 0 : draft.role === 'sup' ? 1 : 2;
+  /** An Amir leads one tent. The samples only know the camp, so it is asked for new people only. */
+  const leads = kind === 'user' && !view.id && draft.role === 'am';
   const NEEDS: Record<Kind, string[]> = {
-    user: ['name', 'phone', 'role', ...(draft.role ? ['sector', 'region', 'camp'].slice(0, deep + 1) : [])],
+    user: ['name', 'phone', 'role', ...(draft.role ? ['sector', 'region', 'camp'].slice(0, deep + 1) : []), ...(leads ? ['tent'] : [])],
     task: ['name', 'type', 'sector'], region: ['name', 'code', 'sector'], camp: ['name', 'region'], tent: ['camp', 'name', 'kind'], contractor: ['name', 'group', 'contact', 'phone'],
   };
   /** What is wrong with a value, once the person has tried to save. */
@@ -136,6 +140,7 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
     if (!v) return !NEEDS[kind].includes(k) ? null : k === 'role' ? ['Choose a role', 'اختر دورًا'] : k === 'type' ? ['Choose a type', 'اختر نوعًا'] : k === 'group' ? ['Choose a group', 'اختر مجموعة'] : ['Fill this in', 'هذا الحقل مطلوب'];
     if (k === 'phone' && !/^\+?[\d ()-]*$/.test(v)) return ['Digits only', 'أرقام فقط'];
     if (k === 'phone' && v.replace(/\D/g, '').length < 7) return ['This number is too short', 'هذا الرقم قصير جدًا'];
+    if (kind === 'user' && k === 'phone' && !view.id && !/^(\+|00)[1-9]/.test(v)) return ['Start with the country code, such as +966', 'ابدأ برمز الدولة، مثل ‎+966'];
     if (k === 'email' && !/^\S+@\S+\.\S+$/.test(v)) return ['This is not an email address', 'هذا ليس بريدًا إلكترونيًا'];
     if (k === 'code' && !/^[A-Z]{2}$/.test(v)) return ['Two letters, such as TR', 'حرفان لاتينيان مثل TR'];
     if (k === 'code' && others.some((r) => r.sector === draft.sector && r.code === v)) return ['This sector already has this country', 'هذه الدولة موجودة في هذا القطاع'];
@@ -165,6 +170,7 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
     if (d.work !== old?.work) d.workAr = '';
     // A role reaches down to its own level only.
     if (kind === 'user' && deep < 2) { d.camp = ''; if (deep < 1) d.region = ''; }
+    if (kind === 'user' && !leads) d.tent = '';
     if (old) {
       const r = { ...d, ...(kind === 'tent' ? { name: pad(+d.name) } : {}), id: old.id } as Rec;
       change(T(`${label(kind, r)} saved`, `تم حفظ ${label(kind, r)}`), { ...store, [kind]: store[kind].map((x) => (x.id === r.id ? r : x)) });
@@ -176,13 +182,14 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
     const text = n > 1 ? T(`${n} tents added`, `تمت إضافة ${D(n)} خيمة`) : T(`${label(kind, recs[0])} added`, `تمت إضافة ${label(kind, recs[0])}`);
     const create = CREATE[kind];
     if (create) {
-      const form = trailNow.current;
+      const form = trailNow.current; let first = '';
       setFault(null); setBusy(true);
-      try { (await create(recs, store)).forEach((made, i) => Object.assign(recs[i], made)); } catch (e) { setFault(explain(e)); return; } finally { setBusy(false); }
+      try { (await create(recs, store)).forEach(({ password, ...made }, i) => { Object.assign(recs[i], made); first = password ?? ''; }); } catch (e) { setFault(explain(e)); return; } finally { setBusy(false); }
       // The panel may have been closed or used for something else meanwhile; the record is stored all the same.
       kept.store = settle({ ...kept.store, [kind]: [...recs, ...kept.store[kind]] });
       setStore(kept.store); setUndo({ text });
-      if (trailNow.current !== form) return;
+      setSecret(first);
+      if (trailNow.current !== form && !first) return;
     } else change(text, { ...store, [kind]: [...recs, ...store[kind]] });
     if (kind === 'region') setFilter({ sector: d.sector, region: recs[0].id, camp: '' });
     if (kind === 'camp') setFilter({ sector: d.sector, region: d.region, camp: recs[0].id });
@@ -241,7 +248,7 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
     user: () => <>
       {Group(Input('name', ['Full name', 'الاسم الكامل']), Input('phone', ['Phone', 'الهاتف'], '+966', 'tel'), Input('email', ['Email', 'البريد'], T('Optional', 'اختياري'), 'email'))}
       <div className={`cp-tile cp-roles${lacks('role') ? ' bad' : ''}`} role="group" aria-label={T('Role', 'الدور')}>{ROLES.map((r) => <button key={r.k} type="button" aria-pressed={draft.role === r.k} style={tint(r.c)} onClick={() => set('role', r.k)}><span className="cp-disc"><Mark o={r} size={32} /></span>{t(r.n)}</button>)}{Need('role')}</div>
-      {draft.role && Group(...Where(deep))}
+      {draft.role && Group(...Where(deep), leads && Pick('tent', ['Tent', 'الخيمة'], tentsIn(draft.camp), { off: !draft.camp }))}
       {view.id && Group(Line('on', ['Access', 'الدخول'], Choice('on', [{ k: '1', n: ['Allowed', 'مسموح'] }, { k: '0', n: ['Off', 'موقوف'] }])))}
     </>,
     task: () => <>
@@ -339,8 +346,8 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
     if (view.at === 'added') { const u = byId(store.user, view.id ?? ''), role = opt(ROLES, u?.role); return <>
       {top({ title: t(NAMES.user.add) })}
       <div className="cp-added"><span className="cp-disc big" style={tint(role?.c)}>{role && <Mark o={role} size={38} />}</span><h3>{name(u)}</h3><p>{role && t(role.n)}{u && ` · ${u.role === 'gm' ? sectorName(u.sector) : placeOf(u)}`}</p>
-        <div className="cp-tile cp-pass"><span>{T('First password, sample', 'كلمة المرور الأولى، نموذج')}</span><b dir="ltr">Kamp-7412-Nur</b><button type="button" className="cp-round" aria-label={T('Copy the password', 'نسخ كلمة المرور')} onClick={() => void navigator.clipboard?.writeText('Kamp-7412-Nur').catch(() => undefined)}><GpmIcon name="copy" size={20} /></button></div>
-        <p>{T('Sample record: this person cannot sign in yet.', 'سجل نموذجي: لا يمكن لهذا المستخدم الدخول بعد.')}</p></div>
+        <div className="cp-tile cp-pass"><span>{T('First password', 'كلمة المرور الأولى')}</span><b dir="ltr">{secret}</b><button type="button" className="cp-round" aria-label={T('Copy the password', 'نسخ كلمة المرور')} onClick={() => void navigator.clipboard?.writeText(secret).catch(() => undefined)}><GpmIcon name="copy" size={20} /></button></div>
+        <p>{T('Write it down now: it is shown only this once. It has to be changed at the first sign-in.', 'دوّنها الآن، فهي تظهر هذه المرة فقط. ويجب تغييرها عند أول دخول.')}</p></div>
       <div className="cp-foot"><button type="button" className="cp-go" onClick={leave}>{T('Done', 'تم')}</button></div>
     </>; }
     const hold = view.id ? inside(store, kind, view.id) : 0, cur = byId(store[kind], view.id ?? '');
