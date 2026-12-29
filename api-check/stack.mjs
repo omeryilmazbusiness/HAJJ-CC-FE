@@ -49,7 +49,7 @@ export async function start() {
     const owner = `postgres://hajjcc_owner@127.0.0.1:${dbPort}/hajjcc?sslmode=disable`, admin = `postgres://root_check@127.0.0.1:${dbPort}/hajjcc?sslmode=disable`, platformKey = randomBytes(32).toString('hex');
     const sql = async (text, db = admin) => (await run('psql', [db, '-XqAt', '-v', 'ON_ERROR_STOP=1', '-c', text])).stdout.trim();
     const database = async () => {
-      await pg('initdb', ['-D', data, '-U', 'root_check', '--auth=trust', '-E', 'UTF8', '--no-sync']);
+      await pg('initdb', ['-D', data, '-U', 'root_check', '--auth=trust', '-E', 'UTF8', '--locale=C.UTF-8', '--no-sync']);
       await pg('pg_ctl', ['-D', data, '-w', '-l', join(dir, 'data', 'log'), '-o', `-p ${dbPort} -c listen_addresses=127.0.0.1 -c unix_socket_directories= -c fsync=off`, 'start']);
       const first = admin.replace('/hajjcc?', '/postgres?');
       await run('psql', [first, '-Xq', '-v', 'ON_ERROR_STOP=1', '-c', 'CREATE ROLE hajjcc_owner LOGIN', '-c', 'CREATE DATABASE hajjcc OWNER hajjcc_owner', '-f', join(BE, 'scripts/dev-roles.sql')]);

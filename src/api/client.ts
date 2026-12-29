@@ -10,4 +10,5 @@ type Answer<O, S extends number> = O extends { responses: Record<S, infer R> } ?
 
 /** Stores a new record and returns it as the backend keeps it. */
 export const create = <P extends With<'post'>>(path: P, body: Sent<P>) => authenticatedRequest<Answer<Op<P, 'post'>, 201>>(path, { method: 'POST', body });
-export const read = <P extends With<'get'>>(path: P) => authenticatedRequest<Answer<Op<P, 'get'>, 200>>(path, { method: 'GET' });
+type Asked<P extends keyof paths> = Op<P, 'get'> extends { parameters: { query?: infer Q } } ? Q : never;
+export const read = <P extends With<'get'>>(path: P, query?: Asked<P>) => authenticatedRequest<Answer<Op<P, 'get'>, 200>>(query ? `${path}?${new URLSearchParams(query as Record<string, string>)}` : path, { method: 'GET' });

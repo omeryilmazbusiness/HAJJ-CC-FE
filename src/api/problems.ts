@@ -10,6 +10,12 @@ const SAID: Record<string, Text> = {
   region_name_taken: ['This sector already has a region with this name.', 'توجد منطقة بهذا الاسم في هذا القطاع.'],
   region_code_taken: ['This sector already has this country.', 'هذه الدولة موجودة في هذا القطاع.'],
   region_invalid: ['The backend did not accept these values. Check the name and the country code.', 'لم تُقبل هذه القيم. تحقق من الاسم ورمز الدولة.'],
+  camp_name_taken: ['This region already has a camp with this number.', 'يوجد مخيم بهذا الرقم في هذه المنطقة.'],
+  // 7/56 and 75/6 would get the same sticker code.
+  camp_number_taken: ['Another camp of this region has the same digits, so their QR codes would be the same.', 'يوجد مخيم آخر في هذه المنطقة بالأرقام نفسها، فيتطابق رمزا QR.'],
+  camp_invalid: ['The backend did not accept this camp number. It may have up to five digits.', 'لم يُقبل رقم المخيم. الحد الأقصى خمسة أرقام.'],
+  season_closed: ['The season is closed.', 'الموسم مغلق.'],
+  region_not_found: ['This region no longer exists.', 'لم تعد هذه المنطقة موجودة.'],
   permission_denied: ['Your account may not do this.', 'لا يملك حسابك صلاحية لذلك.'],
   out_of_scope: ['Your account may not do this here.', 'لا يملك حسابك صلاحية لذلك هنا.'],
   rate_limited: ['Too many requests. Wait a minute and try again.', 'طلبات كثيرة. انتظر دقيقة ثم حاول مرة أخرى.'],

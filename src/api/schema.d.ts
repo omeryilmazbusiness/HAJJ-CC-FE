@@ -3542,7 +3542,7 @@ export interface components {
             region_id: string;
             /** Format: uuid */
             season_id: string;
-            /** @description Place number within the region for the season (C01, C02, …). */
+            /** @description Place number within the region for the season (C01, C02, …). A number such as 12/204 is sent without its slash, 12204. */
             number: number;
             name: string;
         };

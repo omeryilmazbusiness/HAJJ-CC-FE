@@ -24,6 +24,11 @@ npm run api:types           # after a change of the contract
 Needs Go, PostgreSQL 16 or newer, Playwright and `hajj-cc-be` beside this repository (or its path in `HAJJ_BE`). It starts its
 own database in a temporary folder and removes it afterwards. It never touches the live system.
 
+## Loading the real places
+
+`npm run places:load` compares the regions and camps of the catalogue with a backend and lists what is missing; with `-- --write`
+it adds them. It never changes or removes anything and can be repeated. `HAJJ_API`, `HAJJ_USER` and `HAJJ_PASSWORD` say where and as whom.
+
 ## Adding one
 
 1. `src/api/`: the call. `src/api/problems.ts`: the refusals, in English and Arabic.
@@ -36,9 +41,9 @@ In the order of dependency: nothing can be stored before the place it belongs to
 
 | # | Record | Form | API | What is missing | State |
 |---|---|---|---|---|---|
-| 0 | Season, two sectors | none | ready | The live database needs the real ones, made once | open |
-| 1 | Region | control panel | `POST /regions` | Arabic name is not kept | steps 1 to 3 done |
-| 2 | Camp | control panel | `POST /camps` | The form has no season; the number is 7/56 in the form, a whole number in the backend | open |
+| 0 | Season, two sectors | none | ready | The live system calls its season Test Season 2027 | sectors live, season open |
+| 1 | Region | control panel | `POST /regions` | Arabic name is not kept | done |
+| 2 | Camp | control panel | `POST /camps` | Nothing: the season is the active or next planned one, 12/204 is stored as number 12204 and name 12/204 | steps 1 to 3 done |
 | 3 | Tent, one or many | control panel | `POST /tents`, `POST /camps/{id}/tents/import` | Five uses in the form against audience and category in the backend; service class and grade are not asked | open |
 | 4 | Contractor | control panel | `POST /contractors`, `PUT /contractors/{id}/profile` | Group and work have no field; two calls, so half a record is possible | open |
 | 5 | User | control panel, task profile, quick start | `POST /users` | An Amir is held on a tent in the backend, on a camp in the form | open |

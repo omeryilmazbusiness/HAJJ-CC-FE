@@ -178,7 +178,7 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
     if (create) {
       const form = trailNow.current;
       setFault(null); setBusy(true);
-      try { recs[0] = { ...recs[0], ...(await create(recs[0])) }; } catch (e) { setFault(explain(e)); return; } finally { setBusy(false); }
+      try { recs[0] = { ...recs[0], ...(await create(recs[0], store)) }; } catch (e) { setFault(explain(e)); return; } finally { setBusy(false); }
       // The panel may have been closed or used for something else meanwhile; the record is stored all the same.
       kept.store = settle({ ...kept.store, [kind]: [...recs, ...kept.store[kind]] });
       setStore(kept.store); setUndo({ text });

@@ -1,0 +1,47 @@
+/** npm run places:load: the regions and camps of the Hajj 2027 catalogue, added to a backend where they are missing. Nothing is changed or removed. */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { call, signIn } from './people.mjs';
+
+/** Country in the catalogue, name of the region, ISO codes. */
+const LANDS = [['Irak', 'Iraq', 'IQ', 'IRQ'], ['Malezya', 'Malaysia, Brunei', 'MY', 'MYS'], ['Suriye', 'Syria', 'SY', 'SYR'], ['Rusya', 'Russia', 'RU', 'RUS'], ['Mısır', 'Egypt', 'EG', 'EGY'], ['Kırgızistan', 'Kyrgyzstan', 'KG', 'KGZ'], ['Kazakistan', 'Kazakhstan', 'KZ', 'KAZ'], ['Kosova', 'Kosovo, Montenegro', 'XK', 'XKX']];
+
+export async function loadPlaces(api, who, write) {
+  const { C, T } = JSON.parse(readFileSync(join(import.meta.dirname, '../src/screens/site/catalogue.json'), 'utf8'));
+  const ask = async (method, path, body) => {
+    const r = await call(api, method, path, { token: who.token, tenant: who.tenant, body });
+    if (r.status >= 300) throw new Error(`${method} ${path} ${JSON.stringify(body ?? '')}: ${r.status} ${JSON.stringify(r.body)}`);
+    return r.body;
+  };
+  const all = async (path) => { const out = []; for (let after = ''; ;) { const p = await ask('GET', `/api/v1/${path}${path.includes('?') ? '&' : '?'}limit=200${after && `&after=${after}`}`); out.push(...p.items); if (!p.next_cursor) return out; after = p.next_cursor; } };
+  const seasons = await all('seasons'), season = seasons.find((s) => s.status === 'active') ?? seasons.filter((s) => s.status === 'planned').sort((a, b) => a.year - b.year)[0];
+  const sectors = await all('sectors'), regions = await all('regions');
+  if (!season) throw new Error('There is no open season.');
+  const camps = await all(`camps?season_id=${season.id}`), done = { season: season.name, regions: [], camps: [], present: 0 };
+  for (const [code, key] of [['ARF', 'a'], ['MNA', 'm']]) {
+    const sector = sectors.find((s) => s.code === code);
+    if (!sector) throw new Error(`The sector ${code} is missing.`);
+    const here = new Set(T.filter((t) => t[1] === key).map((t) => t[2]));
+    for (const [land, name, country_code, place] of LANDS) {
+      const own = C.filter((c) => c.country === land && here.has(c.code));
+      if (!own.length) continue;
+      let region = regions.find((r) => r.sector_id === sector.id && r.code === place);
+      if (region) done.present++; else { done.regions.push(`${code}-${place}`); if (write) region = await ask('POST', '/api/v1/regions', { sector_id: sector.id, code: place, name, country_code }); }
+      for (const c of own) {
+        const number = Number(c.code.replace('/', ''));
+        if (region && camps.some((x) => x.region_id === region.id && x.number === number)) { done.present++; continue; }
+        done.camps.push(`${code}-${place}-C${number}`);
+        if (write) await ask('POST', '/api/v1/camps', { region_id: region.id, season_id: season.id, number, name: c.code });
+      }
+    }
+  }
+  return done;
+}
+
+if (process.argv[1] === import.meta.filename) {
+  const { HAJJ_API: api, HAJJ_USER: user, HAJJ_PASSWORD: password, HAJJ_TENANT: tenant = 'emaar' } = process.env, write = process.argv.includes('--write');
+  if (!api || !user || !password) { console.error('Set HAJJ_API, HAJJ_USER and HAJJ_PASSWORD.'); process.exit(1); }
+  const d = await loadPlaces(api, { tenant, token: await signIn(api, tenant, user, password) }, write);
+  console.log(`${d.season}: ${d.present} already there, ${d.regions.length} regions and ${d.camps.length} camps ${write ? 'added' : 'missing. Nothing was written; add -- --write'}.`);
+  if (!write) console.log([...d.regions, ...d.camps].join(' '));
+}
