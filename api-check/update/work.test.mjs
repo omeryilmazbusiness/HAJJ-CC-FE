@@ -41,7 +41,7 @@ test('a cancelled task cannot be changed', async () => {
   await ui.page.locator('.gh-brand').click();
 });
 
-test('a ready issue changes; a sample changes on the screen only', async () => {
+test('a ready issue changes, also for whoever opens the list again', async () => {
   const form = () => ui.page.locator('.qre'), save = () => form().getByRole('button', { name: 'Save' }).click(), tile = (name) => ui.page.locator('.qrg').getByRole('button', { name, exact: true });
   await ui.page.locator('.gh-nav').getByRole('link', { name: 'QMS' }).click(); await ui.page.getByText('Ready issues', { exact: true }).click();
   await ui.page.getByRole('button', { name: 'Add issue' }).click(); await form().getByLabel('Name', { exact: true }).fill('Remote lost'); await save(); await tile('Remote lost').waitFor();
@@ -52,8 +52,8 @@ test('a ready issue changes; a sample changes on the screen only', async () => {
   await save(); await tile('Remote is gone').waitFor();
   const r = await row('qms_ready_issues', `id = '${ready.id}'`);
   assert.deepEqual([r.name, r.name_ar, r.severity, r.item], ['Remote is gone', 'مفقود', 'high', 'ac_unit']);
-  await tile('Loud noise').click(); await form().getByLabel('Name', { exact: true }).fill('Very loud'); await save(); await tile('Very loud').waitFor();
-  assert.equal(await sql(`SELECT count(*) FROM qms_ready_issues WHERE name = 'Very loud'`), '0');
+  await ui.page.reload(); await ui.page.locator('.gh-nav').getByRole('link', { name: 'QMS' }).click(); await ui.page.getByText('Ready issues', { exact: true }).click(); await tile('Remote is gone').click();
+  assert.deepEqual([await form().getByLabel('Name in Arabic').inputValue(), await form().getByRole('button', { name: 'High' }).getAttribute('aria-pressed')], ['مفقود', 'true']);
 });
 
 test('the backend itself refuses what is wrong or not allowed', async () => {

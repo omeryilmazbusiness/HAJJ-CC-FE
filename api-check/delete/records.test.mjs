@@ -101,16 +101,15 @@ test('a task is cancelled, also when somebody else was faster', async () => {
   await ui.page.locator('.gh-brand').click();
 });
 
-test('a ready issue is removed for good; a sample can be brought back', async () => {
-  const form = () => ui.page.locator('.qre'), off = () => form().getByRole('button', { name: 'Remove' }).click(), tile = (name) => ui.page.locator('.qrg').getByRole('button', { name, exact: true }), undo = ui.page.locator('.qrt button');
+test('a ready issue is removed for good', async () => {
+  const form = () => ui.page.locator('.qre'), off = () => form().getByRole('button', { name: 'Remove' }).click(), tile = (name) => ui.page.locator('.qrg').getByRole('button', { name, exact: true });
   await ui.page.locator('.gh-nav').getByRole('link', { name: 'QMS' }).click(); await ui.page.getByText('Ready issues', { exact: true }).click();
   await ui.page.getByRole('button', { name: 'Add issue' }).click(); await form().getByLabel('Name', { exact: true }).fill('Drips on beds'); await form().getByRole('button', { name: 'Save' }).click();
   await tile('Drips on beds').click();
   await ui.page.route('**/ready-issues/*', (r) => r.abort(), { times: 1 });
   await off(); await form().getByRole('alert').filter({ hasText: 'No connection' }).waitFor();
   await off(); await ui.page.getByText('Drips on beds removed').waitFor();
-  assert.deepEqual([await count('qms_ready_issues', `name = 'Drips on beds'`), await undo.count(), await tile('Drips on beds').count()], [0, 0, 0]);
-  await tile('Loud noise').click(); await off(); await undo.click(); await tile('Loud noise').waitFor();
+  assert.deepEqual([await count('qms_ready_issues', `name = 'Drips on beds'`), await tile('Drips on beds').count()], [0, 0]);
 });
 
 test('the backend itself refuses what is not allowed', async () => {

@@ -189,6 +189,8 @@
 .sc-qms .qpt .on span{color:#FDA4AF}
 
 /* ready issues */
+.sc-qms .qrw{flex:1;display:grid;place-content:center;justify-items:center;gap:20px;font-size:18px;color:#E2E8F0}
+.sc-qms .qrw button{min-height:44px;padding:0 20px!important;border-radius:22px;color:#7DD3FC!important}
 .sc-qms .qrl{flex:1;min-height:0;display:grid;grid-template-columns:320px minmax(0,1fr) 460px;gap:64px;margin-top:28px;animation:qms-rise .45s var(--ez) both}
 .sc-qms .qrk{min-height:0;overflow-y:auto;margin-inline-start:-14px!important;padding-bottom:28px!important}
 .sc-qms .qrk button{display:flex;align-items:center;gap:14px;width:100%;min-height:48px;padding:0 14px!important;border-radius:12px;color:#7C8BA1!important}

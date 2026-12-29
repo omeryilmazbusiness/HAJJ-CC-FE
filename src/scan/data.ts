@@ -1,50 +1,86 @@
-/**
- * What a scanned QR sticker stands for and what can be reported about it. All data in this module is MOCK data, and
- * reports live in memory for the life of the page. With the real API only `itemOf`, `sendReport` and `withdrawReport` change.
- */
-import type { Text } from './ready';
+/** What a scanned QR sticker stands for and what can be reported about it. No sign-in: the token in the link is the permission. */
+import { API_BASE_URL } from '../api/base';
+import type { components } from '../api/schema';
+import { KINDS, toReady, type ReadyIssue, type Text } from './ready';
 
-export interface Item { /** Line of the equipment list (THINGS); it also decides the contractor. */ kind: string; code: string; sector: Text; region: Text; camp: string; tent: string }
+type Api = components['schemas'];
+export interface Place { /** As people write it, such as 21/56; empty on the sticker of a region. */ camp: string; tent: string; code: string }
+export interface Scan {
+  token: string; place: Place;
+  /** The thing that carries the sticker; empty on the sticker of a place. */ kind: string;
+  /** What stands in the tent, on the sticker of a tent. */ things: readonly string[];
+  issues: Readonly<Record<string, readonly ReadyIssue[]>>;
+}
 export interface Media { id: number; kind: 'photo' | 'video'; blob: Blob; url: string }
-export interface Report { item: Item; /** One of the ready issues; missing when the issue is a different one. */ issue?: string; media: readonly Media[]; note: string }
+export interface Report {
+  /** Made once: sending again after a lost answer never makes a second report. */ id: string;
+  kind: string; /** Missing when the issue is a different one. */ issue?: ReadyIssue; media: readonly Media[]; note: string;
+}
 
 /** Limits of one report. */
-export const MAX_PHOTOS = 3, VIDEO_SECONDS = 10, MAX_NOTE = 500;
+export const MAX_PHOTOS = 3, VIDEO_SECONDS = 10, MAX_NOTE = 500, VIDEO_BYTES = 60 * 2 ** 20;
+/** What the backend can check. */
+export const VIDEO_TYPES = ['video/mp4', 'video/webm', 'video/quicktime'];
 
-const ARAFAT: Text = ['Arafat', 'عرفات'], MINA: Text = ['Mina', 'منى'];
-const IRAQ: Text = ['Iraq', 'العراق'], RUSSIA: Text = ['Russia', 'روسيا'], EGYPT: Text = ['Egypt', 'مصر'];
-/** Sample stickers on things that stand in these tents according to the Hajj 2027 catalogue. Real tokens are random. */
-const ITEMS: Record<string, Item> = {
-  'sample-air-conditioner': { kind: 'ac_package_60000btu', code: 'ARF-IRQ-C2156-T012/AC-01', sector: ARAFAT, region: IRAQ, camp: '21/56', tent: '012' },
-  'sample-power-socket-07': { kind: 'sockets_220v_usb', code: 'MNA-IRQ-C1062-T023/SK-07', sector: MINA, region: IRAQ, camp: '10/62', tent: '023' },
-  'sample-ceiling-light-04': { kind: 'led_panels_600', code: 'ARF-RUS-C3643-T021/LED-04', sector: ARAFAT, region: RUSSIA, camp: '3/643', tent: '021' },
-  'sample-extinguisher-02': { kind: 'fire_extinguishers', code: 'MNA-EGY-C962-T011/FE-02', sector: MINA, region: EGYPT, camp: '9/62', tent: '011' },
-  'sample-bunk-bed-number-12': { kind: 'bunk_beds', code: 'MNA-RUS-C4641-T016/BED-12', sector: MINA, region: RUSSIA, camp: '4/641', tent: '016' },
-  'sample-toilet-cabin-03': { kind: 'wc_cabins', code: 'ARF-IRQ-C2156-T009/WC-03', sector: ARAFAT, region: IRAQ, camp: '21/56', tent: '009' },
-};
-/** A sticker at the entrance of a tent shows what stands in the tent; there the person picks what has the problem. */
-export interface Tent extends Omit<Item, 'kind'> { /** Kinds of things and how many of each. */ things: readonly (readonly [kind: string, count: number])[] }
-const TENTS: Record<string, Tent> = {
-  'sample-tent-number-012': {
-    code: 'ARF-IRQ-C2156-T012', sector: ARAFAT, region: IRAQ, camp: '21/56', tent: '012',
-    things: [['ac_package_60000btu', 5], ['sofa_beds', 105], ['sockets_220v_usb', 14], ['led_panels_600', 20], ['fire_extinguishers', 2], ['smoke_detectors', 4], ['carpet_m2', 1], ['bins_10l', 13], ['speakers', 2], ['screen_65in', 1], ['electric_fans', 1], ['door', 1]],
-  },
-};
-export const tentOf = (token: string): Tent | undefined => (Object.hasOwn(TENTS, token) ? TENTS[token] : undefined);
-
-/** The thing that carries this sticker, or nothing when the token is unknown. */
-export function itemOf(token: string, /** Picked in a tent. */ kind?: string): Item | undefined {
-  const tent = kind && tentOf(token);
-  if (tent) return tent.things.some(([k]) => k === kind) ? { ...tent, kind } : undefined;
-  return Object.hasOwn(ITEMS, token) ? ITEMS[token] : undefined;
+/** Why something did not work. */
+export class Refused extends Error { constructor(readonly status: number, readonly code: string) { super(code); } }
+export function reason(e: unknown): Text {
+  const r = e instanceof Refused ? e : undefined;
+  if (r?.status === 0) return ['No connection', 'لا يوجد اتصال'];
+  if (r?.status === 429) return ['Wait a minute, then try again', 'انتظر دقيقة ثم حاول مرة أخرى'];
+  return ['It did not work', 'لم تنجح العملية'];
 }
 
-const reports = new Map<string, Report>();
-let last = 430;
-/** Sends the report to the manager of the camp in which the thing stands. Returns the number of the issue. */
-export function sendReport(report: Report): string {
-  const id = `QMS-0${++last}`;
-  reports.set(id, report);
-  return id;
+async function ask(url: string, init: RequestInit, wait = 15_000): Promise<Response> {
+  const r = await fetch(url, { ...init, cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(wait) }).catch(() => { throw new Refused(0, 'network_error'); });
+  if (!r.ok) throw new Refused(r.status, ((await r.json().catch(() => null)) as { code?: string } | null)?.code ?? '');
+  return r;
 }
-export const withdrawReport = (id: string) => { reports.delete(id); };
+async function call<T>(token: string, path = '', method = 'GET', body?: unknown, session?: string): Promise<T> {
+  const r = await ask(`${API_BASE_URL}/q/${encodeURIComponent(token)}${path}`, { method, headers: { Accept: 'application/json', ...(body !== undefined && { 'Content-Type': 'application/json' }), ...(session && { 'X-QR-Session': session }) }, body: body === undefined ? undefined : JSON.stringify(body) });
+  return (r.status === 204 ? undefined : await r.json()) as T;
+}
+
+const BY_CODE = new Map(Object.entries(KINDS).map(([k, x]) => [x.code, k]));
+/** What the sticker stands for, or nothing when it is not in use or nothing can be reported with it. */
+export async function readScan(token: string): Promise<Scan | undefined> {
+  // Both at once: whoever scans waits for the slower one only.
+  const [label, ready] = await Promise.all([call<Api['QRResolveResponse']>(token), call<Api['PublicReadyIssueList']>(token, '/ready-issues')].map((x) => x.catch((e: unknown) => e))) as [Api['QRResolveResponse'] | Refused, Api['PublicReadyIssueList'] | Refused];
+  if (label instanceof Refused) { if (label.status === 404 || label.status === 400) return undefined; throw label; }
+  if (!label.report.available) return undefined;
+  if (ready instanceof Refused) throw ready;
+  const issues: Record<string, ReadyIssue[]> = {};
+  for (const x of ready.items) (issues[x.item] ??= []).push(toReady(x));
+  const kindOf = (code: string) => BY_CODE.get(code) ?? '';
+  return {
+    token, issues, kind: label.asset ? kindOf(label.asset.local_code.split('-')[0]) : '', things: (label.things ?? []).map((x) => kindOf(x.code)).filter(Boolean),
+    place: { camp: label.camp_name ?? '', tent: /-T(\d+)/.exec(label.place_code)?.[1] ?? '', code: label.place_code.split('/')[0] },
+  };
+}
+
+async function upload(token: string, session: string, blob: Blob): Promise<{ object_key: string }> {
+  const at = await call<Api['PublicQRPhotoPresign']>(token, '/upload-intent', 'POST', { content_type: blob.type.split(';')[0] }, session);
+  // A video may take a while on a full mobile network.
+  await ask(at.upload_url, { method: 'PUT', headers: at.headers, body: blob }, 180_000);
+  return { object_key: at.object_key };
+}
+/** Sends the report to those who look after the place. */
+export async function sendReport(token: string, x: Report): Promise<void> {
+  const { session_token } = await call<Api['PublicQRSession']>(token, '/session', 'POST', { turnstile_token: '' });
+  try {
+    const photos = await Promise.all(x.media.map((m) => upload(token, session_token, m.blob)));
+    await call(token, '/issues', 'POST', { id: x.id, description: x.note, photos, ...(x.issue ? { ready_issue_id: x.issue.id } : x.kind && { item: x.kind }) }, session_token);
+  } catch (e) {
+    // The first try has arrived, only its answer got lost.
+    if (!(e instanceof Refused && e.code === 'qms_issue_exists')) throw e;
+  }
+}
+/** Takes a report back. It answers false when somebody has already started on it. */
+export async function withdrawReport(token: string, id: string): Promise<boolean> {
+  try { await call(token, `/issues/${id}`, 'DELETE'); } catch (e) {
+    if (e instanceof Refused && e.code === 'qms_issue_not_found') return true;
+    if (e instanceof Refused && e.code === 'qms_issue_transition_invalid') return false;
+    throw e;
+  }
+  return true;
+}

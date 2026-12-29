@@ -29,6 +29,10 @@ own database in a temporary folder and removes it afterwards. It never touches t
 `npm run places:load` compares the regions and camps of the catalogue with a backend and lists what is missing; with `-- --write`
 it adds them. It never changes or removes anything and can be repeated. `HAJJ_API`, `HAJJ_USER` and `HAJJ_PASSWORD` say where and as whom.
 
+## Loading the first ready issues
+
+`npm run ready:load` does the same for the ready issues, with `-- --write` to add them. A thing that has a list already is left alone.
+
 ## Loading the samples of the screens
 
 `npm run samples:load` does the same for what the screens show as sample data, read from their own modules: contractors with
@@ -40,7 +44,7 @@ Where the backend asks for what the screens do not know, this was filled in: gra
 camp and always standard service; capacity 1 for kitchens and service tents; open day and night; Amirs on the first pilgrim tent of
 their camp; tasks of the board that name no real camp at the place where their person works. Blocked and finished tasks are stored as
 in progress, and blocked issues as acknowledged, because the backend has no Blocked and closes a task only after photos and a test.
-Not loaded: ready issues, reminders,
+Not loaded: reminders,
 progress percentages, scores and videos, which have no place in the backend, and the 24 tents without a camp.
 
 ## Adding one
@@ -63,7 +67,7 @@ In the order of dependency: nothing can be stored before the place it belongs to
 | 5 | User | control panel | `POST /users` | An Amir leads a tent, so the form now asks for it. The task profile and the quick start still add people as samples | steps 1 to 3 done; the try on the live system is open |
 | 6 | Task | control panel | `POST /tasks` | The first task with a time limit makes its SLA profile ("24 h"); Arabic text is not kept | steps 1 to 3 done; the try on the live system is open |
 | 7 | QR codes | QR screen | `POST /tents/{id}/qr/ensure`, `/tents/{id}/assets/import`, `/qr/labels` | No "printed" state. What exists already is skipped | steps 1 to 3 done; the try on the live system is open |
-| 8 | Ready issues | QMS board | `POST /qms/ready-issues` (new) | The lists that the screens start with are samples and are not in the backend; the scan page does not read them yet | steps 1 to 3 done; the try on the live system is open |
+| 8 | Ready issues | QMS board | `POST /qms/ready-issues` (new) | The id is chosen by the form | steps 1 to 3 done; the try on the live system is open |
 
 Announcements and SLA profiles have an API but no form. The support message is already connected.
 
@@ -79,7 +83,7 @@ place each of them belongs to. A wrong one is deleted and added again.
 | 3 | Contractor | control panel | `PUT /contractors/{id}`, `/contractors/{id}/profile` | Everything on the form. The name goes first, because it can be refused | steps 1 to 3 done; the try on the live system is open |
 | 4 | User | control panel | `PUT /users/{id}`, `/users/{id}/assignments`, `/enable`, `/disable` | Everything on the form. The new place is given before the old one is taken away. Somebody who works in several places is refused | steps 1 to 3 done; the try on the live system is open |
 | 5 | Task | control panel | `PUT /tasks/{id}` (new) | Everything but the place. The time limit runs from the creation of the task, also after a change. The task profile is still a sample | steps 1 to 3 done; the try on the live system is open |
-| 6 | Ready issues | QMS board | `PUT /qms/ready-issues/{id}` (new) | Everything on the form. The samples in the lists change in the browser only | steps 1 to 3 done; the try on the live system is open |
+| 6 | Ready issues | QMS board | `PUT /qms/ready-issues/{id}` (new) | Everything on the form | steps 1 to 3 done; the try on the live system is open |
 
 ## Delete
 
@@ -92,7 +96,7 @@ any of them with people, tasks or issues. What is gone already counts as removed
 | 2 | Contractor | control panel | `DELETE /contractors/{id}` | Profile, agreements and papers go with it. Refused while it works in a tent | steps 1 to 3 done; the try on the live system is open |
 | 3 | User | control panel | `POST /users/{id}/disable`, `DELETE /users/{id}/assignments/{id}` | The account is closed and has no place any more. The name stays on tasks and reports, so the phone number and email address stay taken | steps 1 to 3 done; the try on the live system is open |
 | 4 | Task | control panel | `POST /tasks/{id}/cancel` | It stays as cancelled | steps 1 to 3 done; the try on the live system is open |
-| 5 | Ready issues | QMS board | `DELETE /qms/ready-issues/{id}` (new) | Removed for good. Samples go in the browser only and can be brought back | steps 1 to 3 done; the try on the live system is open |
+| 5 | Ready issues | QMS board | `DELETE /qms/ready-issues/{id}` (new) | Removed for good | steps 1 to 3 done; the try on the live system is open |
 
 A single QR code can be revoked (`POST /qr/labels/{id}/revoke`), but no screen has a button for it.
 
@@ -103,7 +107,9 @@ The screens stop showing samples, one after the other. A screen that has not bee
 | # | Screen | API | What is different | State |
 |---|---|---|---|---|
 | 1 | Control panel | `GET /tents/brief` (new: all tents in one answer) and the lists of sectors, regions, camps, users, contractors, tasks and time limits | Read each time the panel opens. Not in the lists: finished and cancelled tasks, deleted people, the accounts of the head office and places outside Arafat and Mina. Arabic names are only known for what the samples had | steps 1 to 3 done; the try on the live system is open |
-| 2 | QR screen | `GET /qr/codes` (new: all codes in one answer), `GET /qr/labels?code=` (new) | The places and the codes that exist, with their day and the real link in the picture. How many things a tent needs still comes from the catalogue; a tent that is not in there gets what one of the same use and size has. Printing waits for the scan page | steps 1 to 3 done; the try on the live system is open |
+| 2 | QR screen | `GET /qr/codes` (new: all codes in one answer), `GET /qr/labels?code=` (new) | The places and the codes that exist, with their day and the real link in the picture. How many things a tent needs still comes from the catalogue; a tent that is not in there gets what one of the same use and size has. Printing comes next | steps 1 to 3 done; the try on the live system is open |
+| 3 | Page behind a QR | `GET /q/{token}`, `GET /q/{token}/ready-issues` (new), `POST /q/{token}/session`, `/upload-intent`, `/issues`, `DELETE /q/{token}/issues/{id}` (new) | One tap sends a ready issue; anything else goes with photos and a short video, which the worker checks first. Undo works for 8 seconds on the page and 2 minutes in the backend, until somebody starts on it. Codes of camps and regions take photos only, those of sectors take nothing | steps 1 to 3 done; the try on the live system is open |
+| 4 | Ready issues | `GET /qms/ready-issues` | Read each time the tab opens. No samples any more: `npm run ready:load` enters a first list for each thing that has none | steps 1 to 3 done; the try on the live system is open |
 
 Every record now goes by its id, so the forms no longer look for samples in the backend. Kitchens and dining tents are one kind in the
 backend; what stands in them (`seating_or_sleeping_type`) or the model of the catalogue tells them apart.

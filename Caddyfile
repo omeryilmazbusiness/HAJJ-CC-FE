@@ -4,6 +4,7 @@
 }
 
 # API_ORIGIN is the backend's origin, e.g. https://hajj-cc-be.up.railway.app
+# MEDIA_ORIGIN is that of the bucket with the photos and videos, e.g. https://hajj-cc-media-xyz.t3.storageapi.dev
 :{$PORT:8080} {
 	root * /srv
 	encode zstd gzip
@@ -15,7 +16,7 @@
 		Referrer-Policy "strict-origin-when-cross-origin"
 		Permissions-Policy "camera=(self), microphone=(), geolocation=()"
 		Cross-Origin-Opener-Policy "same-origin"
-		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' {$API_ORIGIN}; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'"
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: {$MEDIA_ORIGIN}; media-src 'self' blob: {$MEDIA_ORIGIN}; connect-src 'self' {$API_ORIGIN} {$MEDIA_ORIGIN}; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'"
 		-Server
 	}
 

@@ -24,6 +24,13 @@ export default defineConfig({
         changeOrigin: true,
         secure: false,
       },
+      // The page behind a sticker and what it asks the backend have the same path.
+      '/q/': {
+        target: 'http://localhost:8090',
+        changeOrigin: true,
+        secure: false,
+        bypass: (r) => (r.headers.accept?.includes('text/html') ? '/index.html' : undefined),
+      },
     },
   },
   preview: {
