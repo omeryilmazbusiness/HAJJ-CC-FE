@@ -3,7 +3,7 @@
  * at one point of the usual building order. With real tasks, replace stateOf.
  */
 import type { Issue } from '../qms/issues';
-import { issueLine, lineOf, rowsOf, type Row, type Tent, type Text } from './data';
+import { allOf, issueLine, lineOf, rowsOf, type Row, type Tent, type Text } from './data';
 
 export type State = 'done' | 'doing' | 'todo';
 export const STATES: { id: State; name: Text; /** The colour in the list. */ css: string; /** The same colour for the model, in linear light. */ rgb: readonly [number, number, number] }[] = [
@@ -29,6 +29,6 @@ export const allRows = (t: Tent): Row[] => [{ key: 'shell', count: 1, src: 'plan
 export function stateOf(key: string, t: Tent, issue?: Issue): State {
   const thing = thingOf(key, t), at = 3 + (t.number * 7 + t.camp * 3) % 5, step = STEP.get(thing) ?? ORDER.length - 1;
   // Work with an open issue cannot count as completed.
-  if (issue && thingOf(issueLine(issue, t), t) === thing) return 'doing';
+  if (allOf(issue).some((x) => thingOf(issueLine(x, t), t) === thing)) return 'doing';
   return step < at ? 'done' : step <= at + 1 ? 'doing' : 'todo';
 }

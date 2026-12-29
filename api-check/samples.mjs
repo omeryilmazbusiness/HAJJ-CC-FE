@@ -1,12 +1,12 @@
 /**
  * npm run samples:load: what the screens show as sample data, added to a backend where it is missing: contractors with their
- * agreements and papers, tents and people; with --work also tasks, QMS issues and announcements. The data comes from the modules of the screens
+ * agreements and papers, tents and people; with --work also tasks and announcements. The data comes from the modules of the screens
  * themselves. The regions and camps have to be there first (places:load). Nothing that exists is changed or removed, and
  * every record made is written to a list as it is made, so that they can be told apart later.
  *
  * People get a first password that is thrown away unread: nobody can sign in with these accounts.
  */
-import { appendFileSync, readFileSync } from 'node:fs';
+import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createServer } from 'vite';
 import { call, signIn } from './people.mjs';
@@ -28,8 +28,6 @@ const ANNOUNCEMENTS = [
   ['Shift handover moved to 18:30 for the Iraq camps', 'تقديم تسليم الورديات إلى ١٨:٣٠ لمخيمات العراق', 'region'],
   ['Heat advisory · peak temperature expected 13:00–16:00', 'تنبيه حرارة · ذروة الحرارة المتوقعة ١٣:٠٠–١٦:٠٠', 'company'],
 ];
-/** The approved issue is on no map, so it has no tent of its own: it goes to a tent of the same sector and country. */
-const EXTRA_ISSUE = { 'QMS-0344': [1, '21/56', 2] };
 
 /** The sample data, read from the modules of the screens. */
 async function screens() {
@@ -39,7 +37,7 @@ async function screens() {
     const load = (path) => vite.ssrLoadModule(`/src/${path}`);
     const site = await load('screens/site/data.ts'), { firmsOf } = await load('screens/site/contractors.ts'), { CTR, GROUPS } = await load('screens/contractor/roster.ts');
     const { buildCompany } = await load('screens/contractor/company.ts'), { toPdf } = await load('screens/contractor/pdf.ts'), { SAMPLES } = await load('shell/control/data.ts');
-    const engine = new (await load('screens/tasks/engine.ts')).TasksBoardEngine({}), { SAMPLE } = await load('screens/qms/issues.ts');
+    const engine = new (await load('screens/tasks/engine.ts')).TasksBoardEngine({});
     return {
       tents: site.TENTS.filter((t) => t.camp >= 0).map((t) => ({ ...t, code: site.CAMPS[t.camp].code, grade: 'ABC'[site.CAMPS[t.camp].class - 1], eq: Object.fromEntries(site.rowsOf(t).map((r) => [r.key, r.count])), firms: firmsOf(t).map((f) => f.firm.k) })),
       contractors: await Promise.all(CTR.map(async (c, i) => {
@@ -47,7 +45,6 @@ async function screens() {
         return { ...c, group, about: company.about, services: company.services, facts: Object.fromEntries(company.facts), papers: await Promise.all(Object.values(docs).map(async (d) => ({ ...d.model, id: d.id, pdf: Buffer.from(await toPdf(d.model).arrayBuffer()) }))) };
       })),
       users: SAMPLES.user, tasks: SAMPLES.task, board: engine.state.tasks, people: engine.spData(),
-      issues: SAMPLE.map((x) => ({ ...x, at: site.ISSUE_AT[x.id] ?? EXTRA_ISSUE[x.id] })),
     };
   } finally { await vite.close(); }
 }
@@ -78,7 +75,7 @@ function tentBody(t, firm) {
   };
 }
 
-/** `session` gives a fresh token when the old one has run out. Without a storage behind the backend, photos and papers are only named; with `files` off, the papers and the issues, which need a photo, are left for later. `work` adds tasks, issues and announcements. */
+/** `session` gives a fresh token when the old one has run out. Without a storage behind the backend, photos and papers are only named; with `files` off, the papers are left for later. `work` adds tasks and announcements. */
 export async function loadSamples(api, session, write, say = () => undefined, { files = true, work = false, note = () => undefined } = {}) {
   const data = await screens(), tally = {};
   let who = await session();
@@ -220,21 +217,6 @@ export async function loadSamples(api, session, write, say = () => undefined, { 
     return r;
   });
   say('tasks');
-
-  /* QMS issues, on the tents where the maps show them */
-  const issues = await all('qms/issues');
-  for (const x of files ? data.issues : []) await ensure('issues', x.id, issues.find((i) => i.description.startsWith(`${x.id}\n`)), async () => {
-    const photos = [];
-    for (const file of [x.before, x.after].filter(Boolean)) photos.push({ object_key: await upload('photo', 'image/webp', readFileSync(join(ROOT, 'public', file))), content_type: 'image/webp' });
-    const r = await ask('POST', 'qms/issues', {
-      title: x.title[0], severity: x.priority === 'medium' ? 'normal' : x.priority, scope_kind: 'tent', scope_id: tentOf(...x.at).id, photos,
-      description: [x.id, x.report[0], `${x.title[1]}: ${x.report[1]}`, `Category: ${x.category[0]}. Contractor: ${x.contractor[0]}.`, ...x.log.filter((e) => e.note).map((e) => `${e.by[0]}, ${e.action}: ${e.note[0]}`)].join('\n'),
-    });
-    // "In review" is resolved and waiting to be closed. The backend has no "blocked": such an issue stays acknowledged.
-    for (const step of { awaiting: ['acknowledge', 'start', 'resolve'], approved: ['acknowledge', 'start', 'resolve', 'close'], returned: ['acknowledge', 'start'], blocked: ['acknowledge'] }[x.status]) await ask('POST', `qms/issues/${r.id}/${step}`);
-    return r;
-  });
-  say('issues');
 
   /* announcements stay drafts: publishing one reaches people */
   const notices = await all('announcements');

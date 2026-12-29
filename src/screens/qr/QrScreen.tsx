@@ -7,7 +7,7 @@ import type { ShellProps } from '../../dc/types';
 import { GpmHeader } from '../../shell/GpmHeader';
 import { Soft } from '../../shell/Soft';
 import { BrandMark, GpmIcon, type IconName } from '../../shell/icons';
-import { firmOf } from '../site/contractors';
+import { firmOf } from '../site/trade';
 import { words, type Text, type Words } from '../site/data';
 import { explain } from '../../api/problems';
 import { createCodes, linksOf, readCodes } from '../../api/qr';

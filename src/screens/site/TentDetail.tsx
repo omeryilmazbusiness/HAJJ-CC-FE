@@ -3,15 +3,14 @@ import { OPENED, useLeaving } from '../../shell/Soft';
 import { useEffect, useMemo, useRef, useState, type SyntheticEvent } from 'react';
 import './site.css';
 import { CompanyLogo } from '../contractor/logos';
-import type { Issue } from '../qms/issues';
+import { STATUS } from '../qms/ui';
 import { firmsOf } from './contractors';
-import { KIND_ONE, SECTOR_NAMES, TENTS, THINGS, issueLine, typeName, type IssueMap, type Row, type Text, type Words } from './data';
+import { KIND_ONE, SECTOR_NAMES, TENTS, THINGS, allOf, issueLine, typeName, type IssueMap, type Row, type Text, type Words } from './data';
 import { TentScene, type Dim, type TentViewName } from './inside';
 import { STATES, allRows, stateInfo, stateOf, thingOf, type State } from './progress';
 import { PART, topOf } from './tents';
 import { Icon, put, still, useDialog, useKeys } from './ui';
 
-const STATUS: Record<Issue['status'], Text> = { awaiting: ['Awaiting approval', 'بانتظار الاعتماد'], blocked: ['Blocked', 'متوقفة'], returned: ['Sent back', 'أُعيدت'], approved: ['Approved', 'معتمدة'] };
 const DIMS: Record<Dim['key'], Text> = { width: ['Width', 'العرض'], length: ['Length', 'الطول'], wall: ['Wall', 'الجدار'], top: ['Ridge', 'القمة'], bedW: ['Bed width', 'عرض السرير'], bedL: ['Bed length', 'طول السرير'], aisle: ['Aisle', 'الممر'], corridor: ['Corridor', 'الممر الرئيسي'], door: ['Door', 'الباب'] };
 const SRC: Record<'assumed' | 'plan', Text> = { assumed: ['assumed', 'تقديري'], plan: ['on plan only', 'في المخطط فقط'] };
 
@@ -67,7 +66,7 @@ export function TentDetail({ tent, holo, issues, w, first = 'exterior', firstDim
   const m = (v: number) => `${N(Number.isInteger(v) ? v : v.toFixed(2))} ${T('m', 'م')}`;
   const facts: [string, string][] = [[T('Size', 'المقاس'), `${N(t.w)} × ${N(t.l)} ${T('m', 'م')}`], [T('Floor', 'الأرضية'), `${N(t.w * t.l)} ${T('m²', 'م²')}`], [T('Wall / ridge', 'الجدار / القمة'), `${N(tpl.wall_h)} / ${N(topOf(tpl))} ${T('m', 'م')}`]];
   if (t.kind === 'pilgrim') facts.push([T('Per pilgrim', 'لكل حاج'), `${n(t.w * t.l / t.pilgrims, 2)} ${T('m²', 'م²')}`]);
-  const firms = useMemo(() => firmsOf(t, issue), [t, issue]), line = issue ? issueLine(issue, t) : '';
+  const firms = useMemo(() => firmsOf(t, issue), [t, issue]), lines = allOf(issue).map((x) => issueLine(x, t));
   const picked = firms.flatMap((f) => f.rows).find((r) => r.key === part) ?? rows.find((r) => r.key === part);
   const shown = tab === 'items' ? rows : firms.flatMap((f) => f.rows);
   // The work inside cannot be seen under the roof, so picking it from outside lifts the roof.
@@ -93,19 +92,20 @@ export function TentDetail({ tent, holo, issues, w, first = 'exterior', firstDim
         <aside className="side">
           {t.kind === 'pilgrim' && <p className="big">{n(t.pilgrims)}<span>{T(`pilgrims, room for ${tpl.capacity}`, `حاجًا، وتتسع لـ ${N(tpl.capacity)}`)}</span></p>}
           <dl className="fx">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
-          {issue && <div className="iss"><h3>{X(issue.title)}</h3><p>{X(STATUS[issue.status])}{T(', ', '، ')}{X(issue.contractor)}, <span dir="ltr">{N(issue.id)}</span></p></div>}
+          {allOf(issue).slice(0, 2).map((x) => <div key={x.id} className="iss"><h3>{X(x.title)}</h3><p>{X(STATUS[x.status].t)}{x.contractor && <>{T(', ', '، ')}{X(x.contractor.n)}</>}{T(', ', '، ')}<span dir="ltr">{N(x.no)}</span></p></div>)}
+          {allOf(issue).length > 2 && <p className="iss">{T(`${allOf(issue).length - 2} more on the QMS board`, `${N(allOf(issue).length - 2)} أخرى في لوحة الجودة`)}</p>}
           <div className="tabs" role="group" aria-label={T('In this tent', 'في هذه الخيمة')}>
             <button type="button" aria-pressed={tab === 'items'} onClick={() => setTab('items')}>{T('Contents', 'المحتويات')}</button>
             <button type="button" aria-pressed={tab === 'firms'} onClick={() => setTab('firms')}>{T('Contractors', 'المقاولون')}<b>{N(firms.length)}</b></button>
           </div>
           <ul className="states" aria-label={T('Installation status', 'حالة التركيب')}>{STATES.map((s) => <li key={s.id} className={s.id}><Mark id={s.id} />{X(s.name)}<b>{n(shown.filter((r) => stateOf(r.key, t, issue) === s.id).length)}</b></li>)}</ul>
-          {tab === 'items' ? <div className={`rows${rows.length + (issue ? 3 : 0) - (t.kind === 'pilgrim' ? 0 : 4) > 18 ? ' dense' : ''}`}>{rows.map((r) => row(r, line === r.key))}</div> : (
+          {tab === 'items' ? <div className={`rows${rows.length + (issue ? 3 : 0) - (t.kind === 'pilgrim' ? 0 : 4) > 18 ? ' dense' : ''}`}>{rows.map((r) => row(r, lines.includes(r.key)))}</div> : (
             <div className="rows firms" tabIndex={0} role="region" aria-label={T('Contractors', 'المقاولون')}>
-              {firms.map(({ firm, rows: own, issue: open }) => (
+              {firms.map(({ firm, rows: own, issues: open }) => (
                 <section key={firm.k}>
                   <h4><CompanyLogo id={firm.k} /><span>{X(firm.n)}<small>{X(firm.spec)}</small></span></h4>
-                  {open && <p className="bad">{X(open.title)}</p>}
-                  {own.map((r) => row(r, !!open && line === r.key))}
+                  {open.map((x) => <p key={x.id} className="bad">{X(x.title)}</p>)}
+                  {own.map((r) => row(r, open.length > 0 && lines.includes(r.key)))}
                 </section>
               ))}
             </div>

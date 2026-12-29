@@ -73,7 +73,7 @@ export function ReadyIssues() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [turn]);
   if (lists) return <Lists first={lists} />;
-  return <div className="qrw">{failed ? <><p role="alert">{failed}</p><button type="button" onClick={() => setTurn(turn + 1)}>{T(['Try again', 'حاول مرة أخرى'])}</button></> : <RadarLoader />}</div>;
+  return <div className="qwt">{failed ? <><p role="alert">{failed}</p><button type="button" onClick={() => setTurn(turn + 1)}>{T(['Try again', 'حاول مرة أخرى'])}</button></> : <RadarLoader />}</div>;
 }
 
 function Lists({ first }: { first: ReadyLists }) {

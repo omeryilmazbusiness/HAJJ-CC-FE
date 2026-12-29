@@ -11,11 +11,11 @@ import { PRIORITY, STATUS } from '../screens/qms/ui';
 import { MODES, SiteMapView, useSiteView } from '../screens/site/SiteMapView';
 import { firmsOfCamp } from '../screens/site/contractors';
 import { TentDetail } from '../screens/site/TentDetail';
-import { CAMPS, COUNTRIES, SECTORS, SECTOR_NAMES, TENTS, areaOf, countryOf, openIssues, words, type Words } from '../screens/site/data';
+import { CAMPS, COUNTRIES, SECTORS, SECTOR_NAMES, TENTS, areaOf, countIssues, countryOf, openIssues, words, type Words } from '../screens/site/data';
 import { Icon, tint, useDialog } from '../screens/site/ui';
 import { ViewSwitch, type TentsView } from '../screens/tents/ViewSwitch';
 import { settings, useSettings } from '../shell/settings/store';
-import { byContractor, faultsOf, logoOf, type ContractorFaults, type Fault } from './faults';
+import { byContractor, faultsOf, type ContractorFaults, type Fault } from './faults';
 
 /** Named in dashboard2.css, because the radar has its own set of colours. */
 const SKY = 'var(--sky)', OK = 'var(--ok)', WARN = 'var(--warn)', BAD = 'var(--bad)';
@@ -50,11 +50,6 @@ const placedOf = (camps: readonly number[], sector: number) => {
 };
 const placedColor = (p: number) => (p < 100 ? WARN : OK);
 
-function Logo({ of }: { of: ContractorFaults['name'] }) {
-  const id = logoOf(of);
-  return id ? <CompanyLogo id={id} /> : null;
-}
-
 function FaultPopup({ fault, contractor, w, onLocate, onClose }: { fault: Fault; contractor: ContractorFaults; w: Words; onLocate: () => void; onClose: () => void }) {
   const { T, N, X } = w;
   const box = useDialog(onClose);
@@ -72,18 +67,18 @@ function FaultPopup({ fault, contractor, w, onLocate, onClose }: { fault: Fault;
     <div className="pop" role="dialog" aria-modal="true" aria-label={X(issue.title)} tabIndex={-1} ref={box}>
       <div className="popbg" onClick={onClose} />
       <div className="popc small">
-        <div className="fh"><span className="pri" style={tint(PRIORITY[issue.priority].c)}><i />{w.tent(fault.tent)}</span><bdi>{N(issue.id)}</bdi></div>
+        <div className="fh"><span className="pri" style={tint(PRIORITY[issue.priority].c)}><i />{w.tent(fault.tent)}</span><bdi>{N(issue.no)}</bdi></div>
         <h2>{X(issue.title)}</h2>
-        <p className="rep">{X(issue.report)}</p>
+        {issue.report && <p className="rep">{X(issue.report)}</p>}
         <dl className="fcts">{facts.map(([name, v, c]) => <div key={name}><dt>{name}</dt><dd style={c ? tint(c) : undefined}>{v}</dd></div>)}</dl>
         <i className="bar" style={bar(limitColor(fault), used(fault))} />
         <section>
-          <h3>{T('Responsible contractor', 'المقاول المسؤول')}</h3>
-          <div className="firm"><Logo of={contractor.name} /><b>{X(contractor.name)}</b></div>
+          <h3>{contractor.firm ? T('Responsible contractor', 'المقاول المسؤول') : T('Without a contractor', 'بلا مقاول')}</h3>
+          {contractor.firm && <div className="firm"><CompanyLogo id={contractor.firm.k} /><b>{X(contractor.firm.n)}</b></div>}
           <dl className="nums">
             {([[T('Issues', 'المشكلات'), contractor.faults.length], [T('Critical', 'حرجة'), contractor.critical], [T('Over the limit', 'تجاوزت المهلة'), late]] as const).map(([name, v]) => <div key={name}><dt>{name}</dt><dd>{N(v)}</dd></div>)}
           </dl>
-          <p className="where">{contractor.faults.map((f) => <span key={f.tent}>{w.place(f.tent)}{T(', ', '، ')}{w.tent(f.tent)}</span>)}</p>
+          <p className="where">{[...new Set(contractor.faults.map((f) => f.tent))].slice(0, 12).map((t) => <span key={t}>{w.place(t)}{T(', ', '، ')}{w.tent(t)}</span>)}</p>
         </section>
         <div className="act">
           <button type="button" className="lnk" onClick={onClose}>{T('Close', 'إغلاق')}</button>
@@ -111,9 +106,9 @@ export function Dashboard2(shell: ShellProps) {
   const w = useMemo(() => words(shell.lang), [shell.lang]);
   const { T, N, X, n, ar } = w;
   const sector = Math.max(0, SECTORS.indexOf(shell.sector));
-  /** Open window: a tent, or the issue of a tent. */
+  /** Open window: a tent, or an issue. */
   const [open, setOpen] = useState(-1);
-  const [openFault, setOpenFault] = useState(-1);
+  const [openFault, setOpenFault] = useState('');
   const [now, setNow] = useState(Date.now);
   const all = useIssues();
   const issues = useMemo(() => openIssues(all), [all]);
@@ -130,9 +125,9 @@ export function Dashboard2(shell: ShellProps) {
     return () => window.clearInterval(id);
   }, []);
   const [closeTent] = useState(() => () => setOpen(-1));
-  const [closeFault] = useState(() => () => setOpenFault(-1));
+  const [closeFault] = useState(() => () => setOpenFault(''));
 
-  const shownFault = faults.find((f) => f.tent === openFault);
+  const shownFault = faults.find((f) => f.issue.id === openFault);
   const firmOf = (f: Fault) => contractors.find((c) => c.faults.includes(f))!;
 
   /** The camp that the cards have reached, whether the user stopped them, and whether the user is reading them. */
@@ -147,7 +142,7 @@ export function Dashboard2(shell: ShellProps) {
   const shown = camp >= 0 ? camp : filmed >= 0 ? TENTS[filmed].camp : round.includes(at) ? at : round[0];
   const listed = countryOf(shown);
   const turns = camp < 0 && round.length > 1;
-  const running = turns && filmed < 0 && !stopped && !reading && open < 0 && openFault < 0;
+  const running = turns && filmed < 0 && !stopped && !reading && open < 0 && !openFault;
   const step = (by: number) => {
     const list = camp >= 0 ? COUNTRIES[listed].camps : round;
     const next = list[(list.indexOf(shown) + by + list.length) % list.length];
@@ -184,7 +179,7 @@ export function Dashboard2(shell: ShellProps) {
     [T('Tents', 'الخيام'), n(sum(inView, (c) => areaOf(c, sector).tents_total))],
     [T('Pilgrims', 'الحجاج'), n(sum(inView, (c) => CAMPS[c].pilgrims))],
     [T('Without a place', 'بلا مكان'), n(short), short ? 'amber' : ''],
-    [T('QMS issues', 'مشكلات الجودة'), n(tour.length), tour.length ? 'red' : ''],
+    [T('QMS issues', 'مشكلات الجودة'), n(countIssues(issues, tour)), tour.length ? 'red' : ''],
   ];
   const title = country < 0 ? X(SECTOR_NAMES[sector]) : `${X(COUNTRIES[country].name)}${camp >= 0 ? `${T(', ', '، ')}${N(CAMPS[camp].code)}` : ''}`;
   const dir = ar ? 'rtl' : 'ltr';
@@ -194,7 +189,7 @@ export function Dashboard2(shell: ShellProps) {
       <div dir={dir} className={`scr ${ar ? 'rtl' : ''}`}>
         <GpmHeader {...shell} active="dash2" />
         <main>
-          <SiteMapView w={w} view={map} issues={issues} look={look} shift={MAP_SHIFT} marked={shown} room={room} paused={open >= 0 || openFault >= 0} onOpen={setOpen} />
+          <SiteMapView w={w} view={map} issues={issues} look={look} shift={MAP_SHIFT} marked={shown} room={room} paused={open >= 0 || !!openFault} onOpen={setOpen} />
 
           <ViewSwitch view={look} lang={shell.lang} only={LOOKS} onView={(v) => { lastLook = v; setLook(v); }} />
           <nav className="regs" aria-label={T('Countries', 'الدول')}>
@@ -263,9 +258,9 @@ export function Dashboard2(shell: ShellProps) {
                   )}
                 </h3>
                 {fault ? (
-                  <button key={tent} type="button" className="issue" aria-haspopup="dialog" onClick={() => setOpenFault(tent)}>
+                  <button key={tent} type="button" className="issue" aria-haspopup="dialog" onClick={() => setOpenFault(fault.issue.id)}>
                     <span className="top"><strong>{w.tent(tent)}</strong><span className="pri" style={tint(PRIORITY[fault.issue.priority].c)}><i />{X(PRIORITY[fault.issue.priority].t)}</span></span>
-                    <span className="what">{X(fault.issue.title)}<small>{X(fault.issue.contractor)}</small></span>
+                    <span className="what">{X(fault.issue.title)}{fault.issue.contractor && <small>{X(fault.issue.contractor.n)}</small>}</span>
                     <i className="bar" style={bar(limitColor(fault), used(fault))} />
                     <span className="time"><span>{T('Elapsed', 'المنقضي')} <b>{span(w, fault.elapsed)}</b></span><span style={tint(limitColor(fault))}>{limitText(w, fault)}</span></span>
                   </button>
@@ -277,7 +272,7 @@ export function Dashboard2(shell: ShellProps) {
                 <ul tabIndex={0} aria-label={T('Contractors of the camp', 'مقاولو المخيم')}>
                   {firms.map(({ firm, tents, issues: own }) => {
                     const row = <><CompanyLogo id={firm.k} /><span className="nm"><b>{X(firm.n)}</b><small>{X(firm.spec)}</small></span><span className="n">{N(tents)}</span><span className={`n${own.length ? ' bad' : ' nil'}`}>{N(own.length)}</span></>;
-                    return <li key={firm.k}>{own.length ? <button type="button" className="crow" aria-haspopup="dialog" onClick={() => setOpenFault(own[0])}>{row}</button> : <div className="crow">{row}</div>}</li>;
+                    return <li key={firm.k}>{own.length ? <button type="button" className="crow" aria-haspopup="dialog" onClick={() => setOpenFault(own[0].id)}>{row}</button> : <div className="crow">{row}</div>}</li>;
                   })}
                 </ul>
               </section>
@@ -287,7 +282,7 @@ export function Dashboard2(shell: ShellProps) {
           </div>
         </main>
         <Soft>{open >= 0 && <TentDetail key={open} tent={open} holo={holo} issues={issues} w={w} onClose={closeTent} />}</Soft>
-        <Soft>{shownFault && <FaultPopup fault={shownFault} contractor={firmOf(shownFault)} w={w} onLocate={() => { setOpenFault(-1); pickTent(shownFault.tent); }} onClose={closeFault} />}</Soft>
+        <Soft>{shownFault && <FaultPopup fault={shownFault} contractor={firmOf(shownFault)} w={w} onLocate={() => { setOpenFault(''); pickTent(shownFault.tent); }} onClose={closeFault} />}</Soft>
       </div>
     </Stage>
   );

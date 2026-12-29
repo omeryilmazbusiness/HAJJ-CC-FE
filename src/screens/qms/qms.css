@@ -76,7 +76,8 @@
 .sc-qms .rtl :is(.qrw,.qlg li button)::before{background:linear-gradient(270deg,color-mix(in srgb,var(--c) 11%,transparent),transparent 80%)}
 .sc-qms :is(.qrw,.qlg li button):is(:hover,:focus-visible)::before{opacity:1}
 .sc-qms main :is(.qrw,.qlg li button):focus-visible{outline-offset:-2px}
-.sc-qms .qrw img{flex:none;width:92px;height:92px;border-radius:12px;object-fit:cover}
+.sc-qms .qno{display:grid;place-content:center;width:100%;height:100%;background:radial-gradient(circle at 50% 40%,color-mix(in srgb,var(--c) 16%,#0D1322),#0D1322 75%);color:#A9B8CC}
+.sc-qms .qrw :is(img,.qno){flex:none;width:92px;height:92px;border-radius:12px;object-fit:cover}
 .sc-qms .qrw>span{flex:1;min-width:0}
 .sc-qms .qrw b{display:block;font-size:16px;line-height:22px;font-weight:600;color:#F1F5F9}
 .sc-qms .qrw em{display:block;margin-top:4px;font-size:14px;line-height:20px;font-style:normal;color:#FDA4AF}
@@ -116,6 +117,11 @@
 .sc-qms .qph button.in{cursor:zoom-out}
 .sc-qms .qph img{display:block;width:100%;height:100%;object-fit:cover;transition:transform .45s var(--ez)}
 .sc-qms .qph:only-child button{height:690px}
+.sc-qms .qmd>.qno{height:690px;gap:28px;justify-items:center;border-radius:18px}
+.sc-qms .qmd>.qno p{font-size:16px;color:var(--mut)}
+.sc-qms .qph figcaption nav{display:flex;gap:8px;margin-inline-start:auto}
+.sc-qms .qph nav button{width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.06);color:#94A3B8;font-size:14px;cursor:pointer}
+.sc-qms .qph nav button[aria-pressed=true]{background:#38BDF8;color:#06121F}
 .sc-qms .qph .in img{transform:scale(2.4)}
 .sc-qms figcaption{padding-top:18px}
 .sc-qms figcaption b{font-size:16px;line-height:22px;font-weight:600;color:#F1F5F9}
@@ -189,8 +195,8 @@
 .sc-qms .qpt .on span{color:#FDA4AF}
 
 /* ready issues */
-.sc-qms .qrw{flex:1;display:grid;place-content:center;justify-items:center;gap:20px;font-size:18px;color:#E2E8F0}
-.sc-qms .qrw button{min-height:44px;padding:0 20px!important;border-radius:22px;color:#7DD3FC!important}
+.sc-qms .qwt{flex:1;display:grid;place-content:center;justify-items:center;gap:20px;font-size:18px;color:#E2E8F0}
+.sc-qms .qwt button{min-height:44px;padding:0 20px!important;border-radius:22px;color:#7DD3FC!important}
 .sc-qms .qrl{flex:1;min-height:0;display:grid;grid-template-columns:320px minmax(0,1fr) 460px;gap:64px;margin-top:28px;animation:qms-rise .45s var(--ez) both}
 .sc-qms .qrk{min-height:0;overflow-y:auto;margin-inline-start:-14px!important;padding-bottom:28px!important}
 .sc-qms .qrk button{display:flex;align-items:center;gap:14px;width:100%;min-height:48px;padding:0 14px!important;border-radius:12px;color:#7C8BA1!important}

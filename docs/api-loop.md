@@ -36,9 +36,9 @@ it adds them. It never changes or removes anything and can be repeated. `HAJJ_AP
 ## Loading the samples of the screens
 
 `npm run samples:load` does the same for what the screens show as sample data, read from their own modules: contractors with
-agreements and papers, tents and people. Tasks with their time limits, QMS issues and announcements (as drafts) come only with
-`-- --work`: on the live backend they are not wanted yet. It needs the places first. `HAJJ_LIST` names the file that receives the id of every record made, one per line. `-- --no-files` leaves out the papers
-and issues, which need the storage. Nobody can sign in as the people: their first password is thrown away unread.
+agreements and papers, tents and people. Tasks with their time limits and announcements (as drafts) come only with
+`-- --work`: on the live backend they are not wanted yet. It needs the places first. `HAJJ_LIST` names the file that receives the id of every record made, one per line. `-- --no-files` leaves out the papers,
+which need the storage. Nobody can sign in as the people: their first password is thrown away unread.
 
 Where the backend asks for what the screens do not know, this was filled in: grade A, B or C of a pilgrim tent from the class of its
 camp and always standard service; capacity 1 for kitchens and service tents; open day and night; Amirs on the first pilgrim tent of
@@ -110,6 +110,7 @@ The screens stop showing samples, one after the other. A screen that has not bee
 | 2 | QR screen | `GET /qr/codes` (new: all codes in one answer), `GET /qr/labels?code=` (new) | The places and the codes that exist, with their day and the real link in the picture. How many things a tent needs still comes from the catalogue; a tent that is not in there gets what one of the same use and size has. Labels print on A4, 24 on a sheet of 3 by 8 labels of 64 by 34 mm; more than 50 sheets come in parts. The backend does not know what was printed | steps 1 to 3 done; the try on a real printer is open |
 | 3 | Page behind a QR | `GET /q/{token}`, `GET /q/{token}/ready-issues` (new), `POST /q/{token}/session`, `/upload-intent`, `/issues`, `DELETE /q/{token}/issues/{id}` (new) | One tap sends a ready issue; anything else goes with photos and a short video, which the worker checks first. Undo works for 8 seconds on the page and 2 minutes in the backend, until somebody starts on it. Codes of camps and regions take photos only, those of sectors take nothing | tried on the live system on 2026-12-29 with a photo and a video, taken back after |
 | 4 | Ready issues | `GET /qms/ready-issues` | Read each time the tab opens. No samples any more: `npm run ready:load` enters a first list for each thing that has none | steps 1 to 3 done; the try on the live system is open |
+| 5 | QMS board, and the issues on the maps and Dashboard 2 | `GET /qms/issues` (now with number, place, log, links to the pictures and `changed_since`), `POST /qms/issues/{id}/submit`, `/approve`, `/return`, `/block` (new; `/resolve` and `/close` are gone) | Asks every 30 seconds for what changed. An issue goes from the camp manager to the supervisor, the sector general manager and the GPM; a level that nobody holds is left out. The mobile app does not send work in yet, so nothing reaches "In review" by itself. The contractor of an issue is still the one of the samples, and Dashboard 1 still has its own sample issues | steps 1 to 3 done; the try on the live system is open |
 
 Every record now goes by its id, so the forms no longer look for samples in the backend. Kitchens and dining tents are one kind in the
 backend; what stands in them (`seating_or_sleeping_type`) or the model of the catalogue tells them apart.
