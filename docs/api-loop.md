@@ -1,0 +1,49 @@
+# Connecting the GPM screens to the API
+
+One API at a time goes round this loop. The next one starts when the last step of the one before is done.
+
+| Step | What happens | Done when |
+|---|---|---|
+| 1. Connect | The form is compared with the contract of the backend (`api/openapi.yaml`) field by field; what the backend lacks is added there first. Then the screen calls the API through `src/api`, whose types are made from the contract. | It compiles, and no field of the form is lost on the way. |
+| 2. Test | A real browser fills in the real form, against the real backend on an empty database. Also what goes wrong: taken, not allowed, wrong values, no connection, pressed twice. | `npm run api:check <word>` passes. |
+| 3. Verify | Proof that does not rest on the screen: the row in the database, a read in a new session, another company that must not see it, the audit log. | `verifyCreated` in `api-check/verify.mjs` passes. |
+| 4. Lock | The check stays, and GitHub runs all of them on every pull request. Then merge, one try on the live system, and the row in the table below is marked. | The pull request is green and merged, and the live try worked. |
+
+The operations come in this order: create, update, delete, read. While reading comes last, the lists of the screens are
+samples: **a new record is kept by the backend but leaves the list after a reload.** Step 3 is what proves that it is there.
+Undo is not offered for a record that the backend keeps; that comes with delete.
+
+## Running the checks
+
+```sh
+npm run api:check           # everything
+npm run api:check region    # only the files with this word in their path
+npm run api:types           # after a change of the contract
+```
+
+Needs Go, PostgreSQL 16 or newer, Playwright and `hajj-cc-be` beside this repository (or its path in `HAJJ_BE`). It starts its
+own database in a temporary folder and removes it afterwards. It never touches the live system.
+
+## Adding one
+
+1. `src/api/`: the call. `src/api/problems.ts`: the refusals, in English and Arabic.
+2. `src/shell/control/remote.ts`: the kind of record, for the forms of the control panel.
+3. `api-check/create/<name>.test.mjs`: the check; `region.test.mjs` is the pattern.
+
+## Create
+
+In the order of dependency: nothing can be stored before the place it belongs to.
+
+| # | Record | Form | API | What is missing | State |
+|---|---|---|---|---|---|
+| 0 | Season, two sectors | none | ready | The live database needs the real ones, made once | open |
+| 1 | Region | control panel | `POST /regions` | Arabic name is not kept | steps 1 to 3 done |
+| 2 | Camp | control panel | `POST /camps` | The form has no season; the number is 7/56 in the form, a whole number in the backend | open |
+| 3 | Tent, one or many | control panel | `POST /tents`, `POST /camps/{id}/tents/import` | Five uses in the form against audience and category in the backend; service class and grade are not asked | open |
+| 4 | Contractor | control panel | `POST /contractors`, `PUT /contractors/{id}/profile` | Group and work have no field; two calls, so half a record is possible | open |
+| 5 | User | control panel, task profile, quick start | `POST /users` | An Amir is held on a tent in the backend, on a camp in the form | open |
+| 6 | Task | control panel | `POST /tasks` | The time limit has to become an SLA profile | open |
+| 7 | QR codes | QR screen | `POST /tents/{id}/qr/ensure`, `/tents/{id}/assets`, `/qr/labels` | 7 kinds of things against 15 on the screen; none for many at once | open |
+| 8 | Ready issues | QMS | none | The whole API | open |
+
+Announcements and SLA profiles have an API but no form. The support message is already connected.

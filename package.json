@@ -7,7 +7,9 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "api:types": "node api-check/types.mjs",
+    "api:check": "node api-check/run.mjs"
   },
   "repository": {
     "type": "git",

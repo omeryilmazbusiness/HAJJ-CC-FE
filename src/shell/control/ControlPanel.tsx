@@ -2,9 +2,11 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { CompanyLogo } from '../../screens/contractor/logos';
 import { FLAG_URL } from '../../dashboard/assets';
+import { explain } from '../../api/problems';
 import { GpmIcon, type IconName } from '../icons';
 import { Soft } from '../Soft';
 import { FIRST, GROUP_OPTS, LIMITS, PRIOS, ROLES, SECTORS, SIZES, STATES, TENT_KINDS, TYPES, byId, inside, pad, settle, type Kind, type Option, type Rec, type Sector, type Store, type Text } from './data';
+import { CREATE } from './remote';
 import './controlPanel.css';
 
 export interface View { at: 'home' | 'list' | 'form' | 'added'; kind: Kind; /** Record shown; none for a new one. */ id?: string }
@@ -48,11 +50,16 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
   const [ask, setAsk] = useState(false);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState(kept.filter);
-  const [undo, setUndo] = useState<{ text: string; back: Store } | null>(null);
+  const [undo, setUndo] = useState<{ text: string; /** None for what the backend already keeps. */ back?: Store } | null>(null);
+  /** The backend is storing a new record; `fault` is why it did not. */
+  const [busy, setBusy] = useState(false);
+  const [fault, setFault] = useState<Text | null>(null);
   const [back, setBack] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const view = trail[trail.length - 1], { kind } = view;
   useEffect(() => { Object.assign(kept, { store, trail, draft, filter }); }, [store, trail, draft, filter]);
+  const trailNow = useRef(trail);
+  useEffect(() => { trailNow.current = trail; }, [trail]);
 
   // An unfinished form is still there when the panel opens again; anything else starts from the widgets.
   const was = useRef(false);
@@ -67,7 +74,7 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
     return () => window.clearTimeout(id);
   }, [undo]);
 
-  const clear = () => { setPick(''); setMissing(false); setAsk(false); setQuery(''); };
+  const clear = () => { setPick(''); setMissing(false); setAsk(false); setQuery(''); setFault(null); };
   const go = (v: View, d: Draft = {}) => { clear(); setBack(false); setUndo(null); setDraft(v.id ? { ...byId(store[v.kind], v.id), ...d } : d); setTrail((x) => [...x, v]); };
   const leave = () => {
     clear(); setBack(true);
@@ -109,13 +116,13 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
   }
 
   // Changing a value also clears what depended on it.
-  const set = (k: string, v: string) => setDraft((d) => {
+  const set = (k: string, v: string) => { setFault(null); setDraft((d) => {
     const n: Draft = { ...d, [k]: v };
     if (k === 'sector' && d.sector !== v) { n.region = n.camp = n.tent = n.who = ''; if (kind === 'tent') n.size = SIZES[v as Sector][0].k; }
     if (k === 'region' && d.region !== v) n.camp = n.tent = '';
     if (k === 'camp' && d.camp !== v) { n.tent = ''; if (kind === 'tent') return { ...n, ...tentIn(v) }; }
     return n;
-  });
+  }); };
   /** How many tents are added at once. */
   const many = kind === 'tent' && !view.id ? Math.max(1, +draft.count || 1) : 1;
   const deep = draft.role === 'gm' ? 0 : draft.role === 'sup' ? 1 : 2;
@@ -148,7 +155,8 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
   const Need = (k: string) => lacks(k) && <p className="cp-need">{t(wrong(k)!)}</p>;
 
   const change = (text: string, next: Store) => { setUndo({ text, back: store }); setStore(settle(next)); };
-  const save = () => {
+  const save = async () => {
+    if (busy) return;
     if ([...NEEDS[kind], 'email'].some(wrong)) { setMissing(true); return; }
     const old = byId(store[kind], view.id ?? '');
     const d: Draft = { ...draft, name: draft.name.trim() };
@@ -165,7 +173,17 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
     }
     const n = many, stamp = Date.now();
     const recs = Array.from({ length: n }, (_, i) => ({ on: '1', ...d, ...(kind === 'tent' ? { name: pad(+d.name + i) } : {}), id: `new-${stamp}-${i}` }) as Rec);
-    change(n > 1 ? T(`${n} tents added`, `تمت إضافة ${D(n)} خيمة`) : T(`${label(kind, recs[0])} added`, `تمت إضافة ${label(kind, recs[0])}`), { ...store, [kind]: [...recs, ...store[kind]] });
+    const text = n > 1 ? T(`${n} tents added`, `تمت إضافة ${D(n)} خيمة`) : T(`${label(kind, recs[0])} added`, `تمت إضافة ${label(kind, recs[0])}`);
+    const create = CREATE[kind];
+    if (create) {
+      const form = trailNow.current;
+      setFault(null); setBusy(true);
+      try { recs[0] = { ...recs[0], ...(await create(recs[0])) }; } catch (e) { setFault(explain(e)); return; } finally { setBusy(false); }
+      // The panel may have been closed or used for something else meanwhile; the record is stored all the same.
+      kept.store = settle({ ...kept.store, [kind]: [...recs, ...kept.store[kind]] });
+      setStore(kept.store); setUndo({ text });
+      if (trailNow.current !== form) return;
+    } else change(text, { ...store, [kind]: [...recs, ...store[kind]] });
     if (kind === 'region') setFilter({ sector: d.sector, region: recs[0].id, camp: '' });
     if (kind === 'camp') setFilter({ sector: d.sector, region: d.region, camp: recs[0].id });
     if (kind === 'tent') setFilter({ sector: d.sector, region: d.region, camp: d.camp });
@@ -328,12 +346,12 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
     const hold = view.id ? inside(store, kind, view.id) : 0, cur = byId(store[kind], view.id ?? '');
     return <>
       {top({ title: cur ? label(kind, cur) : t(NAMES[kind].add), end: view.id && !ask ? <button type="button" className="cp-del" onClick={() => setAsk(true)}>{kind === 'task' ? T('Cancel task', 'إلغاء المهمة') : T('Delete', 'حذف')}</button> : undefined })}
-      <form id="cp-form" noValidate className="cp-scroll" onSubmit={(e) => { e.preventDefault(); save(); }}>{FORM[kind]()}</form>
+      <form id="cp-form" noValidate className="cp-scroll" onSubmit={(e) => { e.preventDefault(); void save(); }}>{FORM[kind]()}</form>
       <div className="cp-foot">{ask && cur ? <div className="cp-ask" role="alertdialog" aria-label={T('Confirm', 'تأكيد')}>
         <p>{hold ? (kind === 'region' ? T(`${label(kind, cur)} still has ${hold} camps. Move or delete them first.`, `ما زال في ${label(kind, cur)} ${D(hold)} مخيم. انقلها أو احذفها أولًا.`) : T(`${label(kind, cur)} still has ${hold} tents. Move or delete them first.`, `ما زال في ${label(kind, cur)} ${D(hold)} خيمة. انقلها أو احذفها أولًا.`)) : kind === 'task' ? T('Cancel this task? The people on it will no longer see it.', 'إلغاء هذه المهمة؟ لن تظهر بعد ذلك للمكلفين بها.') : T(`Delete ${label(kind, cur)}?`, `حذف ${label(kind, cur)}؟`)}</p>
         <button type="button" className="cp-quiet" onClick={() => setAsk(false)}>{T('Keep', 'إبقاء')}</button>
         {hold ? <button type="button" className="cp-go" onClick={() => { setFilter((f) => ({ ...f, sector: cur.sector, region: kind === 'region' ? cur.id : cur.region, camp: kind === 'camp' ? cur.id : f.camp })); go({ at: 'list', kind: kind === 'region' ? 'camp' : 'tent' }); }}>{kind === 'region' ? T('Show camps', 'عرض المخيمات') : T('Show tents', 'عرض الخيام')}</button> : <button type="button" className="cp-go red" onClick={remove}>{kind === 'task' ? T('Cancel task', 'إلغاء المهمة') : T('Delete', 'حذف')}</button>}
-      </div> : <button type="submit" form="cp-form" className="cp-go">{view.id ? T('Save', 'حفظ') : many > 1 ? T(`Add ${many} tents`, `إضافة ${D(many)} خيمة`) : T(`Add ${NAMES[kind].one[0].toLowerCase()}`, `إضافة ${NAMES[kind].one[1].replace(/^ال/, '')}`)}</button>}</div>
+      </div> : <>{fault && <p className="cp-fault" role="alert">{t(fault)}</p>}<button type="submit" form="cp-form" className="cp-go" disabled={busy} aria-busy={busy}>{busy ? T('Saving…', 'جارٍ الحفظ…') : view.id ? T('Save', 'حفظ') : many > 1 ? T(`Add ${many} tents`, `إضافة ${D(many)} خيمة`) : T(`Add ${NAMES[kind].one[0].toLowerCase()}`, `إضافة ${NAMES[kind].one[1].replace(/^ال/, '')}`)}</button></>}</div>
     </>;
   };
 
@@ -342,7 +360,7 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
       <i className="cp-shade" aria-hidden="true" />
       <div ref={box} className="cp" role="dialog" aria-label={T('Control panel', 'لوحة التحكم')} dir={ar ? 'rtl' : 'ltr'} tabIndex={-1}>
         <div key={`${trail.length}${view.at}${place && view.at === 'list' ? 'place' : kind}${view.id ?? ''}`} className={`cp-view${back ? ' back' : ''}`}>{body()}</div>
-        <Soft>{undo && view.at !== 'added' && <div className="cp-toast" role="status"><GpmIcon name="check" size={18} /><span>{undo.text}</span><button type="button" onClick={() => { setStore(undo.back); setUndo(null); }}>{T('Undo', 'تراجع')}</button></div>}</Soft>
+        <Soft>{undo && view.at !== 'added' && <div className="cp-toast" role="status"><GpmIcon name="check" size={18} /><span>{undo.text}</span>{undo.back && <button type="button" onClick={() => { setStore(undo.back!); setUndo(null); }}>{T('Undo', 'تراجع')}</button>}</div>}</Soft>
       </div>
     </>}</Soft>
   );
