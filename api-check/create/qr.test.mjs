@@ -17,7 +17,7 @@ before(async () => {
   await loadPlaces(api, gpm, true);
   const camp = (await call(api, 'GET', '/api/v1/camps?limit=200', as(gpm))).body.items.find((c) => c.number === 2156 && c.name === '21/56');
   const row = (number) => ({ number, name: `0${number}`, audience: 'private', category: 'pilgrim_accommodation', service_class: 'standard', quality_grade: 'B', status: 'planned' });
-  assert.equal((await post(`camps/${camp.id}/tents/import`, { tents: [row(12), row(34)] })).status, 201);
+  assert.equal((await post(`camps/${camp.id}/tents/import`, { tents: [row(12), row(34), row(35), { ...row(900), name: '900' }] })).status, 201);
   tent = (await call(api, 'GET', `/api/v1/tents?camp_id=${camp.id}`, as(gpm))).body.items.find((t) => t.number === 12).id;
   ui = await openAs(web, gpm);
   await ui.page.locator('.gh-nav').getByRole('link', { name: 'QR codes' }).click();
@@ -51,9 +51,9 @@ test('one thing in a tent', async () => {
 test('everything that is missing in a tent, also when somebody else has made some of it', async () => {
   assert.equal((await post(`tents/${tent}/assets`, { kind: 'fan', local_code: 'FAN-01', name: 'Fan 01' })).status, 201);
   await look(T12);
-  await detail().getByRole('button', { name: /^Create all 26 missing/ }).click();
-  await told('26 QR codes created');
-  assert.equal(await things(tent), 'ac_unit 2, ceiling_light 20, fan 1, mosquito_trap 1, speaker 2, water_point 1');
+  await detail().getByRole('button', { name: /^Create all 50 missing/ }).click();
+  await told('50 QR codes created');
+  assert.equal(await things(tent), 'ac_unit 5, ceiling_light 20, fan 1, fire_extinguisher 2, mosquito_trap 1, power_socket 14, screen 1, smoke_detector 4, speaker 2, water_point 1');
 });
 
 test('a region and a camp', async () => {
@@ -67,7 +67,10 @@ test('a region and a camp', async () => {
   assert.deepEqual([await labels('region_ops'), await labels('camp_ops')], [1, 1]);
 });
 
-test('it stops where the backend does not know the place, and says why', async () => {
+test('it stops where somebody else has removed the place, and says why', async () => {
+  await look('ARF-IRQ-C2156-T035');
+  const gone = (await call(api, 'GET', '/api/v1/tents/brief', as(gpm))).body.items.find((t) => t.number === 35);
+  assert.equal((await call(api, 'DELETE', `/api/v1/tents/${gone.id}`, as(gpm))).status, 204);
   await detail().getByRole('button', { name: /^Create .*missing/ }).click();
   await ui.page.locator('.yts.no', { hasText: 'is not set up in the system yet' }).waitFor();
   assert.equal(await labels('tent_entry'), 0);
@@ -86,6 +89,22 @@ test('a lost connection is shown, and the second try makes the codes once', asyn
   assert.equal(Number(await sql('SELECT count(*) FROM site_assets')) - Number(before), n);
 });
 
+test('everything is read again: what exists, since when, and the real link; also of a tent that is in no catalogue', async () => {
+  await ui.page.getByRole('link', { name: 'Tasks' }).first().click();
+  const asked = ui.page.waitForResponse((r) => r.url().includes('/qr/labels?code='));
+  await ui.page.locator('.gh-nav').getByRole('link', { name: 'QR codes' }).click(); await ui.page.locator('.ydt').waitFor();
+  await ui.page.getByRole('button', { name: 'List', exact: true }).click();
+  const shown = Number((await ui.page.locator('.ybg .made b').textContent()).replace(/\D/g, ''));
+  assert.equal(shown, Number(await sql(`SELECT count(*) FROM qr_labels l JOIN tenants t ON t.id = l.tenant_id WHERE t.slug = 'other' AND l.revoked_at IS NULL AND l.purpose <> 'tent_sofa'`)));
+  await look(`${T12}/AC-04`); await detail().getByText(/^Created \d+ \w+/).waitFor();
+  const { items } = await (await asked).json(), link = await sql(`SELECT payload_url FROM qr_labels WHERE place_code = '${T12}/AC-04'`);
+  assert.deepEqual(items.map((l) => [l.place_code, l.payload_url]), [[`${T12}/AC-04`, link]]);
+  await detail().locator('.yqr path').first().waitFor();
+  if (process.env.SHOT) { await ui.page.locator('.yqr').screenshot({ path: process.env.SHOT }); console.log('LINK', link); }
+  await look('ARF-IRQ-C2156-T900'); await detail().getByRole('button', { name: /^Create \d+ critical/ }).waitFor();
+  await ui.page.getByLabel('Search QR codes').fill('T035'); await ui.page.getByText('No codes match').first().waitFor();
+});
+
 test('the backend itself refuses what is wrong or not allowed', async () => {
   const good = { kind: 'fan', local_code: 'FAN-09', name: 'Fan 09' };
   for (const [why, id, assets, who, status, code] of [
@@ -101,6 +120,11 @@ test('the backend itself refuses what is wrong or not allowed', async () => {
     assert.deepEqual([r.status, r.body.code], [status, code], why);
   }
   assert.equal(await sql(`SELECT count(*) FROM site_assets WHERE local_code = 'FAN-09'`), '0');
+  const get = async (path, who) => { const r = await call(api, 'GET', `/api/v1/${path}`, as(who)); return [r.status, r.body.items?.length ?? r.body.code]; };
+  assert.deepEqual(await get(`qr/labels?code=${T12}/AC-04&code=${T12}/AC-99`, gpm), [200, 1]);
+  assert.deepEqual(await get(`qr/labels?code=${T12}/AC-04`, main.gpm), [200, 0], 'not of another company');
+  assert.deepEqual(await get('qr/labels', gpm), [400, 'qr_label_invalid']);
+  assert.equal((await get('qr/codes', { tenant: 'other' }))[0], 401);
 });
 
 test('the page had no errors', () => assert.deepEqual(ui.errors, []));

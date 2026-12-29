@@ -9,8 +9,10 @@ import { BrandMark, GpmIcon, type IconName } from '../../shell/icons';
 import { firmOf } from '../site/contractors';
 import { words, type Text, type Words } from '../site/data';
 import { explain } from '../../api/problems';
-import { createCodes } from '../../api/qr';
-import { COUNT, CRITICAL, KINDS, PLACES, ROOTS, childrenOf, codeOf, criticalMissing, endOf, find, isCritical, kindOf, lineOf, linkOf, made, madeOn, nameOf, noteOf, numberOf, parentOf, pathOf, totals, within, type Only, type Totals } from './data';
+import { createCodes, linksOf, readCodes } from '../../api/qr';
+import { readPlaces } from '../../api/world';
+import { RadarLoader } from '../../components/RadarLoader';
+import { COUNT, build, CRITICAL, KINDS, PLACES, ROOTS, childrenOf, codeOf, criticalMissing, endOf, isCritical, kindOf, lineOf, made, madeOn, nameOf, noteOf, numberOf, parentOf, pathOf, totals, within, type Only, type Totals } from './data';
 import { SIZE, qrPath } from './encode';
 
 type View = 'places' | 'list';
@@ -20,8 +22,21 @@ const PAGE = 100, SHEET = 24;
 const matches = (t: Totals, only: Only, i: number, end?: number) => { const n = within(t, i, end); return only === 'all' ? n.all : n[only]; };
 const shows = (t: Totals, only: Only, i: number) => !!t.fits[i] && (only === 'all' || !!made[i] === (only === 'made'));
 
+/** The links inside the QRs come from the backend, a sheet of codes at a time. What was asked once is known until the screen is opened again: a place that was removed and added again has another link. */
+const links = new Map<string, string>();
+function useLinks(codes: readonly string[]) {
+  const [, setN] = useState(0), all = codes.join(' ');
+  useEffect(() => {
+    let on = true;
+    const ask = all.split(' ').filter((c) => c && !links.has(c));
+    if (ask.length) void linksOf(ask).then((l) => { l.forEach((link, c) => links.set(c, link)); if (on) setN((n) => n + 1); }).catch(() => undefined);
+    return () => { on = false; };
+  }, [all]);
+}
 function Qr({ code, className }: { code: string; className?: string }) {
-  const d = useMemo(() => qrPath(linkOf(code)), [code]);
+  const link = links.get(code), d = useMemo(() => (link ? qrPath(link) : ''), [link]);
+  // Until the link is there the place stays empty: a wrong QR is worse than none.
+  if (!link) return <svg className={className} viewBox={`-3 -3 ${SIZE + 6} ${SIZE + 6}`} aria-hidden="true" />;
   return <svg className={className} viewBox={`-3 -3 ${SIZE + 6} ${SIZE + 6}`} shapeRendering="crispEdges" role="img" aria-label={`QR ${code}`}><path d={d} fill="currentColor" /></svg>;
 }
 /** Whether the place or thing itself has a code. */
@@ -176,6 +191,7 @@ function List({ scope, pick, t, filter, w, onScope, onPick, onCreate }: { scope:
 
 function Detail({ i, t, u, filter, w, onCreate, onPrint }: { u: Urgent; i: number; t: Totals; filter: Filter; w: Words; onCreate: (from: number, end: number, own?: boolean, critical?: boolean) => void; onPrint: (from: number, end: number, own?: boolean) => void }) {
   const code = codeOf(i), on = !!made[i], path = pathOf(i), k = KINDS[kindOf[i]], place = kindOf[i] < PLACES, inside = within(t, i + 1, endOf[i]), firm = place ? undefined : firmOf(lineOf(i));
+  useLinks(on ? [code] : []);
   const [copied, setCopied] = useState(false);
   useEffect(() => { if (!copied) return; const id = window.setTimeout(() => setCopied(false), 1600); return () => window.clearTimeout(id); }, [copied]);
   const kind = filter.kind >= PLACES ? w.X(KINDS[filter.kind].many) : '', urgent = place ? urgentIn(u, i) : [], first = urgent.reduce((a, b) => a + b, 0);
@@ -207,6 +223,7 @@ function Detail({ i, t, u, filter, w, onCreate, onPrint }: { u: Urgent; i: numbe
 /** The first sheet of the labels to be printed. */
 function PrintSheet({ codes, w, onClose, onPrint }: { codes: readonly number[]; w: Words; onClose: () => void; onPrint: () => void }) {
   const box = useRef<HTMLDivElement>(null), pages = Math.ceil(codes.length / SHEET);
+  useLinks(codes.slice(0, SHEET).map(codeOf));
   useEffect(() => { const from = document.activeElement as HTMLElement | null; box.current?.focus(); return () => from?.focus?.(); }, []);
   const onKey = (e: React.KeyboardEvent) => {
     if (e.key === 'Escape') onClose();
@@ -231,11 +248,33 @@ function PrintSheet({ codes, w, onClose, onPrint }: { codes: readonly number[]; 
   );
 }
 
+/** Reads the places and the codes each time the screen is opened. */
 export function QrScreen(shell: ShellProps) {
+  const w = useMemo(() => words(shell.lang), [shell.lang]), { T } = w;
+  const [state, setState] = useState<'loading' | 'ready' | Text>('loading'), [turn, setTurn] = useState(0);
+  useEffect(() => {
+    let on = true;
+    setState('loading');
+    Promise.all([readPlaces(), readCodes()]).then(([places, codes]) => { if (on) { links.clear(); build(places, codes); setState(COUNT ? 'ready' : ['There are no places yet. Add a region, a camp and a tent in the control panel first.', 'لا توجد أماكن بعد. أضف منطقة ومخيمًا وخيمة في لوحة التحكم أولًا.']); } })
+      .catch((e) => { if (on) setState(explain(e, ['The data did not load. Try again.', 'لم يتم تحميل البيانات. حاول مرة أخرى.']) as Text); });
+    return () => { on = false; };
+  }, [turn]);
+  if (state === 'ready') return <Codes {...shell} />;
+  return (
+    <Stage className="sc-qr" onNavigate={shell.onNavigate}>
+      <div dir={w.ar ? 'rtl' : 'ltr'} className={w.ar ? 'yr rtl' : 'yr'}>
+        <GpmHeader {...shell} active="qr" />
+        <main className="ym"><div className="ywt">{state === 'loading' ? <RadarLoader /> : <><p role="alert">{w.X(state)}</p><button type="button" className="ybt" onClick={() => setTurn(turn + 1)}>{T('Try again', 'حاول مرة أخرى')}</button></>}</div></main>
+      </div>
+    </Stage>
+  );
+}
+
+function Codes(shell: ShellProps) {
   const w = useMemo(() => words(shell.lang), [shell.lang]), { T } = w;
   const [view, setView] = useState<View>('places');
   const [filter, setFilter] = useState<Filter>({ only: 'all', kind: -1, q: '' });
-  const [pick, setPick] = useState(() => Math.max(0, find('ARF-IRQ-C2156-T012/AC-01')));
+  const [pick, setPick] = useState(0);
   const [scope, setScope] = useState(-1);
   const [version, setVersion] = useState(0);
   const [print, setPrint] = useState<readonly number[] | null>(null);
@@ -329,7 +368,7 @@ export function QrScreen(shell: ShellProps) {
             <Detail i={pick} t={t} u={u} filter={filter} w={w} onCreate={create} onPrint={(from, end, own) => setPrint(listed(from, end, true, own))} />
           </div>
         </main>
-        <Soft>{print && <PrintSheet codes={print} w={w} onClose={() => setPrint(null)} onPrint={() => { setPrint(null); setToast({ text: T('Sample data: nothing was printed', 'بيانات تجريبية: لم تتم الطباعة') }); }} />}</Soft>
+        <Soft>{print && <PrintSheet codes={print} w={w} onClose={() => setPrint(null)} onPrint={() => { setPrint(null); setToast({ text: T('Nothing was printed yet: the page behind the QR still shows samples', 'لم تتم الطباعة بعد: الصفحة خلف رمز QR ما زالت تعرض أمثلة') }); }} />}</Soft>
       </div>
     </Stage>
   );

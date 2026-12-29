@@ -11,8 +11,7 @@
     "api:types": "node api-check/types.mjs",
     "api:check": "node api-check/run.mjs",
     "places:load": "node api-check/places.mjs",
-    "samples:load": "node api-check/samples.mjs",
-    "qr:load": "node api-check/qr.mjs"
+    "samples:load": "node api-check/samples.mjs"
   },
   "repository": {
     "type": "git",

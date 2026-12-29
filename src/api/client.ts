@@ -15,10 +15,12 @@ export const create = <P extends With<'post'>>(path: P, body: Sent<P>, at: Recor
 export const update = <P extends With<'put'>>(path: P, body: Sent<P, 'put'>, at: Record<string, string>) => authenticatedRequest<Answer<Op<P, 'put'>, 200>>(fill(path, at), { method: 'PUT', body });
 /** Takes a record away. */
 export const remove = <P extends With<'delete'>>(path: P, at: Record<string, string>) => authenticatedRequest<void>(fill(path, at), { method: 'DELETE' });
+/** A list becomes one value after the other: code=A&code=B. */
+const asked = (query?: unknown) => (query ? `?${new URLSearchParams(Object.entries(query as object).flatMap(([k, v]) => (Array.isArray(v) ? v : [v]).map((x) => [k, String(x)])))}` : '');
 type Asked<P extends keyof paths> = Op<P, 'get'> extends { parameters: { query?: infer Q } } ? Q : never;
 /** Has something done that needs no more than its path. */
 export const act = <P extends With<'post'>>(path: P, at: Record<string, string>) => authenticatedRequest<Answer<Op<P, 'post'>, 200>>(fill(path, at), { method: 'POST' });
-export const read = <P extends With<'get'>>(path: P, query?: Asked<P>, at: Record<string, string> = {}) => authenticatedRequest<Answer<Op<P, 'get'>, 200>>(fill(path, at) + (query ? `?${new URLSearchParams(query as Record<string, string>)}` : ''), { method: 'GET' });
+export const read = <P extends With<'get'>>(path: P, query?: Asked<P>, at: Record<string, string> = {}) => authenticatedRequest<Answer<Op<P, 'get'>, 200>>(fill(path, at) + asked(query), { method: 'GET' });
 /** Every record of a list that comes in pages. */
 export async function readAll<P extends With<'get'>>(path: P, query: Omit<NonNullable<Asked<P>>, 'after' | 'limit'> | Record<string, never> = {}): Promise<Listed<P>[]> {
   const out: Listed<P>[] = [];

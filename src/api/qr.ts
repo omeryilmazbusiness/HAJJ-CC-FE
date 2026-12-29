@@ -77,3 +77,14 @@ export async function createCodes<W extends Wanted>(list: readonly W[], onMade: 
     while (next < steps.length && !failed) try { await make(steps[next++]); } catch (e) { failed = true; throw e; }
   }));
 }
+
+/** Which codes exist, and since which day. */
+export const readCodes = async () => new Map((await read('/api/v1/qr/codes')).items.map((x) => [x.code, x.on]));
+/** The backend finds this many labels in one call. */
+const FOUND = 100;
+/** The links that the QRs of these codes hold. */
+export async function linksOf(codes: readonly string[]): Promise<Map<string, string>> {
+  const parts = Array.from({ length: Math.ceil(codes.length / FOUND) }, (_, i) => codes.slice(i * FOUND, (i + 1) * FOUND));
+  const found = await Promise.all(parts.map((code) => read('/api/v1/qr/labels', { code })));
+  return new Map(found.flatMap((x) => x.items.map((l) => [l.place_code, l.payload_url] as const)));
+}
