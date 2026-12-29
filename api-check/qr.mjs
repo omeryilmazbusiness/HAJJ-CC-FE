@@ -10,25 +10,19 @@ import { join } from 'node:path';
 import { createServer } from 'vite';
 import { call, signIn } from './people.mjs';
 
-/** Letters of the code to the kinds of the backend. */
-const KIND = {
-  AC: 'ac_unit', WP: 'water_point', FE: 'fire_extinguisher', WC: 'restroom_fixture', SHW: 'restroom_fixture', BS: 'restroom_fixture', SK: 'power_socket', LED: 'ceiling_light',
-  SD: 'smoke_detector', SCR: 'screen', SPK: 'speaker', FAN: 'fan', MT: 'mosquito_trap', FR: 'fridge', CK: 'cooker',
-};
-
 /** Everything the screen shows as created, in the order of the places. */
 export async function codes() {
   globalThis.window ??= { localStorage: { getItem: () => null, setItem: () => undefined }, addEventListener: () => undefined };
   const vite = await createServer({ root: join(import.meta.dirname, '..'), server: { middlewareMode: true, watch: null, ws: false }, logLevel: 'error', appType: 'custom' });
   try {
-    const q = await vite.ssrLoadModule('/src/screens/qr/data.ts'), out = { places: [], things: [] };
+    const q = await vite.ssrLoadModule('/src/screens/qr/data.ts'), { ASSET_KIND } = await vite.ssrLoadModule('/src/api/assets.ts'), out = { places: [], things: [] };
     let tent = '';
     for (let i = 0; i < q.COUNT; i++) {
       const k = q.kindOf[i];
       if (k === 3) tent = q.codeOf(i);
       if (!q.made[i]) continue;
       if (k < q.PLACES) { out.places.push({ level: k, code: q.codeOf(i) }); continue; }
-      out.things.push({ code: q.codeOf(i), tent, kind: KIND[q.KINDS[k].code], local: q.codeOf(i).split('/')[1], name: q.nameOf(i)[0] });
+      out.things.push({ code: q.codeOf(i), tent, kind: ASSET_KIND[q.KINDS[k].code], local: q.codeOf(i).split('/')[1], name: q.nameOf(i)[0] });
     }
     return out;
   } finally { await vite.close(); }

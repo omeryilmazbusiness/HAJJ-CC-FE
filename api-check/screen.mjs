@@ -6,6 +6,12 @@ export async function openAs(web, who, lang = 'en', inside = true) {
   const browser = await chromium.launch(), page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' }), errors = [];
   page.setDefaultTimeout(8000);
   page.on('pageerror', (e) => errors.push(String(e)));
+  // The web app is built for one company. For somebody of another one the calls go there, and the answers bear the name it expects.
+  if (who.tenant !== 'emaar') {
+    const sent = (r) => ({ ...r.request().headers(), 'x-tenant': who.tenant });
+    await page.route('**/api/v1/**', (r) => r.continue({ headers: sent(r) }));
+    await page.route('**/api/v1/me', async (r) => { const response = await r.fetch({ headers: sent(r) }); await r.fulfill({ response, body: (await response.text()).replace(`"slug":"${who.tenant}"`, '"slug":"emaar"') }); });
+  }
   // The opening film is not what is checked here.
   await page.addInitScript(([id]) => localStorage.setItem(`hajj360_settings:${id}`, JSON.stringify({ film: false, motion: 'calm', screen: 'tasks' })), [who.id]);
   await page.goto(web);

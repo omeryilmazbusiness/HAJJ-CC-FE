@@ -7,7 +7,9 @@ import { GpmHeader } from '../../shell/GpmHeader';
 import { Soft } from '../../shell/Soft';
 import { BrandMark, GpmIcon, type IconName } from '../../shell/icons';
 import { firmOf } from '../site/contractors';
-import { words, type Words } from '../site/data';
+import { words, type Text, type Words } from '../site/data';
+import { explain } from '../../api/problems';
+import { createCodes } from '../../api/qr';
 import { COUNT, CRITICAL, KINDS, PLACES, ROOTS, childrenOf, codeOf, criticalMissing, endOf, find, isCritical, kindOf, lineOf, linkOf, made, madeOn, nameOf, noteOf, numberOf, parentOf, pathOf, totals, within, type Only, type Totals } from './data';
 import { SIZE, qrPath } from './encode';
 
@@ -237,7 +239,7 @@ export function QrScreen(shell: ShellProps) {
   const [scope, setScope] = useState(-1);
   const [version, setVersion] = useState(0);
   const [print, setPrint] = useState<readonly number[] | null>(null);
-  const [toast, setToast] = useState<{ text: string; undo?: number[] } | null>(null);
+  const [toast, setToast] = useState<{ text: string; /** It stays until the next one. */ stay?: boolean; bad?: boolean } | null>(null);
   const q = useDeferredValue(filter.q);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const t = useMemo(() => totals(filter.kind, q), [filter.kind, q, version]);
@@ -268,15 +270,28 @@ export function QrScreen(shell: ShellProps) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filter.only, filter.kind, q]);
 
-  useEffect(() => { if (!toast) return; const id = window.setTimeout(() => setToast(null), 7000); return () => window.clearTimeout(id); }, [toast]);
+  useEffect(() => { if (!toast || toast.stay) return; const id = window.setTimeout(() => setToast(null), 7000); return () => window.clearTimeout(id); }, [toast]);
   const listed = (from: number, end: number, has: boolean, own = false) => { const out: number[] = []; for (let i = from; i < end; i++) if (!!made[i] === has && (own || t.fits[i])) out.push(i); return out; };
-  const create = (from: number, end: number, own?: boolean, critical?: boolean) => {
-    const add = listed(from, end, false, own).filter((i) => !critical || isCritical(kindOf[i]));
-    add.forEach((i) => { made[i] = 2; });
-    setVersion((v) => v + 1);
-    setToast({ text: add.length === 1 ? T(`${codeOf(add[0])} created`, `أُنشئ الرمز ${codeOf(add[0])}`) : T(`${w.n(add.length)} QR codes created`, `أُنشئ ${w.n(add.length)} رمزًا`), undo: add });
+  const busy = useRef(false);
+  /** The backend keeps the codes. Many of them take a while: they appear as they are made. */
+  const create = async (from: number, end: number, own?: boolean, critical?: boolean) => {
+    if (busy.current) return;
+    const add = listed(from, end, false, own).filter((i) => !critical || isCritical(kindOf[i])); let n = 0, drawn = 0;
+    if (!add.length) return;
+    const tell = (bad?: Text) => {
+      const part = T(`${w.n(n)} of ${w.n(add.length)} QR codes created`, `أُنشئ ${w.n(n)} من ${w.n(add.length)} رمزًا`), all = add.length === 1 ? T(`${codeOf(add[0])} created`, `أُنشئ الرمز ${codeOf(add[0])}`) : T(`${w.n(n)} QR codes created`, `أُنشئ ${w.n(n)} رمزًا`);
+      setToast({ text: bad ? `${n ? `${part}. ` : ''}${w.X(bad)}` : n === add.length ? all : part, stay: !!bad || n < add.length, bad: !!bad });
+    };
+    busy.current = true; tell();
+    try {
+      await createCodes(add.map((i) => ({ i, level: Math.min(kindOf[i], PLACES), code: codeOf(i), name: nameOf(i)[0] })), (step) => {
+        step.forEach(({ i }) => { made[i] = 2; }); n += step.length;
+        // Counting everything again takes a moment, so not after every tent.
+        if (Date.now() - drawn > 1000) { drawn = Date.now(); setVersion((v) => v + 1); tell(); }
+      });
+      tell();
+    } catch (e) { tell(explain(e) as Text); } finally { busy.current = false; setVersion((v) => v + 1); }
   };
-  const undo = () => { toast?.undo?.forEach((i) => { made[i] = 0; }); setVersion((v) => v + 1); setToast(null); };
   const sum = within(t, 0, COUNT);
   const set = (f: Partial<Filter>) => setFilter({ ...filter, ...f });
   const big: [Only, string, number][] = [['all', T('QR codes needed', 'الرموز المطلوبة'), sum.all], ['made', T('Created', 'الموجودة'), sum.made], ['missing', T('Not created', 'غير الموجودة'), sum.missing]];
@@ -292,7 +307,7 @@ export function QrScreen(shell: ShellProps) {
           <div className="ytl">
             <h1>{T('QR codes', 'رموز QR')}</h1>
             <div className="ytb" role="group" aria-label={T('View', 'العرض')}>{([['places', T('By place', 'حسب المكان')], ['list', T('List', 'القائمة')]] as [View, string][]).map(([k, label]) => <button key={k} type="button" aria-pressed={view === k} onClick={() => { if (k === 'list' && view !== 'list') setScope(-1); setView(k); }}>{label}</button>)}</div>
-            <div className="yts" role="status">{toast && <><i /><bdi>{toast.text}</bdi>{toast.undo && <button type="button" onClick={undo}>{T('Undo', 'تراجع')}</button>}</>}</div>
+            <div className={`yts${toast?.bad ? ' no' : ''}`} role="status">{toast && <><i /><bdi>{toast.text}</bdi></>}</div>
             <label className="yse"><GpmIcon name="search" size={20} /><input type="search" value={filter.q} placeholder={T('Code, camp, tent or thing', 'رمز أو مخيم أو خيمة أو معدة')} aria-label={T('Search QR codes', 'البحث في رموز QR')} onChange={(e) => set({ q: e.target.value })} /></label>
             <Menu label={T('Type', 'النوع')} value={kindName} icon={filter.kind >= 0 ? KINDS[filter.kind].icon : 'code'} on={filter.kind !== -1} wide>
               {(close) => <>

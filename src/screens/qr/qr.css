@@ -26,7 +26,8 @@
 .sc-qr .ytb button[aria-pressed=true]::after{transform:none}
 .sc-qr .yts{flex:1;display:flex;align-items:center;justify-content:flex-end;gap:10px;font-size:14px;color:#CBD5E1;white-space:nowrap}
 .sc-qr .yts i{width:7px;height:7px;border-radius:50%;background:#34D399}
-.sc-qr .yts button{padding:0 6px;height:36px;font-weight:600;color:var(--on)}
+.sc-qr .yts.no{white-space:normal;color:#FDA4AF}
+.sc-qr .yts.no i{flex:none;background:#FB7185}
 .sc-qr .yse{display:flex;align-items:center;gap:10px;width:300px;height:44px;margin-inline-start:12px;color:#7C8BA1;border-bottom:1px solid rgba(255,255,255,.12);transition:border-color .25s,color .25s}
 .sc-qr .yse:focus-within{border-color:var(--on);color:var(--on)}
 .sc-qr .yse input{flex:1;min-width:0;border:0;outline:0;background:transparent;color:#F1F5F9;font-family:inherit;font-size:15px}

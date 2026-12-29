@@ -9,7 +9,7 @@ import { verifyCreated } from '../verify.mjs';
 
 const { api, web, sql, main, other } = stack, { gpm, junior, arafat } = main;
 const post = (body, who = gpm) => call(api, 'POST', '/api/v1/camps', { token: who.token, tenant: who.tenant, body });
-const stored = async (name) => Number(await sql(`SELECT count(*) FROM camps WHERE name = '${name}'`));
+const stored = async (name) => Number(await sql(`SELECT count(*) FROM camps c JOIN tenants t ON t.id = c.tenant_id WHERE t.slug = 'emaar' AND c.name = '${name}'`));
 let ui, region, season;
 before(async () => { ui = await openAs(web, gpm); });
 after(() => ui?.close());

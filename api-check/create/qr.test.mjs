@@ -1,0 +1,106 @@
+/** Create, QR codes: the buttons of the QR screen, for a place, for one thing and for everything that is missing in a tent. In the other company, so that its places are nobody else's. */
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import { stack } from '../given.mjs';
+import { call } from '../people.mjs';
+import { loadPlaces } from '../places.mjs';
+import { openAs } from '../screen.mjs';
+
+const { api, web, sql, main, other } = stack, { gpm } = other;
+const as = (who) => ({ token: who.token, tenant: who.tenant }), post = (path, body, who = gpm) => call(api, 'POST', `/api/v1/${path}`, { ...as(who), body });
+const T12 = 'ARF-IRQ-C2156-T012', none = '00000000-0000-7000-8000-000000000000';
+/** Things of a tent by kind, each with a code of its own. */
+const things = async (tent) => sql(`SELECT string_agg(kind || ' ' || n, ', ' ORDER BY kind) FROM (SELECT a.kind, count(l.id) n FROM site_assets a JOIN qr_labels l ON l.asset_id = a.id WHERE a.tent_id = '${tent}' GROUP BY 1) x`);
+const labels = async (purpose) => Number(await sql(`SELECT count(*) FROM qr_labels l JOIN tenants t ON t.id = l.tenant_id WHERE t.slug = 'other' AND l.purpose = '${purpose}'`));
+let ui, tent;
+before(async () => {
+  await loadPlaces(api, gpm, true);
+  const camp = (await call(api, 'GET', '/api/v1/camps?limit=200', as(gpm))).body.items.find((c) => c.number === 2156 && c.name === '21/56');
+  const row = (number) => ({ number, name: `0${number}`, audience: 'private', category: 'pilgrim_accommodation', service_class: 'standard', quality_grade: 'B', status: 'planned' });
+  assert.equal((await post(`camps/${camp.id}/tents/import`, { tents: [row(12), row(34)] })).status, 201);
+  tent = (await call(api, 'GET', `/api/v1/tents?camp_id=${camp.id}`, as(gpm))).body.items.find((t) => t.number === 12).id;
+  ui = await openAs(web, gpm);
+  await ui.page.locator('.gh-nav').getByRole('link', { name: 'QR codes' }).click();
+  await ui.page.locator('.ydt').waitFor();
+  await ui.page.getByRole('button', { name: 'List', exact: true }).click();
+});
+after(() => ui?.close());
+
+const detail = () => ui.page.locator('.ydt'), told = (text) => ui.page.locator('.yts', { hasText: new RegExp(`^${text}`) }).waitFor();
+/** Looks for a code in the list and selects it. */
+const look = async (code) => {
+  const { page } = ui, search = page.getByLabel('Search QR codes'), exact = new RegExp(`^${code}$`);
+  await search.fill(code); await page.locator('.yli').filter({ has: page.locator('bdi', { hasText: exact }) }).click();
+  await detail().locator('.ycd', { hasText: exact }).waitFor(); await search.fill('');
+};
+
+test('one thing in a tent', async () => {
+  await look(`${T12}/AC-04`);
+  await detail().getByRole('button', { name: 'Create QR' }).click();
+  await told(`${T12}/AC-04 created`);
+  assert.equal(await things(tent), 'ac_unit 1');
+  const [code, link, by] = (await sql(`SELECT a.place_code, l.payload_url, l.created_by FROM site_assets a JOIN qr_labels l ON l.asset_id = a.id WHERE a.tent_id = '${tent}'`)).split('|');
+  assert.deepEqual([code, by], [`${T12}/AC-04`, gpm.id]);
+  assert.match(link, /^http.+\/q\/[\w-]{40,}$/);
+  const scan = await call(api, 'GET', new URL(link).pathname, { tenant: 'other' });
+  assert.equal(scan.status, 200);
+  assert.ok(JSON.stringify(scan.body).includes(code), 'a scan finds the thing');
+  await detail().getByText('Created', { exact: false }).first().waitFor();
+});
+
+test('everything that is missing in a tent, also when somebody else has made some of it', async () => {
+  assert.equal((await post(`tents/${tent}/assets`, { kind: 'fan', local_code: 'FAN-01', name: 'Fan 01' })).status, 201);
+  await look(T12);
+  await detail().getByRole('button', { name: /^Create all 26 missing/ }).click();
+  await told('26 QR codes created');
+  assert.equal(await things(tent), 'ac_unit 2, ceiling_light 20, fan 1, mosquito_trap 1, speaker 2, water_point 1');
+});
+
+test('a region and a camp', async () => {
+  // In the list the things without a code come first, so these are picked among the places.
+  const view = (name) => ui.page.getByRole('button', { name, exact: true }).click(), column = (n) => ui.page.locator('.ycl').nth(n).locator('.yrw');
+  await view('By place'); await column(1).filter({ hasText: 'Russia' }).click();
+  await detail().getByRole('button', { name: 'Create QR' }).click(); await told('ARF-RUS created');
+  await column(2).filter({ hasText: '3/643' }).click(); await detail().locator('.ycd', { hasText: 'ARF-RUS-C3643' }).waitFor();
+  await detail().getByRole('button', { name: 'Create QR' }).click(); await told('ARF-RUS-C3643 created');
+  await view('List');
+  assert.deepEqual([await labels('region_ops'), await labels('camp_ops')], [1, 1]);
+});
+
+test('it stops where the backend does not know the place, and says why', async () => {
+  await detail().getByRole('button', { name: /^Create .*missing/ }).click();
+  await ui.page.locator('.yts.no', { hasText: 'is not set up in the system yet' }).waitFor();
+  assert.equal(await labels('tent_entry'), 0);
+});
+
+test('a lost connection is shown, and the second try makes the codes once', async () => {
+  // The other tent that is in the backend has no code itself either.
+  await look('ARF-IRQ-C2156-T034'); await detail().getByRole('button', { name: 'Create QR' }).click(); await told('ARF-IRQ-C2156-T034 created');
+  assert.equal(await labels('tent_entry'), 1);
+  const button = detail().getByRole('button', { name: /^Create .*missing/ }), before = await sql('SELECT count(*) FROM site_assets');
+  await ui.page.route('**/assets/import', (r) => r.abort(), { times: 1 });
+  await button.click(); await told('No connection');
+  assert.equal(await sql('SELECT count(*) FROM site_assets'), before);
+  const n = Number(/\d+/.exec(await button.textContent())[0]);
+  await button.dblclick(); await told(`${n} QR codes created`);
+  assert.equal(Number(await sql('SELECT count(*) FROM site_assets')) - Number(before), n);
+});
+
+test('the backend itself refuses what is wrong or not allowed', async () => {
+  const good = { kind: 'fan', local_code: 'FAN-09', name: 'Fan 09' };
+  for (const [why, id, assets, who, status, code] of [
+    ['nothing', tent, [], gpm, 400, 'site_asset_invalid'],
+    ['unknown kind', tent, [good, { ...good, local_code: 'X-01', kind: 'pillow' }], gpm, 400, 'site_asset_invalid'],
+    ['the same twice', tent, [good, good], gpm, 400, 'site_asset_invalid'],
+    ['one that exists', tent, [good, { ...good, local_code: 'FAN-01' }], gpm, 409, 'site_asset_exists'],
+    ['unknown tent', none, [good], gpm, 404, 'tent_not_found'],
+    ['another company', tent, [good], main.gpm, 404, 'tent_not_found'],
+    ['nobody', tent, [good], { tenant: 'other' }, 401, 'invalid_token'],
+  ]) {
+    const r = await post(`tents/${id}/assets/import`, { assets }, who);
+    assert.deepEqual([r.status, r.body.code], [status, code], why);
+  }
+  assert.equal(await sql(`SELECT count(*) FROM site_assets WHERE local_code = 'FAN-09'`), '0');
+});
+
+test('the page had no errors', () => assert.deepEqual(ui.errors, []));
