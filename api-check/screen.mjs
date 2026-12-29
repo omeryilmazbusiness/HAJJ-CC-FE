@@ -22,6 +22,12 @@ export async function openAs(web, who, lang = 'en', inside = true) {
   if ((await page.locator('header.gph').getAttribute('dir') === 'rtl') !== (lang === 'ar')) await page.click('.gh-lang');
   return { page, errors, close: () => browser.close() };
 }
+/** Closes and opens the control panel, which then reads everything again. */
+export async function reopen(page) {
+  await page.click('.gh-brand'); await page.locator('.cp').waitFor({ state: 'detached' });
+  await Promise.all([page.waitForResponse((r) => r.url().endsWith('/api/v1/tents/brief')), page.click('.gh-brand')]);
+  await page.waitForLoadState('networkidle');
+}
 /** Opens the control panel at the form for a new record. */
 export async function newRecord(page, button) {
   await page.click('.gh-brand');

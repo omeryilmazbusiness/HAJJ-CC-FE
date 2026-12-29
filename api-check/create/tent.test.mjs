@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { stack } from '../given.mjs';
 import { call } from '../people.mjs';
-import { newRecord, openAs } from '../screen.mjs';
+import { newRecord, openAs, reopen } from '../screen.mjs';
 import { verifyCreated } from '../verify.mjs';
 
 const { api, web, sql, main, other } = stack, { gpm, junior } = main;
@@ -23,11 +23,11 @@ const pick = async (label, value) => { const line = panel().locator('.cp-line').
 const answerOf = (end) => ui.page.waitForResponse((r) => r.url().endsWith(end) && r.request().method() === 'POST');
 
 test('a tent cannot be stored before its camp', async () => {
-  // Another file may just be loading the real camps, so the answer without any place is made here.
+  // Another file may just be loading the real camps, so an empty system is made here.
   await ui.page.route('**/api/v1/regions?*', (r) => r.fulfill({ json: { items: [], next_cursor: null } }), { times: 1 });
   await newRecord(ui.page, 'New tent'); await send();
-  await alert('is not set up');
-  await button('Back').click();
+  await panel().locator('.cp-line.bad', { hasText: 'Camp' }).getByText('Fill this in').waitFor();
+  await button('Back').click(); await reopen(ui.page);
 });
 
 test('region, camp and tent, one after the other on the screen', async () => {

@@ -34,11 +34,10 @@ test('a task changes in everything but its place', async () => {
   assert.equal(await sql(`SELECT count(*) FROM outbox_events WHERE event_type = 'task.assigned' AND payload::text LIKE '%${task.id}%'`), '0', 'nobody is told, since nobody got it');
 });
 
-test('a cancelled task and a sample cannot be changed', async () => {
+test('a cancelled task cannot be changed', async () => {
   await call(api, 'POST', `/api/v1/tasks/${task.id}/cancel`, { token: gpm.token, tenant: gpm.tenant });
   await open('Paint both gates'); await field('Task').fill('Too late'); await send(); await alert('already finished or cancelled');
   await button('Back').click();
-  await open('Anchor check'); await field('Task').fill('Anchors'); await send(); await alert('This is a sample task');
   await ui.page.locator('.gh-brand').click();
 });
 

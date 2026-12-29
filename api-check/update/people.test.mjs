@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { stack } from '../given.mjs';
 import { call, signIn } from '../people.mjs';
-import { newRecord, openAs } from '../screen.mjs';
+import { newRecord, openAs, reopen } from '../screen.mjs';
 
 const { api, web, sql, more, other } = stack, { gpm, junior, arafat } = more;
 const as = (who) => ({ token: who.token, tenant: who.tenant }), get = async (path, who = gpm) => (await call(api, 'GET', `/api/v1/${path}`, as(who))).body;
@@ -31,13 +31,11 @@ test('a contractor changes, and what the form does not show stays', async () => 
   assert.deepEqual([c.name, c.status, p.work, p.trade_group, p.contact_name, p.contact_email, p.tax_id, p.notes], ['Safa Air', 'inactive', 'Cooling and heating', 'safety_hygiene', 'Huda Salem', 'info@safa.example', 'TAX 9', 'Old partner']);
 });
 
-test('a sample contractor is found by its name; a taken name is refused', async () => {
-  const row = panel().locator('.cp-list .cp-row').filter({ hasNotText: 'Safa' }).first(), name = await row.locator('b').textContent();
-  await row.click(); await fill({ Contact: 'New Person' }); await send(); await alert(`${name} is not set up`);
-  const { id } = await make('contractors', { name, status: 'active' });
-  await send(); await toast(`${name} saved`);
+test('a contractor that has only a name gets a profile; a taken name is refused', async () => {
+  const { id } = await make('contractors', { name: 'Marwa Air', status: 'active' });
+  await button('Back').click(); await reopen(ui.page); await panel().locator('.cp-open', { hasText: 'Contractors' }).click();
+  await open('Marwa Air'); await among('Group', 'Textiles'); await fill({ Contact: 'New Person', Phone: '0125550179' }); await send(); await toast('Marwa Air saved');
   assert.equal((await get(`contractors/${id}/profile`)).contact_name, 'New Person');
-  await make('contractors', { name: 'Marwa Air', status: 'active' });
   await open('Safa Air'); await fill({ Company: 'Marwa Air' }); await send(); await alert('already a contractor with this name');
   await button('Back').click(); await button('Back').click();
 });
@@ -54,6 +52,7 @@ test('a person gets another name and phone number, and keeps the password and th
 
 test('a person gets another role at another place, and only that one', async () => {
   const region = await make('regions', { sector_id: arafat, code: 'IRQ', name: 'Iraq', country_code: 'IQ' });
+  await button('Back').click(); await reopen(ui.page); await panel().locator('.cp-open', { hasText: 'Users' }).click();
   await open('Sara Amin Saleh'); await among('Role', 'Supervisor'); await pick('Region', 'Iraq');
   // The old place cannot be taken away: the new one is there already, and saving again completes it.
   await ui.page.route('**/assignments/*', (r) => r.abort(), { times: 1 });
@@ -70,10 +69,7 @@ test('access is switched off and on again', async () => {
   assert.equal(await active(), 200);
 });
 
-test('an Amir of the samples moves only with a tent; somebody with several places is left alone', async () => {
-  await open('Ahmet K.'); await fill({ Phone: '+966 50 555 0909' }); await send(); await alert('Ahmet K. has no account');
-  await pick('Region', 'Iraq'); await pick('Camp', 'Camp 21/56'); await send(); await panel().locator('.cp-line.bad', { hasText: 'Tent' }).waitFor();
-  await button('Back').click();
+test('somebody with several places is left alone', async () => {
   const mina = await sql(`SELECT s.id FROM sectors s JOIN tenants t ON t.id = s.tenant_id WHERE t.slug = 'more' AND s.code = 'MNA'`), roles = (await get('roles')).items;
   await call(api, 'POST', `/api/v1/users/${person.id}/assignments`, { ...as(gpm), body: { role_id: roles.find((r) => r.name === 'Sector GM').id, scope_id: mina } });
   await open('Sara Amin Saleh'); await among('Role', 'Sector GM'); await send(); await alert('works in several places');

@@ -4,7 +4,7 @@ import { after, before, test } from 'node:test';
 import { stack } from '../given.mjs';
 import { call } from '../people.mjs';
 import { loadPlaces } from '../places.mjs';
-import { newRecord, openAs } from '../screen.mjs';
+import { newRecord, openAs, reopen } from '../screen.mjs';
 import { verifyCreated } from '../verify.mjs';
 
 const { api, web, sql, main, other } = stack, { gpm, junior, arafat } = main;
@@ -17,13 +17,14 @@ after(() => ui?.close());
 const panel = () => ui.page.locator('.cp'), send = () => panel().locator('button[type=submit]').click();
 const alert = (text) => ui.page.getByRole('alert').filter({ hasText: text }).waitFor();
 const number = (x) => panel().getByLabel('Camp number').fill(x);
-/** The form starts in the region that was looked at last, Iraq in Arafat. */
+const pick = async (label, value) => { const line = panel().locator('.cp-line').filter({ has: ui.page.locator('.cp-lb', { hasText: new RegExp(`^${label}$`) }) }); await line.locator('.cp-val').click(); await line.locator('li button').filter({ hasText: value }).click(); };
+/** The form starts in the region that was looked at last. */
 const again = () => panel().getByRole('button', { name: 'New camp', exact: true }).click();
 
 test('a camp cannot be stored before its region', async () => {
   await newRecord(ui.page, 'New camp');
   await number('9/99'); await send();
-  await alert('The region Iraq is not set up');
+  await panel().locator('.cp-line.bad', { hasText: 'Region' }).getByText('Fill this in').waitFor();
   assert.equal(await stored('9/99'), 0);
 });
 
@@ -41,6 +42,8 @@ test('the real regions and camps are loaded once, with the codes of the stickers
 });
 
 test('the screen stores the camp in the right region and season', async () => {
+  // The unfinished form is still there, and the regions have come meanwhile.
+  await reopen(ui.page); assert.equal(await panel().getByLabel('Camp number').inputValue(), '9/99'); await panel().getByRole('button', { name: 'Arafat', exact: true }).click(); await pick('Region', 'Iraq');
   const [answer] = await Promise.all([ui.page.waitForResponse((r) => r.url().endsWith('/api/v1/camps') && r.request().method() === 'POST'), send()]);
   assert.equal(answer.status(), 201);
   const { id } = await answer.json();

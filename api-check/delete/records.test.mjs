@@ -60,7 +60,6 @@ test('a person can no longer sign in and works nowhere, but the name stays', asy
   const u = (await ask('GET', `users/${person.id}`)).body;
   assert.deepEqual([u.full_name, u.status, u.assignments.length], ['Amina Idriss', 'disabled', 0]);
   assert.notEqual((await call(api, 'POST', '/api/v1/auth/login', { tenant: 'more', body: { identifier: 'amina@more.example.com', password: person.password } })).status, 200);
-  await open('Ahmet K.'); await button('Delete').click(); await confirm(); await alert('Ahmet K. has no account'); await button('Keep').click();
 });
 
 test('the tent goes with its things, then the camp, then the region; their codes stop working', async () => {
@@ -99,7 +98,6 @@ test('a task is cancelled, also when somebody else was faster', async () => {
     await open(name); await button('Cancel task').click(); await confirm('Cancel task'); await gone(name, `${name} cancelled`);
     assert.equal(await sql(`SELECT status FROM tasks WHERE id = '${id}'`), 'cancelled');
   }
-  await list('Tasks'); await open('Anchor check'); await button('Cancel task').click(); await confirm('Cancel task'); await alert('This is a sample task');
   await ui.page.locator('.gh-brand').click();
 });
 

@@ -38,7 +38,7 @@ async function screens() {
   try {
     const load = (path) => vite.ssrLoadModule(`/src/${path}`);
     const site = await load('screens/site/data.ts'), { firmsOf } = await load('screens/site/contractors.ts'), { CTR, GROUPS } = await load('screens/contractor/roster.ts');
-    const { buildCompany } = await load('screens/contractor/company.ts'), { toPdf } = await load('screens/contractor/pdf.ts'), { FIRST } = await load('shell/control/data.ts');
+    const { buildCompany } = await load('screens/contractor/company.ts'), { toPdf } = await load('screens/contractor/pdf.ts'), { SAMPLES } = await load('shell/control/data.ts');
     const engine = new (await load('screens/tasks/engine.ts')).TasksBoardEngine({}), { SAMPLE } = await load('screens/qms/issues.ts');
     return {
       tents: site.TENTS.filter((t) => t.camp >= 0).map((t) => ({ ...t, code: site.CAMPS[t.camp].code, grade: 'ABC'[site.CAMPS[t.camp].class - 1], eq: Object.fromEntries(site.rowsOf(t).map((r) => [r.key, r.count])), firms: firmsOf(t).map((f) => f.firm.k) })),
@@ -46,7 +46,7 @@ async function screens() {
         const group = GROUPS[c.g][0], { docs, company } = buildCompany(c, i, { grp: group, ar: false, T: (en) => en, N: (x) => x[0], D: String });
         return { ...c, group, about: company.about, services: company.services, facts: Object.fromEntries(company.facts), papers: await Promise.all(Object.values(docs).map(async (d) => ({ ...d.model, id: d.id, pdf: Buffer.from(await toPdf(d.model).arrayBuffer()) }))) };
       })),
-      users: FIRST.user, tasks: FIRST.task, board: engine.state.tasks, people: engine.spData(),
+      users: SAMPLES.user, tasks: SAMPLES.task, board: engine.state.tasks, people: engine.spData(),
       issues: SAMPLE.map((x) => ({ ...x, at: site.ISSUE_AT[x.id] ?? EXTRA_ISSUE[x.id] })),
     };
   } finally { await vite.close(); }

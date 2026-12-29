@@ -30,6 +30,8 @@ const SAID: Record<string, Text> = {
   task_closed: ['This task is already finished or cancelled.', 'هذه المهمة منتهية أو ملغاة.'],
   task_not_found: ['This task no longer exists.', 'لم تعد هذه المهمة موجودة.'],
   assignee_not_found: ['This person no longer has an account.', 'لم يعد لهذا الشخص حساب.'],
+  user_not_found: ['This person no longer has an account.', 'لم يعد لهذا الشخص حساب.'],
+  contractor_not_found: ['This contractor no longer exists.', 'لم يعد هذا المقاول موجودًا.'],
   tent_not_found: ['This tent no longer exists.', 'لم تعد هذه الخيمة موجودة.'],
   site_asset_exists: ['Somebody else is creating codes in the same tent. Try again.', 'يقوم شخص آخر بإنشاء رموز في الخيمة نفسها. حاول مرة أخرى.'],
   qms_ready_issue_not_found: ['This issue is no longer in the system.', 'لم تعد هذه المشكلة موجودة في النظام.'],

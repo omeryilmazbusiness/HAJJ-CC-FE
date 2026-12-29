@@ -195,3 +195,5 @@ header.gph .cp-pass b{grid-row:2;font-size:22px;line-height:30px;font-weight:600
 header.gph.gh-ar .cp-pass b{text-align:right}
 header.gph .cp .cp-pass button{grid-area:1/2/3/3;color:#7DD3FC}
 header.gph .cp-list{padding-bottom:84px}
+header.gph .cp-wait{flex:1;display:grid;place-content:center;justify-items:center;gap:18px;min-height:60vh;padding:0 24px;text-align:center}
+header.gph .cp .cp-wait p{font-size:16px;line-height:23px;color:#F1F5F9}

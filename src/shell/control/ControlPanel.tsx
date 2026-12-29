@@ -5,7 +5,9 @@ import { FLAG_URL } from '../../dashboard/assets';
 import { explain } from '../../api/problems';
 import { GpmIcon, type IconName } from '../icons';
 import { Soft } from '../Soft';
-import { FIRST, GROUP_OPTS, LIMITS, PRIOS, ROLES, SECTORS, SIZES, STATES, TENT_KINDS, TYPES, byId, inside, pad, settle, type Kind, type Option, type Rec, type Sector, type Store, type Text } from './data';
+import { RadarLoader } from '../../components/RadarLoader';
+import { GROUP_OPTS, LIMITS, PRIOS, ROLES, SECTORS, SIZES, STATES, TENT_KINDS, TYPES, byId, inside, pad, settle, type Kind, type Option, type Rec, type Sector, type Store, type Text } from './data';
+import { loadStore } from './load';
 import { CREATE, FIXED, REMOVE, UPDATE } from './remote';
 import './controlPanel.css';
 
@@ -13,7 +15,12 @@ export interface View { at: 'home' | 'list' | 'form' | 'added'; kind: Kind; /** 
 type Draft = Record<string, string>;
 const HOME: View = { at: 'home', kind: 'user' };
 const tint = (c?: string) => ({ '--c': c }) as CSSProperties;
-const START: Draft = { sector: 'Arafat', region: 'Arafat:iq', camp: 'Arafat:21/56' };
+const EMPTY: Store = { user: [], task: [], region: [], camp: [], tent: [], contractor: [] };
+/** The place that the lists show: the same as before, or the first one that there is. */
+function placeIn(s: Store, f: Draft): Draft {
+  const region = s.region.find((r) => r.id === f.region) ?? s.region.find((r) => r.sector === f.sector), camp = s.camp.find((c) => c.id === f.camp && c.region === region?.id) ?? s.camp.find((c) => c.region === region?.id);
+  return { sector: f.sector, region: region?.id ?? '', camp: camp?.id ?? '' };
+}
 /** What a removal means, before it is confirmed. */
 const GONE: Record<Kind, Text> = {
   region: ['Its QR code stops working. This cannot be undone.', 'سيتوقف رمز QR الخاص بها. لا يمكن التراجع عن ذلك.'],
@@ -24,7 +31,7 @@ const GONE: Record<Kind, Text> = {
   task: ['', ''],
 };
 /** Every screen mounts its own header, and this panel with it: what was changed or half filled in is kept here meanwhile. */
-const kept: { store: Store; trail: View[]; draft: Draft; filter: Draft } = { store: FIRST, trail: [HOME], draft: {}, filter: START };
+const kept: { store: Store; trail: View[]; draft: Draft; filter: Draft; /** Read from the backend at least once. */ read: boolean; /** Counts what was stored here, so that an older answer does not undo it on the screen. */ turn: number } = { store: EMPTY, trail: [HOME], draft: {}, filter: { sector: 'Arafat', region: '', camp: '' }, read: false, turn: 0 };
 const enDigits = (s: string) => s.replace(/[٠-٩]/g, (x) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(x)));
 const arDigits = (s: string) => s.replace(/,/g, '٬').replace(/\d/g, (x) => '٠١٢٣٤٥٦٧٨٩'[Number(x)]);
 
@@ -66,6 +73,7 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
   /** The first password of the person just added, until "Done". It is nowhere else. */
   const [secret, setSecret] = useState('');
   const [back, setBack] = useState(false);
+  const [state, setState] = useState<'ready' | 'loading' | Text>(kept.read ? 'ready' : 'loading');
   const box = useRef<HTMLDivElement>(null);
   const view = trail[trail.length - 1], { kind } = view;
   useEffect(() => { Object.assign(kept, { store, trail, draft, filter }); }, [store, trail, draft, filter]);
@@ -85,6 +93,18 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
     return () => window.clearTimeout(id);
   }, [toast]);
 
+  /** What others have changed meanwhile is there each time the panel opens. The records of the last time are shown until it comes. */
+  const load = useRef(async () => {
+    if (!kept.read) setState('loading');
+    try {
+      let turn: number, next: Store;
+      do { turn = kept.turn; next = await loadStore(); } while (turn !== kept.turn);
+      const { trail: open } = kept, at = open[open.length - 1];
+      kept.store = next; kept.read = true; setStore(next); setFilter((f) => placeIn(next, f)); setState('ready');
+      if (open.some((v) => v.id && !byId(next[v.kind], v.id)) && at.at !== 'added') { setTrail([HOME]); setDraft({}); }
+    } catch (e) { if (!kept.read) setState(explain(e, ['The data did not load. Try again.', 'لم يتم تحميل البيانات. حاول مرة أخرى.'])); }
+  });
+  useEffect(() => { if (open) void load.current(); }, [open]);
   const clear = () => { setPick(''); setMissing(false); setAsk(false); setQuery(''); setFault(null); };
   const go = (v: View, d: Draft = {}) => { clear(); setBack(false); setToast(''); setDraft(v.id ? { ...byId(store[v.kind], v.id), ...d } : d); setTrail((x) => [...x, v]); };
   const leave = () => {
@@ -137,8 +157,8 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
   /** How many tents are added at once. */
   const many = kind === 'tent' && !view.id ? Math.max(1, +draft.count || 1) : 1;
   const deep = draft.role === 'gm' ? 0 : draft.role === 'sup' ? 1 : 2;
-  /** An Amir leads one tent. The samples only know the camp, so for them it is asked when they get another place. */
-  const leads = kind === 'user' && draft.role === 'am' && (() => { const old = byId(store.user, view.id ?? ''); return !old || !!old.tent || old.role !== 'am' || old.camp !== draft.camp; })();
+  /** An Amir leads one tent. */
+  const leads = kind === 'user' && draft.role === 'am';
   const NEEDS: Record<Kind, string[]> = {
     user: ['name', 'phone', 'role', ...(draft.role ? ['sector', 'region', 'camp'].slice(0, deep + 1) : []), ...(leads ? ['tent'] : [])],
     task: ['name', 'type', 'sector'], region: ['name', 'code', 'sector'], camp: ['name', 'region'], tent: ['camp', 'name', 'kind'], contractor: ['name', 'group', 'contact', 'phone'],
@@ -187,8 +207,8 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
       const form = trailNow.current;
       if (Object.keys(r).some((k) => (r[k] ?? '') !== (old[k] ?? ''))) {
         setFault(null); setBusy(true);
-        try { Object.assign(r, await UPDATE[kind](r, old, store)); } catch (e) { setFault(explain(e)); return; } finally { setBusy(false); }
-        kept.store = settle(put(kept.store)); setStore(kept.store);
+        try { Object.assign(r, await UPDATE[kind](r, old)); } catch (e) { setFault(explain(e)); return; } finally { setBusy(false); }
+        kept.turn++; kept.store = settle(put(kept.store)); setStore(kept.store);
       }
       setToast(said());
       if (trailNow.current !== form) return;
@@ -200,9 +220,9 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
     const text = n > 1 ? T(`${n} tents added`, `تمت إضافة ${D(n)} خيمة`) : T(`${label(kind, recs[0])} added`, `تمت إضافة ${label(kind, recs[0])}`);
     const form = trailNow.current; let first = '';
     setFault(null); setBusy(true);
-    try { (await CREATE[kind](recs, store)).forEach(({ password, ...made }, i) => { Object.assign(recs[i], made); first = password ?? ''; }); } catch (e) { setFault(explain(e)); return; } finally { setBusy(false); }
+    try { (await CREATE[kind](recs)).forEach(({ password, ...made }, i) => { Object.assign(recs[i], made); first = password ?? ''; }); } catch (e) { setFault(explain(e)); return; } finally { setBusy(false); }
     // The panel may have been closed or used for something else meanwhile; the record is stored all the same.
-    kept.store = settle({ ...kept.store, [kind]: [...recs, ...kept.store[kind]] });
+    kept.turn++; kept.store = settle({ ...kept.store, [kind]: [...recs, ...kept.store[kind]] });
     setStore(kept.store); setToast(text);
     setSecret(first);
     if (trailNow.current !== form && !first) return;
@@ -216,8 +236,8 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
     const r = byId(store[kind], view.id ?? ''), form = trailNow.current;
     if (!r || busy) return;
     setFault(null); setBusy(true);
-    try { await REMOVE[kind](r, store); } catch (e) { setFault(explain(e, ['It did not work. Try again.', 'لم تنجح العملية. حاول مرة أخرى.'])); return; } finally { setBusy(false); }
-    kept.store = settle({ ...kept.store, [kind]: kept.store[kind].filter((x) => x.id !== r.id) }); setStore(kept.store);
+    try { await REMOVE[kind](r.id); } catch (e) { setFault(explain(e, ['It did not work. Try again.', 'لم تنجح العملية. حاول مرة أخرى.'])); return; } finally { setBusy(false); }
+    kept.turn++; kept.store = settle({ ...kept.store, [kind]: kept.store[kind].filter((x) => x.id !== r.id) }); setStore(kept.store);
     setToast(T(`${label(kind, r)} ${kind === 'task' ? 'cancelled' : 'deleted'}`, `${kind === 'task' ? 'تم إلغاء' : 'تم حذف'} ${label(kind, r)}`));
     if (trailNow.current === form) leave();
   };
@@ -257,7 +277,7 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
     levels > 1 && Pick('camp', ['Camp', 'المخيم'], campsIn(region), { off: !region, empty: tentToo ? ['All camps', 'كل المخيمات'] : undefined }),
     tentToo && Pick('tent', ['Tent', 'الخيمة'], tentsIn(draft.camp), { off: !draft.camp, empty: ['Whole camp', 'المخيم كله'] }),
   ]; };
-  const people = (): Option[] => store.user.filter((u) => u.id === draft.who || (u.on === '1' && (!draft.sector || u.sector === draft.sector))).map((u) => { const r = opt(ROLES, u.role)!; return { k: u.id, n: [u.name, u.ar || u.name], rank: r.k, c: r.c, sub: r.n }; });
+  const people = (): Option[] => store.user.filter((u) => u.id === draft.who || (u.on === '1' && (!draft.sector || u.sector === draft.sector))).map((u) => { const r = opt(ROLES, u.role); return { k: u.id, n: [u.name, u.ar || u.name], rank: r?.k, c: r?.c, sub: r?.n }; });
   const Group = (...x: ReactNode[]) => <div className="cp-tile cp-group">{x}</div>;
   const Inside = (k: 'camp' | 'tent', n: number, f: Draft) => (
     <button key="in" type="button" className="cp-tile cp-into" onClick={() => { setFilter((x) => ({ ...x, ...f })); go({ at: 'list', kind: k }); }}><GpmIcon name={k === 'camp' ? 'mina' : 'camp'} size={20} /><span>{t(NAMES[k].many)}</span><b>{D(n)}</b><GpmIcon name="chevron" size={16} className="cp-turn" /></button>
@@ -298,18 +318,20 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
   };
 
   // Lists
+  /** Without the head office, whose accounts are not managed here. */
+  const staff = store.user.filter((u) => u.role);
   const row = ({ r, k, lead, sub, end }: { r: Rec; k: Kind; lead: ReactNode; sub?: ReactNode; end?: ReactNode }) => (
     <li key={r.id} className={r.on === '0' ? 'off' : ''}><button type="button" className="cp-row" onClick={() => go({ at: 'form', kind: k, id: r.id })}>{lead}<span className="cp-rx"><b>{label(k, r)}</b>{sub && <small>{sub}</small>}</span>{end && <span className="cp-re">{end}</span>}<GpmIcon name="chevron" size={16} className="cp-turn" /></button></li>
   );
   const find = (l: Rec[], ...f: ((r: Rec) => string)[]) => { const q = query.trim().toLowerCase(); return q ? l.filter((r) => [r.name, r.ar, ...f.map((x) => x(r))].join(' ').toLowerCase().includes(q)) : l; };
   const sections = ({ by, l, k, each }: { by: Option[]; l: Rec[]; k: string; each: (r: Rec) => ReactNode }) => <>{by.map((o) => { const x = l.filter((r) => r[k] === o.k); return x.length > 0 && <section key={o.k} style={tint(o.c)}><h3>{t(o.n)}<span>{D(x.length)}</span></h3><ul>{x.map(each)}</ul></section>; })}</>;
   const rows = (): { n: number; body: ReactNode } => {
-    if (kind === 'user') { const l = find(store.user, placeOf); return { n: l.length, body: sections({ by: ROLES, l: l, k: 'role', each: (r) => row({ k: 'user', r: r, lead: <span className="cp-ini">{name(r).split(' ').map((w) => w.replace(/^(Al-|ال)/, '')[0]).slice(0, 2).join(ar ? ' ' : '')}</span>, sub: r.role === 'gm' ? sectorName(r.sector) : placeOf(r), end: r.on === '0' ? T('Off', 'موقوف') : null }) }) }; }
+    if (kind === 'user') { const l = find(staff, placeOf); return { n: l.length, body: sections({ by: ROLES, l: l, k: 'role', each: (r) => row({ k: 'user', r: r, lead: <span className="cp-ini">{name(r).split(' ').map((w) => w.replace(/^(Al-|ال)/, '')[0]).slice(0, 2).join(ar ? ' ' : '')}</span>, sub: r.role === 'gm' ? sectorName(r.sector) : placeOf(r), end: r.on === '0' ? T('Off', 'موقوف') : null }) }) }; }
     if (kind === 'task') { const l = find(store.task, placeOf, (r) => name(byId(store.user, r.who))); return { n: l.length, body: sections({ by: TYPES, l: l, k: 'type', each: (r) => row({ k: 'task', r: r, lead: <i className="cp-dot" style={tint(opt(PRIOS, r.prio)?.c)} title={t(opt(PRIOS, r.prio)?.n ?? ['', ''])} />, sub: [name(byId(store.user, r.who)) || T('Nobody yet', 'لا أحد بعد'), r.camp ? campName(r.camp) : sectorName(r.sector)].join(' · '), end: t(opt(LIMITS, r.limit)?.n ?? ['', '']) }) }) }; }
-    if (kind === 'contractor') { const l = find(store.contractor, (r) => r.work, (r) => r.contact); return { n: l.length, body: sections({ by: GROUP_OPTS, l: l, k: 'group', each: (r) => row({ k: 'contractor', r: r, lead: !hasLogo(r.id) ? <span className="cp-ini">{r.name[0]}</span> : <span className="cp-logo"><CompanyLogo id={r.id} /></span>, sub: (ar && r.workAr) || r.work, end: r.on === '0' ? T('Inactive', 'غير نشط') : null }) }) }; }
+    if (kind === 'contractor') { const l = find(store.contractor, (r) => r.work, (r) => r.contact); return { n: l.length, body: sections({ by: [...GROUP_OPTS, { k: '', n: ['No group yet', 'بلا مجموعة'], c: '#94A3B8' }], l: l, k: 'group', each: (r) => row({ k: 'contractor', r: r, lead: !hasLogo(r.logo) ? <span className="cp-ini">{r.name[0]}</span> : <span className="cp-logo"><CompanyLogo id={r.logo} /></span>, sub: (ar && r.workAr) || r.work, end: r.on === '0' ? T('Inactive', 'غير نشط') : null }) }) }; }
     if (kind === 'region') { const l = find(store.region.filter((r) => r.sector === filter.sector)); return { n: l.length, body: <ul>{l.map((r) => row({ k: 'region', r: r, lead: <Flag code={r.code} />, end: T(`${inside(store, 'region', r.id)} camps`, `${D(inside(store, 'region', r.id))} مخيم`) }))}</ul> }; }
     if (kind === 'camp') { const l = find(store.camp.filter((r) => r.region === filter.region)); return { n: l.length, body: <ul>{l.map((r) => row({ k: 'camp', r: r, lead: <span className="cp-ini"><GpmIcon name="mina" size={20} /></span>, end: T(`${inside(store, 'camp', r.id)} tents`, `${D(inside(store, 'camp', r.id))} خيمة`) }))}</ul> }; }
-    const l = find(store.tent.filter((r) => r.camp === filter.camp), (r) => r.kind).sort((a, b) => +a.id.includes(':') - +b.id.includes(':') || +a.name - +b.name);
+    const l = find(store.tent.filter((r) => r.camp === filter.camp), (r) => r.kind).sort((a, b) => +a.name - +b.name);
     return { n: l.length, body: <ul>{l.map((r) => { const o = opt(TENT_KINDS, r.kind); return row({ k: 'tent', r: r, lead: <i className="cp-dot" style={tint(o?.c)} />, sub: [o && t(o.n), D(r.size)].filter(Boolean).join(' · '), end: +r.cap ? T(`${r.cap} pilgrims`, `${D(r.cap)} حاجًا`) : null }); })}</ul> };
   };
   const sift = (k: string) => (v: string) => setFilter((f) => {
@@ -331,14 +353,16 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
 
   const widget = ({ k, icon, quick, field }: { k: 'user' | 'task' | 'contractor'; icon: IconName; quick: Option[]; field: string }) => (
     <section className="cp-tile cp-w">
-      <div className="cp-wh"><button type="button" className="cp-open" onClick={() => go({ at: 'list', kind: k })}><b>{D(store[k].length)}</b><span><GpmIcon name={icon} size={20} />{t(NAMES[k].many)}<GpmIcon name="chevron" size={15} className="cp-turn" /></span></button>{fresh({ k: k })}</div>
+      <div className="cp-wh"><button type="button" className="cp-open" onClick={() => go({ at: 'list', kind: k })}><b>{D((k === 'user' ? staff : store[k]).length)}</b><span><GpmIcon name={icon} size={20} />{t(NAMES[k].many)}<GpmIcon name="chevron" size={15} className="cp-turn" /></span></button>{fresh({ k: k })}</div>
       <div className="cp-spec" aria-hidden="true">{quick.map((o) => ({ o, n: store[k].filter((r) => r[field] === o.k).length })).filter((x) => x.n > 0).map(({ o, n }) => <i key={o.k} style={{ ...tint(o.c), flexGrow: n }} />)}</div>
       <div className="cp-roles" style={{ '--n': quick.length } as CSSProperties}>{quick.map((o) => <button key={o.k} type="button" style={tint(o.c)} aria-label={`${t(NAMES[k].add)}, ${t(o.n)}`} onClick={() => add(k, { [field]: o.k })}><span className="cp-disc"><Mark o={o} size={32} /></span>{t(o.n)}</button>)}</div>
     </section>
   );
-  const count = (k: Kind) => (k === 'tent' ? store.tent.length : new Set(store[k].map((r) => r.id.replace(/^\w+:/, ''))).size).toLocaleString('en');
+  const count = (k: Kind) => (k === 'tent' ? store.tent.length : new Set(store[k].map((r) => (k === 'region' ? r.code : r.name))).size).toLocaleString('en');
 
   const body = () => {
+    if (state === 'loading') return <div className="cp-wait"><RadarLoader label={T('Loading', 'جارٍ التحميل')} /></div>;
+    if (state !== 'ready') return <div className="cp-wait"><p role="alert">{t(state)}</p><button type="button" className="cp-go" onClick={() => void load.current()}>{T('Try again', 'حاول مرة أخرى')}</button></div>;
     if (view.at === 'home') return (
       <div className="cp-home">
         {widget({ k: 'user', icon: 'people', quick: ROLES, field: 'role' })}
