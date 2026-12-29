@@ -35,5 +35,5 @@ export async function company({ api, platformKey }, slug) {
     const u = await must(api, 'POST', '/api/v1/users', { ...as, body: { full_name: name, email, assignments: [{ role_id, scope_id }] } });
     return settleIn(api, slug, u.id ?? u.user.id, email, u.temporary_password);
   };
-  return { slug, arafat: arafat.id, admin, gpm: await person('Check GPM', `gpm@${slug}.example.com`, role('GPM')), junior: await person('Check Sector GM', `gm@${slug}.example.com`, role('Sector GM'), arafat.id) };
+  return { slug, arafat: arafat.id, role, person, admin, gpm: await person('Check GPM', `gpm@${slug}.example.com`, role('GPM')), junior: await person('Check Sector GM', `gm@${slug}.example.com`, role('Sector GM'), arafat.id) };
 }

@@ -2398,7 +2398,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/qms/issues/{id}/resolve": {
+    "/api/v1/qms/issues/{id}/submit": {
         parameters: {
             query?: never;
             header?: {
@@ -2417,17 +2417,21 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Mark issue resolved
-         * @description Requires `qms.issue.manage`. Errors: `qms_issue_transition_invalid`, `qms_issue_closed`.
+         * Send finished work in for review
+         * @description Needs 1 to 3 photos of how it looks now, and may have one short video;
+         *     upload them first with `POST /api/v1/media/uploads`. The issue becomes
+         *     `resolved` and waits for the GPM. Requires `qms.issue.manage`.
+         *     Errors: `qms_issue_photo_required`, `qms_issue_too_many_photos`,
+         *     `qms_review_invalid`, `qms_issue_transition_invalid`.
          */
-        post: operations["resolveQMSIssue"];
+        post: operations["submitQMSIssue"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/qms/issues/{id}/close": {
+    "/api/v1/qms/issues/{id}/approve": {
         parameters: {
             query?: never;
             header?: {
@@ -2446,10 +2450,75 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Close a resolved issue
-         * @description Requires `qms.issue.manage`. Errors: `qms_issue_transition_invalid`, `qms_issue_closed`.
+         * Complete work that was sent in
+         * @description Only for whoever manages the issues of the whole company, such as the GPM.
+         *     Errors: `qms_step_not_allowed`, `qms_issue_transition_invalid`.
          */
-        post: operations["closeQMSIssue"];
+        post: operations["approveQMSIssue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/qms/issues/{id}/return": {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give an issue back with an explanation or a solution
+         * @description The GPM sends work in review back with what is wrong. Whoever a blocked
+         *     issue waits for (`held_by`), or somebody above, sends it back with how to
+         *     solve it. The issue is `in_progress` again. `note` is required.
+         *     Errors: `qms_step_not_allowed`, `qms_review_invalid`, `qms_issue_transition_invalid`.
+         */
+        post: operations["returnQMSIssue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/qms/issues/{id}/block": {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pass an issue on that cannot be solved here
+         * @description It goes to the next level above the caller: region supervisor, sector GM,
+         *     GPM. A level that nobody holds at the place is left out. `note` is the
+         *     reason and is required. Errors: `qms_step_not_allowed`,
+         *     `qms_review_invalid`, `qms_issue_transition_invalid`.
+         */
+        post: operations["blockQMSIssue"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4179,9 +4248,9 @@ export interface components {
         };
         MediaUploadRequest: {
             /** @enum {string} */
-            purpose: "work_evidence" | "photo" | "document" | "qr_label" | "export";
+            purpose: "work_evidence" | "photo" | "video" | "document" | "qr_label" | "export";
             /** @enum {string} */
-            kind?: "photo" | "document";
+            kind?: "photo" | "video" | "document";
             content_type: string;
             /**
              * Format: uuid
@@ -4199,7 +4268,7 @@ export interface components {
             /** Format: uuid */
             object_id: string;
             /** @enum {string} */
-            kind: "photo" | "document";
+            kind: "photo" | "video" | "document";
             content_type: string;
             /** Format: uri */
             upload_url: string;
@@ -4409,14 +4478,19 @@ export interface components {
         QMSIssue: {
             /** Format: uuid */
             id: string;
+            /**
+             * Format: int64
+             * @description Short number of the issue in this company.
+             */
+            number: number;
             title: string;
             /** @description Set when the title comes from a ready issue. */
-            title_ar?: string;
+            title_ar: string;
             /** @description The reported thing, one of the ready issue items; empty when it is about a place. */
-            item?: string;
-            description?: string;
+            item: string;
+            description: string;
             /** @enum {string} */
-            status: "pending_verification" | "open" | "acknowledged" | "in_progress" | "resolved" | "closed" | "rejected";
+            status: "pending_verification" | "open" | "acknowledged" | "in_progress" | "blocked" | "resolved" | "closed" | "rejected";
             /** @enum {string} */
             severity: "low" | "normal" | "high" | "critical";
             /** @enum {string} */
@@ -4437,11 +4511,41 @@ export interface components {
             reported_by?: string | null;
             /** Format: uuid */
             qr_label_id?: string | null;
+            region_name: string;
+            country_code: string;
+            camp_name: string;
+            tent_number: number | null;
+            /**
+             * @description Who a blocked issue waits for.
+             * @enum {string}
+             */
+            held_by: "" | "manager" | "region_supervisor" | "sector_gm" | "gpm";
+            /** @description Every step after the report, the oldest first. */
+            log: {
+                /** Format: uuid */
+                id: string;
+                /** @enum {string} */
+                action: "acknowledged" | "started" | "submitted" | "returned" | "approved" | "blocked" | "rejected";
+                /** Format: uuid */
+                by_id: string;
+                by_name: string;
+                /** @enum {string} */
+                by_role: "manager" | "region_supervisor" | "sector_gm" | "gpm";
+                /** @description The submission that this step sends or decides on, else 0. */
+                round: number;
+                note: string;
+                /** Format: date-time */
+                created_at: string;
+            }[];
             attachments: {
                 /** Format: uuid */
                 id: string;
                 object_key: string;
-                content_type?: string;
+                content_type: string;
+                /** @description Signed link to look at it */
+                url: string;
+                /** @description 0 for the pictures of the report, else the submission that they belong to. */
+                round: number;
                 /** Format: date-time */
                 created_at: string;
             }[];
@@ -4449,7 +4553,7 @@ export interface components {
                 /** Format: uuid */
                 user_id: string;
                 /** @enum {string} */
-                kind: "manager" | "region_supervisor";
+                kind: "manager" | "region_supervisor" | "sector_gm" | "gpm";
             }[];
             /** Format: date-time */
             created_at: string;
@@ -4465,17 +4569,28 @@ export interface components {
              * @description The person's triage severity when set, otherwise the reporter's.
              * @enum {string}
              */
-            effective_severity?: "low" | "normal" | "high" | "critical";
+            effective_severity: "low" | "normal" | "high" | "critical";
             /**
              * @description Empty until a person classifies the issue.
              * @enum {string}
              */
-            category?: "" | "structure" | "hvac" | "electrical" | "plumbing" | "lighting" | "furnishing" | "cleanliness" | "safety" | "other";
+            category: "" | "structure" | "hvac" | "electrical" | "plumbing" | "lighting" | "furnishing" | "cleanliness" | "safety" | "other";
             /**
              * @description `manual` = waiting for a person; `reviewed` = a person decided.
              * @enum {string}
              */
             classification_state?: "none" | "manual" | "reviewed";
+        };
+        QMSNoteRequest: {
+            note?: string;
+        };
+        QMSSubmitRequest: {
+            note?: string;
+            /** @description 1 to 3 photos and at most one video. */
+            photos: {
+                object_key: string;
+                content_type: string;
+            }[];
         };
         QMSClassification: {
             /** Format: uuid */
@@ -4536,6 +4651,8 @@ export interface components {
         };
         QMSIssuePage: {
             items: components["schemas"]["QMSIssue"][];
+            /** Format: uuid */
+            next_cursor: string | null;
         };
         TaskEvidenceRequest: {
             /**
@@ -8239,7 +8356,7 @@ export interface operations {
     listContractorPortalIssues: {
         parameters: {
             query?: {
-                status?: "open" | "acknowledged" | "in_progress" | "resolved" | "closed" | "rejected";
+                status?: "open" | "acknowledged" | "in_progress" | "blocked" | "resolved" | "closed" | "rejected";
                 /** @description Page size. */
                 limit?: components["parameters"]["Limit"];
             };
@@ -10157,9 +10274,11 @@ export interface operations {
                 after?: components["parameters"]["After"];
                 /** @description Page size. */
                 limit?: components["parameters"]["Limit"];
-                status?: "open" | "acknowledged" | "in_progress" | "resolved" | "closed" | "rejected";
+                status?: "open" | "acknowledged" | "in_progress" | "blocked" | "resolved" | "closed" | "rejected";
                 classification?: "none" | "manual" | "reviewed";
                 category?: "structure" | "hvac" | "electrical" | "plumbing" | "lighting" | "furnishing" | "cleanliness" | "safety" | "other";
+                /** @description Only issues that were reported or changed at this time or later. */
+                changed_since?: string;
                 mine?: "true" | "1";
             };
             header?: {
@@ -10250,7 +10369,7 @@ export interface operations {
                 after?: components["parameters"]["After"];
                 /** @description Page size. */
                 limit?: components["parameters"]["Limit"];
-                status?: "open" | "acknowledged" | "in_progress" | "resolved" | "closed" | "rejected";
+                status?: "open" | "acknowledged" | "in_progress" | "blocked" | "resolved" | "closed" | "rejected";
                 classification?: "none" | "manual" | "reviewed";
                 category?: "structure" | "hvac" | "electrical" | "plumbing" | "lighting" | "furnishing" | "cleanliness" | "safety" | "other";
             };
@@ -10423,7 +10542,7 @@ export interface operations {
             429: components["responses"]["RateLimited"];
         };
     };
-    resolveQMSIssue: {
+    submitQMSIssue: {
         parameters: {
             query?: never;
             header?: {
@@ -10439,7 +10558,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QMSSubmitRequest"];
+            };
+        };
         responses: {
             /** @description Updated issue. */
             200: {
@@ -10450,6 +10573,7 @@ export interface operations {
                     "application/json": components["schemas"]["QMSIssue"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             /** @description `qms_issue_not_found`. */
@@ -10461,7 +10585,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description `qms_issue_transition_invalid` or `qms_issue_closed`. */
+            /** @description `qms_issue_transition_invalid`. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -10473,7 +10597,7 @@ export interface operations {
             429: components["responses"]["RateLimited"];
         };
     };
-    closeQMSIssue: {
+    approveQMSIssue: {
         parameters: {
             query?: never;
             header?: {
@@ -10489,7 +10613,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QMSNoteRequest"];
+            };
+        };
         responses: {
             /** @description Updated issue. */
             200: {
@@ -10500,6 +10628,7 @@ export interface operations {
                     "application/json": components["schemas"]["QMSIssue"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             /** @description `qms_issue_not_found`. */
@@ -10511,7 +10640,117 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description `qms_issue_transition_invalid` or `qms_issue_closed`. */
+            /** @description `qms_issue_transition_invalid`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    returnQMSIssue: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QMSNoteRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated issue. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QMSIssue"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            /** @description `qms_issue_not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `qms_issue_transition_invalid`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    blockQMSIssue: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QMSNoteRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated issue. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QMSIssue"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            /** @description `qms_issue_not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `qms_issue_transition_invalid`. */
             409: {
                 headers: {
                     [name: string]: unknown;

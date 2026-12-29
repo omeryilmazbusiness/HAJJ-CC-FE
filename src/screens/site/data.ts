@@ -1,9 +1,9 @@
 /**
  * The real camps of Hajj 2027 for the tent map: every value comes from catalogue.json (the camp and tent catalogue) or
- * world.json (terrain, roads and neighbours at the same coordinates). Only the QMS issues are still sample data.
+ * world.json (terrain, roads and neighbours at the same coordinates).
  */
 import type { Sector } from '../../dc/types';
-import type { Issue } from '../qms/issues';
+import { LINE, isOpen, type Issue } from '../qms/issues';
 import CAT from './catalogue.json';
 import WORLD from './world.json';
 
@@ -146,17 +146,22 @@ export const PLACES: { id: string; kinds: string; name: Text; icon: string; colo
 ];
 
 /* ---------- QMS issues ---------- */
-/** Sample issues put on real tents: [sector, camp code, tent number]. With real data the issue carries the tent itself. */
-export const ISSUE_AT: Record<string, readonly [number, string, number]> = {
-  'QMS-0407': [0, '21/56', 12], 'QMS-0386': [0, '3/643', 21], 'QMS-0412': [0, '10/612', 7], 'QMS-0368': [0, '11/62', 18],
-  'QMS-0372': [0, '19/68', 31], 'QMS-0415': [0, '2/631', 14], 'QMS-0391': [0, '12/88', 9],
-  'QMS-0379': [1, '10/62', 23], 'QMS-0404': [1, '4/641', 16], 'QMS-0398': [1, '8/612', 28], 'QMS-0409': [1, '9/62', 11],
-};
-const find = (sector: number, code: string, n: number) => TENTS.findIndex((t) => t.sector === sector && t.number === n && t.camp === campIndex.get(code));
+const at = new Map(TENTS.map((t, i) => [`${t.sector}|${CAMPS[t.camp]?.code}|${t.number}`, i]));
+/** The tent on the maps that the issue is in, or -1 when the catalogue does not have it. */
+export const tentOf = (x: Issue) => at.get(`${SECTORS.indexOf(x.zone as Sector)}|${x.camp}|${x.tent}`) ?? -1;
+/** For each tent with open issues the most urgent one, which holds the rest in `others`. */
 export type IssueMap = ReadonlyMap<number, Issue>;
-export const openIssues = (issues: readonly Issue[]): IssueMap => new Map(issues.filter((x) => x.status !== 'approved' && ISSUE_AT[x.id]).map((x) => [find(...ISSUE_AT[x.id]), x] as const).filter(([t]) => t >= 0).sort((a, b) => a[0] - b[0]));
-/** QMS category to the line of the list it concerns. */
-export const issueLine = (issue: Issue, t: Tent): string => ({ HVAC: lineOf('ac', t), Electrical: 'sockets_220v_usb', Lighting: 'led_panels_600', Bedding: t.eq.bunk_beds ? 'bunk_beds' : 'sofa_beds', 'Fire safety': issue.id === 'QMS-0398' ? 'door' : 'fire_extinguishers' } as Record<string, string>)[issue.category[0]] ?? 'shell';
+const RANK = { critical: 0, high: 1, medium: 2 };
+export function openIssues(issues: readonly Issue[]): IssueMap {
+  const tents = new Map<number, Issue[]>();
+  for (const x of issues) { const t = isOpen(x) ? tentOf(x) : -1; if (t >= 0) tents.set(t, [...tents.get(t) ?? [], x]); }
+  return new Map([...tents].sort((a, b) => a[0] - b[0]).map(([t, own]) => { const [first, ...others] = own.sort((a, b) => RANK[a.priority] - RANK[b.priority] || a.reported - b.reported); return [t, { ...first, others }]; }));
+}
+/** The issue of a tent and the others with it. */
+export const allOf = (issue?: Issue): readonly Issue[] => (issue ? [issue, ...issue.others ?? []] : []);
+export const countIssues = (issues: IssueMap, tents: readonly number[]) => tents.reduce((n, t) => n + allOf(issues.get(t)).length, 0);
+/** The line of the equipment list that the issue concerns. */
+export const issueLine = (issue: Issue, t: Tent): string => (issue.item === 'ac_unit' ? lineOf('ac', t) : issue.item === 'fridge' ? lineOf('fridge', t) : LINE[issue.item] ?? 'shell');
 
 export const digits = (s: string | number) => String(s).replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[+d]);
 export const words = (lang: 'en' | 'ar') => {

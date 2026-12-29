@@ -12,7 +12,7 @@ import { useIssues } from '../qms/issues';
 import { ViewSwitch, type TentsView } from '../tents/ViewSwitch';
 import { MODES, SiteMapView, useSiteView } from './SiteMapView';
 import { TentDetail, type SideTab } from './TentDetail';
-import { CAMPS, COUNTRIES, KINDS, KIND_ORDER, PARCELS, PLACES, POIS, SECTORS, SECTOR_NAMES, TENTS, THINGS, areaOf, countryOf, handover, openIssues, words, type Text, type Words } from './data';
+import { CAMPS, COUNTRIES, KINDS, KIND_ORDER, PARCELS, PLACES, POIS, SECTORS, SECTOR_NAMES, TENTS, THINGS, areaOf, countIssues, countryOf, handover, openIssues, words, type Text, type Words } from './data';
 import type { Mode, SiteMap } from './field';
 import type { TentScene, TentViewName } from './inside';
 import { Icon, tint } from './ui';
@@ -83,7 +83,7 @@ export function SiteScreen({ view: look, onView, start = {}, ...shell }: ShellPr
 
   const set = camp >= 0 ? [camp] : country >= 0 ? COUNTRIES[country].camps : CAMPS.map((_, i) => i), sum = (f: (i: number) => number) => set.reduce((a, i) => a + f(i), 0);
   const pilgrims = sum((i) => CAMPS[i].pilgrims), figures: [string, string, string?][] = [[T('Tents', 'الخيام'), n(sum((i) => areaOf(i, sector).tents_total))], [T('Pilgrims', 'الحجاج'), n(pilgrims)], [T('Camp ground, m²', 'أرض المخيمات، م²'), n(sum((i) => areaOf(i, sector).area_m2))]];
-  const short = sum((i) => areaOf(i, sector).shortfall); if (short) figures.push([T('Without a place', 'بلا مكان'), n(short), 'amber']); figures.push([T('QMS issues', 'مشكلات الجودة'), n(tour.length), tour.length ? 'red' : '']);
+  const short = sum((i) => areaOf(i, sector).shortfall); if (short) figures.push([T('Without a place', 'بلا مكان'), n(short), 'amber']); figures.push([T('QMS issues', 'مشكلات الجودة'), n(countIssues(issues, tour)), tour.length ? 'red' : '']);
   const title = country >= 0 ? X(COUNTRIES[country].name) : X(SECTOR_NAMES[sector]), dir = ar ? 'rtl' : 'ltr';
   const shownCamp = camp >= 0 ? camp : -1;
 
@@ -101,7 +101,7 @@ export function SiteScreen({ view: look, onView, start = {}, ...shell }: ShellPr
             <p className="sub">{(() => { const c = country >= 0 ? COUNTRIES[country].camps.length : CAMPS.length, at = country >= 0 ? `${X(SECTOR_NAMES[sector])}${T(', ', '، ')}` : ''; return at + T(`${c} ${c === 1 ? 'camp' : 'camps'}, Hajj 2027`, `${N(c)} ${c > 10 ? 'مخيمًا' : 'مخيمات'}، حج ٢٠٢٧`); })()}</p>
             <Dial w={w} country={country} pilgrims={pilgrims} places={sum((i) => CAMPS[i].official_capacity)} />
             {COUNTRIES.map((k, i) => {
-              const bad = contacts.filter((t) => countryOf(TENTS[t].camp) === i).length;
+              const bad = countIssues(issues, contacts.filter((t) => countryOf(TENTS[t].camp) === i));
               return (
                 <div key={k.key} className="ctry">
                   <button type="button" className="row" aria-pressed={country === i} onClick={() => pickCountry(i)}><i className="key" style={tint(k.color)} /><span>{X(k.name)}</span>{bad > 0 && <em aria-label={T(`${bad} QMS issues`, `${N(bad)} مشكلات جودة`)}>{N(bad)}</em>}<b>{n(k.pilgrims)}</b></button>

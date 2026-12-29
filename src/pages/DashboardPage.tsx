@@ -82,6 +82,8 @@ export function DashboardPage() {
     if (next) startTransition(() => setView(next));
   };
 
+  // Whoever signs in next may see other issues.
+  useEffect(() => () => { void import('../screens/qms/issues').then((m) => m.forget()); }, []);
   useEffect(() => {
     document.title = t.dashboardTitle;
   }, [t.dashboardTitle]);

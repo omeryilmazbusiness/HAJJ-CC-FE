@@ -6,19 +6,23 @@ import type { ShellProps } from '../../dc/types';
 import { GpmHeader } from '../../shell/GpmHeader';
 import { IssueDetail } from './IssueDetail';
 import { ReadyIssues } from './ReadyIssues';
-import { lastOf, roundOf, useIssues, type Action, type Issue, type Text } from './issues';
-import { ACTION, COUNTRY, Dot, ICON, Icon, LocaleScope, PRIORITY, STATUS, ZONE, makeLocale, tint, useL } from './ui';
+import { RadarLoader } from '../../components/RadarLoader';
+import { lastOf, refresh, roundOf, useBoard, type Action, type Issue, type Text } from './issues';
+import { ACTION, Cover, Dot, ICON, Icon, LocaleScope, PRIORITY, STATUS, ZONE, makeLocale, tint, useL } from './ui';
 
 type View = 'board' | 'log' | 'ready';
 type FilterKey = 'zone' | 'country' | 'priority';
 type Filters = Partial<Record<FilterKey, string>>;
 
 const RANK = { critical: 0, high: 1, medium: 2 };
-const FILTERS: { key: FilterKey; t: Text; opts: [string, Text][] }[] = [
+type Group = { key: FilterKey; t: Text; opts: [string, Text][] };
+/** The countries are those that have an issue. */
+const groupsOf = (issues: readonly Issue[]): Group[] => [
   { key: 'zone', t: ['Sector', 'القطاع'], opts: Object.entries(ZONE) },
-  { key: 'country', t: ['Country', 'الدولة'], opts: Object.entries(COUNTRY) },
+  { key: 'country', t: ['Country', 'الدولة'], opts: [...new Map(issues.map((x) => [x.country[0], x.country]))].sort((a, b) => a[0].localeCompare(b[0])) },
   { key: 'priority', t: ['Priority', 'الأولوية'], opts: Object.entries(PRIORITY).map(([k, p]) => [k, p.t]) },
 ];
+const valueOf = (x: Issue, key: FilterKey) => (key === 'country' ? x.country[0] : x[key]);
 const LOG_ACTIONS: Action[] = ['submitted', 'returned', 'approved', 'blocked'];
 
 /** Time the issue entered the state that it waits in. */
@@ -37,12 +41,12 @@ function ApprovalCard({ issue, onOpen }: { issue: Issue; onOpen: (id: string) =>
   return (
     <button type="button" className="qca" onClick={() => onOpen(issue.id)}>
       <span className="qim">
-        <img src={issue.after ?? issue.before} alt="" />
-        {issue.video && <i><Icon d={ICON.play} size={14} fill /></i>}
+        <Cover issue={issue} size={72} />
+        {[...issue.after, ...issue.before].some((x) => x.video) && <i><Icon d={ICON.play} size={14} fill /></i>}
       </span>
       <b>{T(issue.title)}<Crit issue={issue} /></b>
       <span className="qmt">
-        <span>{place(issue.camp, issue.tent)}</span>
+        <span>{place(issue)}</span>
         {round > 1 && <span className="qrd">{T(['Submission', 'الإرسال'])} #{N(round)}</span>}
         <time title={T(['Waiting', 'مدة الانتظار'])}>{since(pendingSince(issue))}</time>
       </span>
@@ -55,11 +59,11 @@ function BlockedRow({ issue, onOpen }: { issue: Issue; onOpen: (id: string) => v
   const why = lastOf(issue, 'blocked')?.note;
   return (
     <button type="button" className="qrw" onClick={() => onOpen(issue.id)}>
-      <img src={issue.before} alt="" />
+      <Cover issue={issue} size={34} />
       <span>
         <b>{T(issue.title)}<Crit issue={issue} /></b>
         {why && <em>{T(why)}</em>}
-        <small>{place(issue.camp, issue.tent)}</small>
+        <small>{place(issue)}</small>
       </span>
       <time title={T(['Blocked for', 'مدة التعثر'])}>{since(pendingSince(issue))}</time>
       <Icon d={ICON.chevron} size={16} />
@@ -80,11 +84,11 @@ function Log({ issues, onOpen }: { issues: readonly Issue[]; onOpen: (id: string
       </div>
       <ul>
         {rows.map(({ issue, e }) => (
-          <li key={`${issue.id}${e.at}${e.action}`}>
+          <li key={issue.id + e.id}>
             <button type="button" onClick={() => onOpen(issue.id)} style={tint(ACTION[e.action].c)}>
               <time>{when(e.at)}</time>
               <span><Dot of={ACTION[e.action]} />{!!e.round && <small>#{N(e.round)}</small>}</span>
-              <span className="qlt"><b>{T(issue.title)}</b><small>{issue.id}</small></span>
+              <span className="qlt"><b>{T(issue.title)}</b><small>{N(issue.no)}</small></span>
               <span className="qln">{e.note && <bdi>{T(e.note)}</bdi>}</span>
               <span className="qlb">{T(e.by)}</span>
               <Icon d={ICON.chevron} size={16} />
@@ -97,13 +101,13 @@ function Log({ issues, onOpen }: { issues: readonly Issue[]; onOpen: (id: string
   );
 }
 
-function FilterMenu({ value, onChange, onClose }: { value: Filters; onChange: (f: Filters) => void; onClose: () => void }) {
+function FilterMenu({ groups, value, onChange, onClose }: { groups: readonly Group[]; value: Filters; onChange: (f: Filters) => void; onClose: () => void }) {
   const { T } = useL();
   return (
     <>
       <div className="qfb" onClick={onClose} />
       <div className="qfm" role="dialog" aria-label={T(['Filter issues', 'تصفية المشكلات'])}>
-        {FILTERS.map((g) => (
+        {groups.map((g) => g.opts.length > 0 && (
           <div key={g.key} role="group" aria-label={T(g.t)}>
             <span>{T(g.t)}</span>
             {g.opts.map(([k, t]) => <button key={k} type="button" aria-pressed={value[g.key] === k} onClick={() => onChange({ ...value, [g.key]: value[g.key] === k ? undefined : k })}>{T(t)}</button>)}
@@ -114,15 +118,15 @@ function FilterMenu({ value, onChange, onClose }: { value: Filters; onChange: (f
   );
 }
 
-function Board({ userName }: { userName: string }) {
+function Board() {
   const { T, N, place } = useL();
-  const issues = useIssues();
+  const { state, issues } = useBoard(), groups = useMemo(() => groupsOf(issues), [issues]);
   const [view, setView] = useState<View>('board');
   const [openId, setOpenId] = useState<string | null>(null);
   const [q, setQ] = useState('');
   const [filters, setFilters] = useState<Filters>({});
   const [menu, setMenu] = useState(false);
-  const [toast, setToast] = useState<{ id: string; action: 'approved' | 'returned' } | null>(null);
+  const [toast, setToast] = useState<{ no: string; action: 'approved' | 'returned' } | null>(null);
 
   useEffect(() => {
     if (!toast) return;
@@ -131,11 +135,11 @@ function Board({ userName }: { userName: string }) {
   }, [toast]);
 
   const needle = q.trim().toLowerCase();
-  const matches = (x: Issue) => FILTERS.every(({ key }) => !filters[key] || x[key] === filters[key])
-    && (!needle || [x.id, ...x.title, ...x.contractor, ...x.category, ...ZONE[x.zone], ...COUNTRY[x.country], `camp ${x.camp} tent ${x.tent}`, place(x.camp, x.tent)].join(' ').toLowerCase().includes(needle));
+  const matches = (x: Issue) => groups.every(({ key }) => !filters[key] || valueOf(x, key) === filters[key])
+    && (!needle || [x.no, ...x.title, ...x.contractor?.n ?? [], ...x.category, ...ZONE[x.zone] ?? [], ...x.country, `camp ${x.camp} tent ${x.tent}`, place(x)].join(' ').toLowerCase().includes(needle));
   const found = issues.filter(matches);
   // The GPM works on these two groups only. Decided issues stay reachable through the log.
-  const queue = (status: 'awaiting' | 'blocked') => found.filter((x) => x.status === status).sort((a, b) => RANK[a.priority] - RANK[b.priority] || pendingSince(a) - pendingSince(b));
+  const queue = (status: 'awaiting' | 'blocked') => found.filter((x) => x.status === status && (status === 'awaiting' || x.heldBy === 'gpm')).sort((a, b) => RANK[a.priority] - RANK[b.priority] || pendingSince(a) - pendingSince(b));
   const awaiting = queue('awaiting');
   const stuck = queue('blocked');
   const active = Object.values(filters).filter(Boolean).length;
@@ -144,11 +148,11 @@ function Board({ userName }: { userName: string }) {
   if (open) {
     return (
       <Switch id={open.id}><IssueDetail
-        key={open.id} issue={open} userName={userName}
+        key={open.id} issue={open}
         siblings={view === 'log' ? [] : open.status === 'blocked' ? stuck : awaiting}
         backLabel={view === 'log' ? T(['Log', 'السجل']) : T(['QMS Issue Board', 'لوحة مشكلات الجودة'])}
         onOpen={setOpenId} onBack={() => setOpenId(null)}
-        onDecided={(action) => { setToast({ id: open.id, action }); setOpenId(null); }}
+        onDecided={(action) => { setToast({ no: open.no, action }); setOpenId(null); }}
       /></Switch>
     );
   }
@@ -159,16 +163,18 @@ function Board({ userName }: { userName: string }) {
       <div className="qtl">
         <h1>{T(['QMS Issue Board', 'لوحة مشكلات الجودة'])}</h1>
         <div className="qtb" role="group">{views.map(([k, label]) => <button key={k} type="button" aria-pressed={view === k} onClick={() => setView(k)}>{label}</button>)}</div>
-        <div className="qts" role="status">{toast && <><Dot of={{ ...STATUS[toast.action], t: [`${toast.id} ${STATUS[toast.action].t[0].toLowerCase()}`, `${STATUS[toast.action].t[1]} · ${toast.id}`] }} /><span>{T(['Added to the log', 'أُضيف إلى السجل'])}</span></>}</div>
+        <div className="qts" role="status">{toast && <><Dot of={{ ...STATUS[toast.action], t: [`${toast.no} ${STATUS[toast.action].t[0].toLowerCase()}`, `${STATUS[toast.action].t[1]} · ${toast.no}`] }} /><span>{T(['Added to the log', 'أُضيف إلى السجل'])}</span></>}</div>
         {view !== 'ready' && <>
         <label className="qse"><Icon d={ICON.search} /><input type="search" value={q} placeholder={T(['Search issues', 'بحث في المشكلات'])} aria-label={T(['Search issues', 'بحث في المشكلات'])} onChange={(e) => setQ(e.target.value)} /></label>
         <div className="qfw" onKeyDown={(e) => { if (e.key === 'Escape') setMenu(false); }}>
           <button type="button" className={`qft${menu || active ? ' on' : ''}`} aria-expanded={menu} onClick={() => setMenu(!menu)}><Icon d={ICON.filter} />{T(['Filter', 'تصفية'])}{active > 0 && <span>{N(active)}</span>}</button>
-          <Soft>{menu && <FilterMenu value={filters} onChange={setFilters} onClose={() => setMenu(false)} />}</Soft>
+          <Soft>{menu && <FilterMenu groups={groups} value={filters} onChange={setFilters} onClose={() => setMenu(false)} />}</Soft>
         </div>
         </>}
       </div>
-      {view === 'ready' ? <ReadyIssues /> : view === 'log' ? <Log issues={found} onOpen={setOpenId} /> : (
+      {view === 'ready' ? <ReadyIssues /> : state !== 'ready' ? (
+        <div className="qwt">{state === 'loading' ? <RadarLoader /> : <><p role="alert">{T(['The issues could not be loaded', 'تعذر تحميل المشكلات'])}</p><button type="button" onClick={() => void refresh()}>{T(['Try again', 'حاول مرة أخرى'])}</button></>}</div>
+      ) : view === 'log' ? <Log issues={found} onOpen={setOpenId} /> : (
         <div className="qcs">
           <section aria-label={T(STATUS.awaiting.t)} style={tint(STATUS.awaiting.c)}>
             <h2>{T(STATUS.awaiting.t)}<span>{N(awaiting.length)}</span></h2>
@@ -193,7 +199,7 @@ export function QmsIssueBoard(shell: ShellProps) {
     <Stage className="sc-qms" onNavigate={shell.onNavigate}>
       <div dir={ar ? 'rtl' : 'ltr'} className={ar ? 'qr rtl' : 'qr'}>
         <GpmHeader {...shell} active="qms" />
-        <LocaleScope value={locale}><Board userName={shell.userName} /></LocaleScope>
+        <LocaleScope value={locale}><Board /></LocaleScope>
       </div>
     </Stage>
   );

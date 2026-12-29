@@ -1,5 +1,6 @@
 import { createContext, useContext, type CSSProperties } from 'react';
-import type { Action, Country, Priority, Status, Text, Zone } from './issues';
+import { GpmIcon } from '../../shell/icons';
+import type { Action, Issue, Priority, Role, Status, Text } from './issues';
 
 export const ICON = {
   search: 'M11 18a7 7 0 100-14 7 7 0 000 14zM20 20l-4-4',
@@ -22,20 +23,25 @@ export const PRIORITY: Record<Priority, { t: Text; c: string }> = {
   medium: { t: ['Medium', 'متوسطة'], c: COLOR.gray },
 };
 export const STATUS: Record<Status, { t: Text; c: string }> = {
+  open: { t: ['Open', 'مفتوحة'], c: COLOR.gray },
   awaiting: { t: ['In review', 'قيد المراجعة'], c: COLOR.cyan },
   blocked: { t: ['Blocked', 'متعثرة'], c: COLOR.rose },
   approved: { t: ['Completed', 'مكتملة'], c: COLOR.green },
   returned: { t: ['Sent back', 'أُعيدت'], c: COLOR.amber },
+  rejected: { t: ['Rejected', 'مرفوضة'], c: COLOR.gray },
 };
 export const ACTION: Record<Action, { t: Text; c: string }> = {
   reported: { t: ['Reported', 'تم الإبلاغ'], c: COLOR.gray },
+  acknowledged: { t: ['Seen', 'تم الاطلاع'], c: COLOR.gray },
+  started: { t: ['Work started', 'بدأ العمل'], c: COLOR.gray },
   submitted: { t: ['Sent for review', 'أُرسلت للمراجعة'], c: COLOR.cyan },
   returned: STATUS.returned,
   approved: STATUS.approved,
   blocked: STATUS.blocked,
+  rejected: STATUS.rejected,
 };
-export const ZONE: Record<Zone, Text> = { Arafat: ['Arafat', 'عرفات'], Mina: ['Mina', 'منى'] };
-export const COUNTRY: Record<Country, Text> = { Turkey: ['Turkey', 'تركيا'], Egypt: ['Egypt', 'مصر'], Iraq: ['Iraq', 'العراق'] };
+export const ZONE: Record<string, Text> = { Arafat: ['Arafat', 'عرفات'], Mina: ['Mina', 'منى'] };
+export const ROLE: Record<Role, Text> = { manager: ['Camp Manager', 'مدير المخيم'], region_supervisor: ['Supervisor', 'المشرف'], sector_gm: ['General Manager', 'المدير العام'], gpm: ['GPM', 'مدير المشروع العام'] };
 
 const arDigits = (s: string) => s.replace(/\d/g, (x) => '٠١٢٣٤٥٦٧٨٩'[Number(x)]);
 
@@ -60,7 +66,7 @@ export function makeLocale(ar: boolean) {
       if (h < 1) return T(['Now', 'الآن']);
       return h < 24 ? N(h) + T(['h', ' س']) : N(Math.floor(h / 24)) + T(['d', ' ي']);
     },
-    place: (camp: number, tent: string) => `${T(['Camp', 'مخيم'])} ${N(camp)} · ${T(['Tent', 'خيمة'])} ${N(tent)}`,
+    place: (x: Pick<Issue, 'camp' | 'tent' | 'country'>) => [!x.camp && T(x.country), x.camp && `${T(['Camp', 'مخيم'])} ${N(x.camp)}`, x.tent > 0 && `${T(['Tent', 'خيمة'])} ${N(String(x.tent).padStart(3, '0'))}`].filter(Boolean).join(' · '),
   };
 }
 
@@ -81,4 +87,10 @@ export function Icon({ d, size = 18, fill }: { d: string; size?: number; fill?: 
 export function Dot({ of }: { of: { t: Text; c: string } }) {
   const { T } = useL();
   return <span className="qst" style={{ color: of.c }}><i />{T(of.t)}</span>;
+}
+
+/** The newest picture of the issue, or the drawing of the thing when it was reported with one tap. */
+export function Cover({ issue, size }: { issue: Issue; size: number }) {
+  const shot = [...issue.after, ...issue.before].find((x) => !x.video);
+  return shot ? <img src={shot.url} alt="" loading="lazy" /> : <span className="qno"><GpmIcon name={issue.icon} size={size} /></span>;
 }

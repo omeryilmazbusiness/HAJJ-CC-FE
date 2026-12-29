@@ -1,11 +1,11 @@
 import { useRef, useState, type MouseEvent } from 'react';
-import type { Text } from './issues';
+import type { Shot, Text } from './issues';
 import { ICON, Icon, useL } from './ui';
 
-/** Field photo. A click zooms in where the pointer is, moving the pointer looks around, a second click zooms out. */
-export function Photo({ src, label, note }: { src: string; label: Text; note?: Text }) {
-  const { T } = useL();
-  const [origin, setOrigin] = useState<string | null>(null);
+/** Field photos, one at a time. A click zooms in where the pointer is, moving the pointer looks around, a second click zooms out. */
+export function Photo({ shots, label, note }: { shots: readonly Shot[]; label: Text; note?: Text }) {
+  const { T, N } = useL();
+  const [origin, setOrigin] = useState<string | null>(null), [n, setN] = useState(0), src = (shots[n] ?? shots[0]).url;
   const at = (e: MouseEvent) => {
     // Opening from the keyboard has no pointer position: zoom into the middle.
     if (!e.clientX && !e.clientY) return '50% 50%';
@@ -22,14 +22,17 @@ export function Photo({ src, label, note }: { src: string; label: Text; note?: T
       >
         <img src={src} alt={note ? T(note) : T(label)} style={origin ? { transformOrigin: origin } : undefined} />
       </button>
-      <figcaption><b>{T(label)}</b>{note && <p>{T(note)}</p>}</figcaption>
+      <figcaption>
+        <b>{T(label)}</b>{note && <p>{T(note)}</p>}
+        {shots.length > 1 && <nav aria-label={T(['Photos', 'الصور'])}>{shots.map((x, i) => <button key={x.id} type="button" aria-pressed={i === n} aria-label={`${T(['Photo', 'صورة'])} ${N(i + 1)}`} onClick={() => setN(i)}>{N(i + 1)}</button>)}</nav>}
+      </figcaption>
     </figure>
   );
 }
 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
-export function Video({ src, poster, note }: { src: string; poster: string; note?: Text }) {
+export function Video({ src, poster, note }: { src: string; poster?: string; note?: Text }) {
   const { T, N } = useL();
   const box = useRef<HTMLDivElement>(null);
   const el = useRef<HTMLVideoElement>(null);

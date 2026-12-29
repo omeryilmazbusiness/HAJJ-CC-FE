@@ -1,22 +1,30 @@
 /**
- * QMS issues as the GPM sees them. The camp manager solves an issue and sends it in for review; what they cannot solve is
- * blocked and goes one level up, to the supervisor, the general manager and at last the GPM. All data in this module is MOCK data: decisions and their log live in memory for the
- * life of the page, so they survive switching screens but not a reload.
+ * QMS issues as the GPM sees them, read from the backend. The camp manager solves an issue and sends it in for review; what
+ * they cannot solve is blocked and goes one level up, to the supervisor, the general manager and at last the GPM.
  */
 import { useSyncExternalStore } from 'react';
+import { act, readAll } from '../../api/client';
+import type { components } from '../../api/schema';
+import { KINDS } from '../../scan/ready';
+import type { IconName } from '../../shell/icons';
+import type { Contractor } from '../contractor/roster';
+import { firmOf } from '../site/trade';
 
 /** English, Arabic */
 export type Text = readonly [string, string];
-export type Status = 'awaiting' | 'blocked' | 'approved' | 'returned';
+/** Open: nobody has sent work in yet. Awaiting: in review with the GPM. Returned: back with the camp manager. */
+export type Status = 'open' | 'awaiting' | 'blocked' | 'approved' | 'returned' | 'rejected';
 export type Priority = 'critical' | 'high' | 'medium';
-export type Zone = 'Arafat' | 'Mina';
-export type Country = 'Turkey' | 'Egypt' | 'Iraq';
-export type Action = 'reported' | 'submitted' | 'returned' | 'approved' | 'blocked';
+type Api = components['schemas']['QMSIssue'];
+export type Action = 'reported' | Api['log'][number]['action'];
+/** Who works on an issue, from the camp up to the GPM. */
+export type Role = Api['log'][number]['by_role'];
+export interface Shot { id: string; url: string; video: boolean }
 
 export interface LogEntry {
-  action: Action;
-  at: number;
-  by: Text;
+  id: string; action: Action; at: number; by: Text;
+  /** Missing for the report, which anybody can send. */
+  role?: Role;
   /** Number of the submission that this entry sends or decides on. */
   round?: number;
   note?: Text;
@@ -24,181 +32,137 @@ export interface LogEntry {
 
 export interface Issue {
   id: string;
+  /** As people say it: QMS-0012. */
+  no: string;
   title: Text;
   category: Text;
   priority: Priority;
-  zone: Zone;
-  country: Country;
-  camp: number;
-  tent: string;
-  contractor: Text;
-  /** What the field report says. */
-  report: Text;
-  before: string;
-  /** Photo taken after the work. Missing while the work has not been done. */
-  after?: string;
-  video?: string;
+  /** "Arafat" or "Mina", as the maps know the sector; empty for another one. */
+  zone: string;
+  country: Text;
+  /** As people write it, such as 21/56; empty when the issue is about a region. */
+  camp: string;
+  /** 0 when the issue is not in a tent. */
+  tent: number;
+  /** The reported thing, a key of KINDS, or empty. */
+  item: string;
+  icon: IconName;
+  contractor?: Contractor;
+  /** What the report says in words, if anything. */
+  report?: Text;
+  before: readonly Shot[];
+  /** Taken after the work, from the newest submission. */
+  after: readonly Shot[];
   status: Status;
-  /** Oldest first. Never edited, only appended to. */
+  /** Who a blocked issue waits for. */
+  heldBy: Role | '';
+  reported: number;
+  /** Oldest first. */
   log: readonly LogEntry[];
+  /** Only on the maps: the other open issues of the same tent. */
+  others?: readonly Issue[];
 }
 
-const HOUR = 3600000;
-const T0 = Date.now();
-const ago = (hours: number) => T0 - hours * HOUR;
+/** The thing to the line of the equipment list of a tent. */
+export const LINE: Record<string, string> = {
+  ac_unit: 'ac', water_point: 'water_dispenser', power_socket: 'sockets_220v_usb', ceiling_light: 'led_panels_600', fire_extinguisher: 'fire_extinguishers', smoke_detector: 'smoke_detectors',
+  bunk_bed: 'bunk_beds', sofa_bed: 'sofa_beds', bedding: 'pillow_blanket_sets', carpet: 'carpet_m2', shoe_shelf: 'shoe_shelf_pairs', fan: 'electric_fans', screen: 'screen_65in', speaker: 'speakers',
+  mosquito_trap: 'mosquito_traps', small_bin: 'bins_10l', large_bin: 'bins_50l', door: 'door', tent_cover: 'shell', cooker: 'cook', toilet: 'wc_cabins', shower: 'showers', basin: 'basins', fridge: 'fridge',
+};
+const CATEGORY: Record<string, Text> = {
+  hvac: ['HVAC', 'التكييف'], plumbing: ['Plumbing', 'السباكة'], electrical: ['Electrical', 'الكهرباء'], lighting: ['Lighting', 'الإضاءة'], safety: ['Fire safety', 'السلامة من الحريق'],
+  furnishing: ['Furnishing', 'الأثاث'], cleanliness: ['Cleaning', 'النظافة'], structure: ['Structure', 'الهياكل'], other: ['Other', 'أخرى'],
+};
+/** The category of a thing, until a person has classified the issue. */
+const USUAL: Record<string, string> = {
+  ac_unit: 'hvac', fan: 'hvac', water_point: 'plumbing', toilet: 'plumbing', shower: 'plumbing', basin: 'plumbing', power_socket: 'electrical', screen: 'electrical', speaker: 'electrical', cooker: 'electrical', fridge: 'electrical', mosquito_trap: 'electrical',
+  ceiling_light: 'lighting', fire_extinguisher: 'safety', smoke_detector: 'safety', bunk_bed: 'furnishing', sofa_bed: 'furnishing', bedding: 'furnishing', carpet: 'furnishing', shoe_shelf: 'furnishing', small_bin: 'cleanliness', large_bin: 'cleanliness', door: 'structure', tent_cover: 'structure',
+};
+const STATUS: Record<Exclude<Api['status'], 'pending_verification'>, Status> = { open: 'open', acknowledged: 'open', in_progress: 'open', blocked: 'blocked', resolved: 'awaiting', closed: 'approved', rejected: 'rejected' };
+const ZONE: Record<string, string> = { ARF: 'Arafat', MNA: 'Mina' };
+const arabic = new Intl.DisplayNames('ar', { type: 'region', fallback: 'none' });
+const countryOf = (code: string, name: string): Text => { let ar: string | undefined; try { ar = arabic.of(code); } catch { /* not a country */ } return [name, ar ?? name]; };
+const same = (s: string): Text => [s, s];
 
-const FIELD: Text = ['Field team', 'الفريق الميداني'];
-const GPM: Text = ['GPM', 'مدير المشروع العام'];
-/** Who a blocked issue goes through, in this order, before it reaches the GPM. */
-export const CHAIN: readonly Text[] = [['Camp Manager', 'مدير المخيم'], ['Supervisor', 'المشرف'], ['General Manager', 'المدير العام']];
-const [MANAGER, SUPERVISOR, GENERAL] = CHAIN;
-const HARAMAIN: Text = ['Haramain Electrical', 'الحرمين للكهرباء'];
-const LUMEN: Text = ['Lumen Gulf Lighting', 'لومن الخليج للإضاءة'];
-const RAWABI: Text = ['Rawabi Furnishing', 'الروابي للتأثيث'];
-const MAWRID: Text = ['Al Mawrid Water', 'المورد للمياه'];
-const SARHAD: Text = ['Abu Sarhad', 'أبو سرحد'];
-const NAJM: Text = ['Najm Safety Systems', 'نجم لأنظمة السلامة'];
-const BADDAD: Text = ['Al Baddad', 'البداد'];
-const SEC: Text = ['Saudi Electricity Co.', 'الشركة السعودية للكهرباء'];
-
-const ELECTRICAL: Text = ['Electrical', 'الكهرباء'];
-const FIRE: Text = ['Fire safety', 'السلامة من الحريق'];
-const PLUMBING: Text = ['Plumbing', 'السباكة'];
-const BEDDING: Text = ['Bedding', 'الفرش'];
-
-const reported = (hours: number): LogEntry => ({ action: 'reported', at: ago(hours), by: FIELD });
-const submitted = (hours: number, round: number, en: string, ar: string): LogEntry => ({ action: 'submitted', at: ago(hours), by: MANAGER, round, note: [en, ar] });
-const returned = (hours: number, round: number, en: string, ar: string): LogEntry => ({ action: 'returned', at: ago(hours), by: GPM, round, note: [en, ar] });
-const blocked = (hours: number, by: Text, en: string, ar: string): LogEntry => ({ action: 'blocked', at: ago(hours), by, note: [en, ar] });
-
-export const SAMPLE: readonly Issue[] = [
-  {
-    id: 'QMS-0379', title: ['Loose power socket cover', 'غطاء مقبس كهرباء غير مثبت'], category: ELECTRICAL, priority: 'critical',
-    zone: 'Mina', country: 'Turkey', camp: 1, tent: '133', contractor: HARAMAIN, status: 'awaiting',
-    report: ['Socket is loose and exposes the terminals when pressed.', 'المقبس غير مثبت ويكشف الأطراف الكهربائية عند الضغط عليه.'],
-    before: '/qms/cc731d98.webp', after: '/qms/after-socket.webp', video: '/qms/video-socket.webm',
-    log: [
-      reported(31),
-      submitted(20, 1, 'Cover tightened.', 'تم شد الغطاء.'),
-      returned(17, 1, 'Cover still moves in the video. Replace the back box and test it under load.', 'ما زال الغطاء يتحرك في الفيديو. استبدلوا العلبة الخلفية واختبروها تحت الحمل.'),
-      submitted(2, 2, 'Back box replaced, socket fixed flush to the wall and load tested.', 'تم استبدال العلبة الخلفية وتثبيت المقبس على الجدار واختباره تحت الحمل.'),
-    ],
-  },
-  {
-    id: 'QMS-0391', title: ['Water leak at Fonten joint', 'تسرب مياه عند وصلة فونتن'], category: PLUMBING, priority: 'high',
-    zone: 'Arafat', country: 'Egypt', camp: 2, tent: '064', contractor: MAWRID, status: 'awaiting',
-    report: ['Drip at the joint is wetting the floor near the sleeping area.', 'تنقيط عند الوصلة يبلل الأرضية قرب منطقة النوم.'],
-    before: '/qms/abc4ad49.webp', after: '/qms/after-leak.webp', video: '/qms/video-leak.webm',
-    log: [reported(27), submitted(5, 1, 'Joint sealed. No drip after a 2 hour pressure test.', 'تم إحكام الوصلة. لا تنقيط بعد اختبار ضغط لمدة ساعتين.')],
-  },
-  {
-    id: 'QMS-0415', title: ['Backup generator offline', 'المولد الاحتياطي متوقف'], category: ['Power', 'الطاقة'], priority: 'high',
-    zone: 'Arafat', country: 'Egypt', camp: 2, tent: '001', contractor: SEC, status: 'awaiting',
-    report: ['Generator did not start during the load test.', 'لم يعمل المولد أثناء اختبار الحمل.'],
-    before: '/qms/c0163a31.webp', after: '/qms/after-generator.webp', video: '/qms/video-generator.webm',
-    log: [reported(12), submitted(1, 1, 'Starter battery replaced. Ran 40 minutes at full load.', 'تم استبدال بطارية التشغيل. عمل 40 دقيقة بالحمل الكامل.')],
-  },
-  {
-    id: 'QMS-0386', title: ['Flickering lights in sleeping area', 'إضاءة متذبذبة في منطقة النوم'], category: ['Lighting', 'الإضاءة'], priority: 'medium',
-    zone: 'Arafat', country: 'Turkey', camp: 1, tent: '112', contractor: LUMEN, status: 'awaiting',
-    report: ['Overhead light dims and flickers every few seconds.', 'الإضاءة العلوية تخفت وتتذبذب كل بضع ثوانٍ.'],
-    before: '/qms/before-light.webp', after: '/qms/c335194b.webp', video: '/qms/video-light.webm',
-    log: [reported(44), submitted(9, 1, 'Loose connection repaired, all lamps steady.', 'تم إصلاح التوصيل المرتخي وجميع المصابيح مستقرة.')],
-  },
-  {
-    id: 'QMS-0372', title: ['Torn tent flap', 'تمزق في قماش الخيمة'], category: ['Structure', 'الهياكل'], priority: 'medium',
-    zone: 'Arafat', country: 'Iraq', camp: 6, tent: '190', contractor: SARHAD, status: 'awaiting',
-    report: ['Flap is torn along the lower hem and no longer closes.', 'القماش ممزق عند الحافة السفلية ولم يعد يُغلق.'],
-    before: '/qms/5cf03adc.webp', after: '/qms/after-tent.webp', video: '/qms/video-tent.webm',
-    log: [
-      reported(70),
-      submitted(50, 1, 'Tear closed with repair tape.', 'أُغلق التمزق بشريط إصلاح.'),
-      returned(47, 1, 'Tape will not hold in the wind. Replace the panel.', 'الشريط لن يصمد أمام الرياح. استبدلوا اللوح.'),
-      submitted(28, 2, 'Panel replaced.', 'تم استبدال اللوح.'),
-      returned(25, 2, 'The lower hem is not visible. Send a photo of the whole flap.', 'الحافة السفلية غير ظاهرة. أرسلوا صورة للقماش كاملًا.'),
-      submitted(6, 3, 'New photo and video show the full flap down to the hem.', 'الصورة والفيديو الجديدان يظهران القماش كاملًا حتى الحافة.'),
-    ],
-  },
-  {
-    id: 'QMS-0404', title: ['Stained mattress', 'مرتبة متسخة'], category: BEDDING, priority: 'medium',
-    zone: 'Mina', country: 'Turkey', camp: 2, tent: '145', contractor: RAWABI, status: 'awaiting',
-    report: ['Mattress has liquid stains across the surface.', 'توجد بقع سوائل على سطح المرتبة.'],
-    before: '/qms/02656b3e.webp', after: '/qms/after-mattress.webp', video: '/qms/video-mattress.webm',
-    log: [reported(22), submitted(4, 1, 'Mattress cleaned and disinfected.', 'تم تنظيف المرتبة وتعقيمها.')],
-  },
-  {
-    id: 'QMS-0398', title: ['Emergency exit blocked by crates', 'مخرج الطوارئ مسدود بالصناديق'], category: FIRE, priority: 'critical',
-    zone: 'Mina', country: 'Iraq', camp: 5, tent: '118', contractor: NAJM, status: 'blocked',
-    report: ['Supply crates are stacked across the rear emergency exit.', 'صناديق الإمداد مكدسة أمام مخرج الطوارئ الخلفي.'],
-    before: '/qms/d1453084.webp', video: '/qms/video-exit.webm',
-    log: [reported(29), blocked(22, MANAGER, 'No storage area assigned for the crates.', 'لم تُخصص منطقة تخزين للصناديق.'), blocked(15, SUPERVISOR, 'Neighbouring camps have no free storage either.', 'لا توجد مساحة تخزين في المخيمات المجاورة أيضًا.'), blocked(8, GENERAL, 'Needs a storage area outside the camp and a truck.', 'يلزم موقع تخزين خارج المخيم وشاحنة.')],
-  },
-  {
-    id: 'QMS-0412', title: ['Exposed wiring at tent entrance', 'أسلاك مكشوفة عند مدخل الخيمة'], category: ELECTRICAL, priority: 'critical',
-    zone: 'Arafat', country: 'Iraq', camp: 7, tent: '212', contractor: HARAMAIN, status: 'blocked',
-    report: ['Loose cables around the panel, within reach of pilgrims.', 'كابلات مرتخية حول اللوحة في متناول الحجاج.'],
-    before: '/qms/7f326515.webp',
-    log: [reported(14), blocked(11, MANAGER, 'Waiting for a power shutdown permit.', 'بانتظار تصريح فصل التيار.'), blocked(7, SUPERVISOR, 'The shutdown would affect three camps.', 'فصل التيار سيؤثر في ثلاثة مخيمات.'), blocked(3, GENERAL, 'The electricity company asks for the approval of the project.', 'شركة الكهرباء تطلب موافقة إدارة المشروع.')],
-  },
-  {
-    id: 'QMS-0407', title: ['Cooling unit smoking', 'دخان من وحدة التبريد'], category: ['HVAC', 'التكييف'], priority: 'high',
-    zone: 'Arafat', country: 'Turkey', camp: 1, tent: '087', contractor: BADDAD, status: 'blocked',
-    report: ['Outdoor unit gives off smoke and sparks. Power is off.', 'الوحدة الخارجية تصدر دخانًا وشررًا. التيار مفصول.'],
-    before: '/qms/ccc0e6fa.webp', video: '/qms/video-ac.webm',
-    log: [reported(25), blocked(24, MANAGER, 'Replacement compressor is not in stock.', 'الضاغط البديل غير متوفر في المخزون.'), blocked(22, SUPERVISOR, 'No spare unit in the region.', 'لا توجد وحدة احتياطية في المنطقة.'), blocked(19, GENERAL, 'A new compressor has to be bought outside the contract.', 'يجب شراء ضاغط جديد خارج العقد.')],
-  },
-  {
-    id: 'QMS-0409', title: ['Fire extinguisher missing', 'طفاية حريق مفقودة'], category: FIRE, priority: 'high',
-    zone: 'Mina', country: 'Egypt', camp: 3, tent: '031', contractor: NAJM, status: 'blocked',
-    report: ['The mounting point by the entrance is empty.', 'موضع التثبيت عند المدخل فارغ.'],
-    before: '/qms/720d940b.webp',
-    log: [reported(38), blocked(36, MANAGER, 'Certified units are held at customs.', 'الوحدات المعتمدة محتجزة في الجمارك.'), blocked(31, SUPERVISOR, 'The stock of the region is used up.', 'نفد مخزون المنطقة.'), blocked(26, GENERAL, 'Customs asks for a letter from the project.', 'الجمارك تطلب خطابًا من إدارة المشروع.')],
-  },
-  {
-    id: 'QMS-0344', title: ['Stained mattress', 'مرتبة متسخة'], category: BEDDING, priority: 'medium',
-    zone: 'Mina', country: 'Iraq', camp: 4, tent: '152', contractor: RAWABI, status: 'approved',
-    report: ['Mattress has liquid stains.', 'توجد بقع سوائل على المرتبة.'],
-    before: '/qms/02656b3e.webp', after: '/qms/after-mattress.webp', video: '/qms/video-mattress.webm',
-    log: [
-      reported(110),
-      submitted(96, 1, 'Mattress replaced from stock.', 'تم استبدال المرتبة من المخزون.'),
-      { action: 'approved', at: ago(94), by: GPM, round: 1 },
-    ],
-  },
-  {
-    id: 'QMS-0368', title: ['Water leak above sleeping area', 'تسرب مياه فوق منطقة النوم'], category: PLUMBING, priority: 'high',
-    zone: 'Arafat', country: 'Iraq', camp: 6, tent: '176', contractor: MAWRID, status: 'returned',
-    report: ['Water drips from the ceiling joint.', 'المياه تتساقط من وصلة السقف.'],
-    before: '/qms/abc4ad49.webp', after: '/qms/after-leak.webp', video: '/qms/video-leak.webm',
-    log: [
-      reported(60),
-      submitted(30, 1, 'Joint sealed.', 'تم إحكام الوصلة.'),
-      returned(23, 1, 'Concrete is still wet. Find the source and repeat the pressure test.', 'الخرسانة ما زالت رطبة. حددوا المصدر وأعيدوا اختبار الضغط.'),
-    ],
-  },
-];
-
-let issues: readonly Issue[] = SAMPLE;
-const listeners = new Set<() => void>();
-
-export function useIssues(): readonly Issue[] {
-  return useSyncExternalStore(
-    (onChange) => { listeners.add(onChange); return () => { listeners.delete(onChange); }; },
-    () => issues,
-  );
+/** Links to pictures are signed anew with every answer. The first one is kept while it works, so that no picture loads twice. */
+const links = new Map<string, { url: string; till: number }>();
+const KEEP = 10 * 60_000;
+function linkOf(id: string, url: string) {
+  const old = links.get(id);
+  if (old && old.till > Date.now()) return old.url;
+  links.set(id, { url, till: Date.now() + KEEP });
+  return url;
 }
 
+/** `undefined` for a report whose pictures are still being checked. */
+export function toIssue(x: Api): Issue | undefined {
+  if (x.status === 'pending_verification') return undefined;
+  const kind = KINDS[x.item], shots = (round: number) => x.attachments.filter((a) => a.round === round && a.url).map((a) => ({ id: a.id, url: linkOf(a.id, a.url), video: a.content_type.startsWith('video/') }));
+  const rounds = x.log.filter((e) => e.action === 'submitted').length, last = x.log.at(-1)?.action, line = LINE[x.item];
+  // A report with a picture has no name of its own, only its code.
+  const title: Text = x.title_ar ? [x.title, x.title_ar] : !x.title.startsWith('Report · ') ? same(x.title) : kind ? [`${kind.name[0]}: other issue`, `${kind.name[1]}: مشكلة أخرى`] : ['Issue with a photo', 'مشكلة بصورة'];
+  return {
+    id: x.id, no: `QMS-${String(x.number).padStart(4, '0')}`, title, item: x.item, icon: kind?.icon ?? 'issue',
+    category: CATEGORY[x.category || USUAL[x.item]] ?? CATEGORY.other, priority: x.effective_severity === 'critical' || x.effective_severity === 'high' ? x.effective_severity : 'medium',
+    zone: ZONE[x.place_code.split('-')[0]] ?? '', country: countryOf(x.country_code, x.region_name), camp: x.camp_name, tent: x.tent_number ?? 0,
+    contractor: line ? firmOf(line) : undefined, report: x.description ? same(x.description) : undefined,
+    before: shots(0), after: rounds ? shots(rounds) : [],
+    status: last === 'returned' ? 'returned' : STATUS[x.status], heldBy: x.held_by, reported: Date.parse(x.created_at),
+    log: [
+      { id: 'reported', action: 'reported', at: Date.parse(x.created_at), by: x.source === 'qr_public' ? ['QR code', 'رمز QR'] : ['Field team', 'الفريق الميداني'], note: x.description ? same(x.description) : undefined },
+      ...x.log.map((e): LogEntry => ({ id: e.id, action: e.action, at: Date.parse(e.created_at), by: same(e.by_name), role: e.by_role, round: e.round || undefined, note: e.note ? same(e.note) : undefined })),
+    ],
+  };
+}
+
+/* ---------- read once, then only what has changed ---------- */
+export interface Board { state: 'loading' | 'ready' | 'failed'; issues: readonly Issue[] }
+const EVERY = 30_000, /** Longer away than this: everything is read again, which also drops what was taken back. */ FRESH = 5 * 60_000, OVERLAP = 10_000;
+let board: Board = { state: 'loading', issues: [] }, whole = 0, newest = '', asking: Promise<void> | undefined;
+const known = new Map<string, Issue>(), listeners = new Set<() => void>();
+const tell = (next: Board) => { board = next; listeners.forEach((f) => f()); };
+function take(rows: readonly Api[]) {
+  for (const x of rows) {
+    const issue = toIssue(x);
+    if (issue) known.set(x.id, issue);
+    if (x.updated_at > newest) newest = x.updated_at;
+  }
+  tell({ state: 'ready', issues: [...known.values()] });
+}
+
+async function ask() {
+  const all = Date.now() - whole > FRESH, from = Date.now();
+  try {
+    const rows = await readAll('/api/v1/qms/issues', all || !newest ? {} : { changed_since: new Date(Date.parse(newest) - OVERLAP).toISOString() });
+    if (all) { known.clear(); newest = ''; whole = from; }
+    if (all || rows.some((x) => JSON.stringify(toIssue(x)) !== JSON.stringify(known.get(x.id)))) take(rows);
+  } catch { if (!whole) tell({ ...board, state: 'failed' }); }
+}
+/** Reads what is new. Whoever asks meanwhile gets the same answer. */
+export const refresh = (): Promise<void> => (asking ??= ask().finally(() => { asking = undefined; }));
+/** Another account sees other issues. */
+export function forget() { known.clear(); links.clear(); whole = 0; newest = ''; board = { state: 'loading', issues: [] }; }
+
+let timer = 0;
+const turn = () => { if (!document.hidden) void refresh(); };
+function subscribe(f: () => void) {
+  if (!listeners.size) { timer = window.setInterval(turn, EVERY); document.addEventListener('visibilitychange', turn); void refresh(); }
+  listeners.add(f);
+  return () => { listeners.delete(f); if (!listeners.size) { window.clearInterval(timer); document.removeEventListener('visibilitychange', turn); } };
+}
+export const useBoard = (): Board => useSyncExternalStore(subscribe, () => board);
+export const useIssues = (): readonly Issue[] => useBoard().issues;
+
+export const isOpen = (issue: Issue) => issue.status !== 'approved' && issue.status !== 'rejected';
 export const lastOf = (issue: Issue, action: Action) => issue.log.filter((e) => e.action === action).at(-1);
 /** How many times the issue has been submitted for approval. */
 export const roundOf = (issue: Issue) => lastOf(issue, 'submitted')?.round ?? 0;
 
-/** Records the GPM's decision. An issue in review can be completed or sent back; a blocked one goes back to the camp manager with the solution. Sending back needs an explanation. */
-export function decide(id: string, action: 'approved' | 'returned', by: string, note: string): boolean {
-  const issue = issues.find((x) => x.id === id);
-  const text = note.trim();
-  if (!issue || !(issue.status === 'awaiting' || (issue.status === 'blocked' && action === 'returned')) || (action === 'returned' && !text)) return false;
-  const entry: LogEntry = { action, at: Date.now(), by: [by, by], round: issue.status === 'awaiting' ? roundOf(issue) : undefined, note: text ? [text, text] : undefined };
-  issues = issues.map((x) => (x.id === id ? { ...x, status: action, log: [...x.log, entry] } : x));
-  listeners.forEach((notify) => notify());
-  return true;
+/** Records the GPM's decision. An issue in review can be completed or sent back; a blocked one goes back to the camp manager with the solution. */
+export async function decide(id: string, action: 'approved' | 'returned', note: string): Promise<void> {
+  try { take([await act(action === 'approved' ? '/api/v1/qms/issues/{id}/approve' : '/api/v1/qms/issues/{id}/return', { id }, { note: note.trim() })]); } catch (e) {
+    // Somebody else was faster, or a first try has arrived: show how it stands now.
+    void refresh();
+    throw e;
+  }
 }
