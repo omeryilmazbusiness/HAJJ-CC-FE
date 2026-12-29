@@ -232,7 +232,7 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
   /** A line that opens its choices under itself. */
   const Pick = (k: string, lb: Text, l: Option[], o: { empty?: Text; val?: string; on?: (v: string) => void; off?: boolean } = {}) => {
     const val = o.val ?? draft[k], cur = opt(l, val), opened = pick === k && !o.off;
-    if (held(k)) return Line(k, lb, <span className="cp-fix">{cur && t(cur.n)}</span>);
+    if (held(k)) return Line(k, lb, <span className="cp-fix">{cur ? t(cur.n) : o.empty && t(o.empty)}</span>);
     return Line(k, lb, (
       <button type="button" className="cp-val" aria-expanded={opened} disabled={o.off} style={tint(cur?.c)} onClick={() => setPick(opened ? '' : k)}>
         {cur && <Mark o={cur} size={18} />}<span className={cur ? '' : 'none'}>{cur ? t(cur.n) : t(o.empty ?? ['Choose', 'اختر'])}</span><GpmIcon name="down" size={16} />

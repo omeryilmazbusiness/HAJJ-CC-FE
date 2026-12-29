@@ -1,7 +1,7 @@
 /** Where the GPM enters the likely issues of each thing in a tent. They become the buttons of the page behind its QR sticker. */
 import { useEffect, useRef, useState } from 'react';
 import { explain } from '../../api/problems';
-import { createReadyIssue } from '../../api/ready';
+import { changeReadyIssue, createReadyIssue, isKept } from '../../api/ready';
 import { ISSUE_ICONS, KINDS, readyIssues, saveReadyIssues, useReadyIssues, type ReadyIssue } from '../../scan/ready';
 import { GpmIcon } from '../../shell/icons';
 import { PRIORITY, tint, useL } from './ui';
@@ -65,10 +65,9 @@ export function ReadyIssues() {
     const id = window.setTimeout(() => setUndo(null), 7000);
     return () => window.clearTimeout(id);
   }, [undo]);
-  // A new issue is kept by the backend. Changing and removing still happen in this browser only.
   const save = async (x: ReadyIssue) => {
     const fresh = !edit?.id;
-    if (fresh) await createReadyIssue(kind, x);
+    if (fresh) await createReadyIssue(kind, x); else if (isKept(x.id)) await changeReadyIssue(x);
     setUndo(null);
     const now = readyIssues(kind);
     saveReadyIssues(kind, fresh ? [...now, x] : now.map((y) => (y.id === x.id ? x : y)));

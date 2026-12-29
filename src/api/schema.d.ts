@@ -2135,6 +2135,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/qms/ready-issues/{id}": {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change a ready issue
+         * @description Requires `qms.issue.manage` company-wide. The thing it belongs to stays.
+         *     Errors: `qms_ready_issue_not_found`, `qms_ready_issue_invalid`,
+         *     `qms_ready_issue_name_taken`, `out_of_scope`.
+         */
+        put: operations["updateQMSReadyIssue"];
+        post?: never;
+        /**
+         * Remove a ready issue
+         * @description Requires `qms.issue.manage` company-wide. Errors:
+         *     `qms_ready_issue_not_found`, `out_of_scope`.
+         */
+        delete: operations["deleteQMSReadyIssue"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/qms/issues": {
         parameters: {
             query?: never;
@@ -2518,7 +2554,15 @@ export interface paths {
          * @description Requires `task.read.subtree` on the task's place.
          */
         get: operations["getTask"];
-        put?: never;
+        /**
+         * Change a task
+         * @description Requires `task.create` on the task's place, and `task.assign` when the
+         *     assignee changes. Replaces all of these fields. The place stays. A time
+         *     limit runs from the creation of the task. Errors: `task_not_found`,
+         *     `task_closed`, `task_invalid`, `assignee_not_found`,
+         *     `sla_profile_not_found`, `out_of_scope`.
+         */
+        put: operations["updateTask"];
         post?: never;
         delete?: never;
         options?: never;
@@ -3940,6 +3984,21 @@ export interface components {
             /** @description Required for `announcement` — who must tap "okudum anladım". */
             recipient_ids?: string[];
         };
+        TaskChange: {
+            title: string;
+            description?: string;
+            /** @enum {string} */
+            priority: "low" | "normal" | "high" | "urgent";
+            /**
+             * @description Field work and announcements cannot be turned into each other.
+             * @enum {string}
+             */
+            program: "cahiziye" | "imtithal" | "quality_quantity" | "custom" | "announcement";
+            /** Format: uuid */
+            sla_profile_id?: string | null;
+            /** Format: uuid */
+            assignee_id?: string | null;
+        };
         Task: {
             /** Format: uuid */
             id: string;
@@ -4290,6 +4349,13 @@ export interface components {
             name: string;
             name_ar?: string;
             /** @description Name of the drawing on the button. */
+            icon: string;
+            /** @enum {string} */
+            severity: "low" | "normal" | "high" | "critical";
+        };
+        QMSReadyIssueChange: {
+            name: string;
+            name_ar?: string;
             icon: string;
             /** @enum {string} */
             severity: "low" | "normal" | "high" | "critical";
@@ -9613,6 +9679,124 @@ export interface operations {
             429: components["responses"]["RateLimited"];
         };
     };
+    updateQMSReadyIssue: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QMSReadyIssueChange"];
+            };
+        };
+        responses: {
+            /** @description The changed ready issue. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QMSReadyIssue"];
+                };
+            };
+            /** @description `qms_ready_issue_invalid` or a malformed request. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description `permission_denied` or `out_of_scope`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `qms_ready_issue_not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `qms_ready_issue_name_taken`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    deleteQMSReadyIssue: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The ready issue was removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description `permission_denied` or `out_of_scope`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `qms_ready_issue_not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+        };
+    };
     listQMSIssues: {
         parameters: {
             query?: {
@@ -10546,6 +10730,77 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             /** @description `task_not_found`. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    updateTask: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskChange"];
+            };
+        };
+        responses: {
+            /** @description The changed task. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Task"];
+                };
+            };
+            /** @description `task_invalid` or a malformed request. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description `permission_denied` or `out_of_scope`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `task_not_found`, `assignee_not_found` or `sla_profile_not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `task_closed`. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

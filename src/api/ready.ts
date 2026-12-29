@@ -1,7 +1,7 @@
 /** Ready issues in the backend: the likely problems that the GPM enters for each kind of thing in a tent. */
 import { AuthApiError } from '../auth/types';
 import type { ReadyIssue } from '../scan/ready';
-import { create } from './client';
+import { create, update } from './client';
 
 /** The things of the equipment list, as the backend calls them. */
 const ITEM = {
@@ -17,3 +17,7 @@ export async function createReadyIssue(kind: string, x: ReadyIssue): Promise<voi
     if (!(e instanceof AuthApiError) || e.serverCode !== 'qms_ready_issue_exists') throw e;
   }
 }
+
+/** The samples that the lists start with are not in the backend, so theirs change in this browser only. */
+export const isKept = (id: string) => /^[\da-f]{8}-/.test(id);
+export const changeReadyIssue = (x: ReadyIssue) => update('/api/v1/qms/ready-issues/{id}', { name: x.name[0], name_ar: x.name[1], icon: x.icon, severity: SEVERITY[x.priority] }, { id: x.id });
