@@ -106,8 +106,13 @@ export async function loadSamples(api, session, write, say = () => undefined, fi
     if (!storage) return `check/${purpose}`;
     let to;
     try { to = await ask('POST', 'media/uploads', { purpose, content_type }); } catch (e) { if (e.code !== 'media_store_disabled') throw e; storage = false; say('No storage here: files are only named.'); return `check/${purpose}`; }
-    const r = await fetch(to.upload_url, { method: 'PUT', headers: to.headers, body: bytes });
-    if (!r.ok) throw new Error(`Upload to the storage: ${r.status} ${(await r.text()).slice(0, 300)}`);
+    // The storage fails now and then; the same address may be used again.
+    for (let turn = 0; ; turn++) {
+      const r = await fetch(to.upload_url, { method: 'PUT', headers: to.headers, body: bytes }), said = await r.text();
+      if (r.ok) break;
+      if (r.status < 500 || turn === 4) throw new Error(`Upload to the storage: ${r.status} ${said.slice(0, 300)}`);
+      await new Promise((done) => setTimeout(done, 1000 * (turn + 1)));
+    }
     return to.object_key;
   };
 
