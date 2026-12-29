@@ -1,8 +1,8 @@
-/** Which records of the control panel the backend keeps. A kind that is not listed here is still MOCK and lasts until a reload. */
-import { changeContractor, createContractor, type Firm } from '../../api/contractors';
-import { changeTent, createCamp, createRegion, createTents, renameCamp, renameRegion, type NewTent } from '../../api/places';
-import { changeTask, createTask, type Priority, type Program, type TaskText } from '../../api/tasks';
-import { changeUser, createUser, type Post, type RoleKey } from '../../api/users';
+/** How the backend keeps the records of the control panel. */
+import { changeContractor, createContractor, removeContractor, type Firm } from '../../api/contractors';
+import { changeTent, createCamp, createRegion, createTents, removeCamp, removeRegion, removeTent, renameCamp, renameRegion, type NewTent } from '../../api/places';
+import { cancelTask, changeTask, createTask, type Priority, type Program, type TaskText } from '../../api/tasks';
+import { changeUser, createUser, removeUser, type Post, type RoleKey } from '../../api/users';
 import { byId, type Kind, type Rec, type Store } from './data';
 
 /** Where a person works or a task stands, as deep as it was chosen. */
@@ -22,7 +22,7 @@ function taskOf(r: Rec, store: Store): TaskText {
 const differ = (a: Rec, b: Rec, ...keys: string[]) => keys.some((k) => (a[k] ?? '') !== (b[k] ?? ''));
 
 /** Stores the records of one form, all or none, and returns what the backend decided, first of all their ids. Only tents come several at once. Beside the fields of the record, `password` is the first password of a new person: to be shown once, never kept in the store. */
-export const CREATE: Partial<Record<Kind, (recs: Rec[], store: Store) => Promise<Rec[]>>> = {
+export const CREATE: Record<Kind, (recs: Rec[], store: Store) => Promise<Rec[]>> = {
   user: async ([r], store) => {
     const made = await createUser({ name: r.name, phone: r.phone, email: r.email ?? '', role: r.role as RoleKey, at: postOf(r, store) });
     return [{ id: made.user.id, name: made.user.full_name, phone: made.user.phone ?? '', email: made.user.email ?? '', password: made.temporary_password }];
@@ -38,7 +38,7 @@ export const CREATE: Partial<Record<Kind, (recs: Rec[], store: Store) => Promise
 };
 
 /** Changes a record. `old` is what the form was opened with; what the backend decided comes back. */
-export const UPDATE: Partial<Record<Kind, (r: Rec, old: Rec, store: Store) => Promise<Partial<Rec>>>> = {
+export const UPDATE: Record<Kind, (r: Rec, old: Rec, store: Store) => Promise<Partial<Rec>>> = {
   region: async (r, old) => ({ name: (await renameRegion({ sector: old.sector, country: old.code, was: old.name, name: r.name })).name }),
   camp: async (r, old, store) => ({ name: (await renameCamp(campOf(old.id, store), r.name)).name }),
   tent: async (r, old, store) => { await changeTent(campOf(old.camp, store), old.kind as NewTent['use'], tentOf(r)); return {}; },
@@ -49,6 +49,15 @@ export const UPDATE: Partial<Record<Kind, (r: Rec, old: Rec, store: Store) => Pr
     ...(differ(r, old, 'role', 'sector', 'region', 'camp', 'tent') && { work: { role: r.role as RoleKey, at: postOf(r, store) } }),
     ...(differ(r, old, 'on') && { active: r.on !== '0' }),
   }),
+};
+/** Takes a record away for good. A task is cancelled and an account closed, because other records still name them. */
+export const REMOVE: Record<Kind, (r: Rec, store: Store) => Promise<void>> = {
+  region: (r) => removeRegion({ id: r.id, sector: r.sector, country: r.code, name: r.name }),
+  camp: (r, store) => removeCamp({ id: r.id, ...campOf(r.id, store) }),
+  tent: (r, store) => removeTent({ id: r.id, camp: campOf(r.camp, store), number: Number(r.name) }),
+  task: (r) => cancelTask(r.id),
+  contractor: (r) => removeContractor({ id: r.id, name: r.name }),
+  user: (r) => removeUser({ id: r.id, name: r.name, email: r.email }),
 };
 /** What stays as it was when the record was made: it is on the printed QR stickers, or work hangs on it. */
 export const FIXED: Partial<Record<Kind, readonly string[]>> = { region: ['sector', 'code'], camp: ['sector', 'region'], tent: ['sector', 'region', 'camp', 'name'], task: ['sector', 'region', 'camp', 'tent'] };

@@ -1,7 +1,7 @@
 /** People in the backend: an account and the place where the person works. */
 import { act, create, read, remove, update } from './client';
 import { campId, regionId, sectorId, tentId } from './places';
-import { Refusal } from './problems';
+import { Refusal, unlessGone } from './problems';
 
 /** The roles of the screens, by the names that every company starts with. */
 const ROLE = { gm: 'Sector GM', sup: 'Region Supervisor', cm: 'Camp Manager', am: 'Amir' } as const;
@@ -53,4 +53,11 @@ export async function changeUser(was: Parameters<typeof userId>[0], c: { about?:
   }
   if (c.active !== undefined) await act(c.active ? '/api/v1/users/{id}/enable' : '/api/v1/users/{id}/disable', { id });
   return said;
+}
+
+/** Nobody is erased: tasks and reports keep the name. The person can no longer sign in and no longer works anywhere, which also frees the place. */
+export async function removeUser(u: Parameters<typeof userId>[0]): Promise<void> {
+  const id = await userId(u);
+  await act('/api/v1/users/{id}/disable', { id });
+  for (const a of (await read('/api/v1/users/{id}', undefined, { id })).assignments) await unlessGone(remove('/api/v1/users/{id}/assignments/{assignmentId}', { id, assignmentId: a.id }));
 }

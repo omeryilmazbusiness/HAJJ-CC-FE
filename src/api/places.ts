@@ -1,8 +1,8 @@
 /** Sectors, regions, camps and tents in the backend. */
-import { create, read, update } from './client';
+import { create, read, remove, update } from './client';
 import type { components } from './schema';
 import { alpha3 } from './countries';
-import { Refusal } from './problems';
+import { Refusal, unlessGone } from './problems';
 
 /** Place codes of the two sectors, the first part of every QR code. */
 const SECTOR_CODE: Record<string, string> = { Arafat: 'ARF', Mina: 'MNA' };
@@ -108,3 +108,10 @@ export async function changeTent(camp: Parameters<typeof campId>[0], was: NewTen
     components: parts.map(({ component, contractor_id, handover_status }) => ({ component, contractor_id, handover_status })),
   } as Tent, { id });
 }
+
+/** Only an empty place can be removed. Its QR stickers stop working with it. A record made here is known by its id, so that a second try after a lost answer finds it removed; a sample is looked up. */
+type Known = { id: string };
+const known = async ({ id }: Known, look: () => Promise<string>) => ({ id: /^[\da-f]{8}-/.test(id) ? id : await look() });
+export const removeRegion = async (r: Known & { sector: string; country: string; name: string }) => unlessGone(remove('/api/v1/regions/{id}', await known(r, () => regionId(r.sector, r.country, r.name))));
+export const removeCamp = async (c: Known & Parameters<typeof campId>[0]) => unlessGone(remove('/api/v1/camps/{id}', await known(c, () => campId(c))));
+export const removeTent = async (x: Known & { camp: Parameters<typeof campId>[0]; number: number }) => unlessGone(remove('/api/v1/tents/{id}', await known(x, () => tentId(x.camp, x.number))));

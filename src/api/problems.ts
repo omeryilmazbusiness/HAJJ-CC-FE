@@ -35,6 +35,12 @@ const SAID: Record<string, Text> = {
   qms_ready_issue_not_found: ['This issue is no longer in the system.', 'لم تعد هذه المشكلة موجودة في النظام.'],
   qms_ready_issue_name_taken: ['This name is already in the list.', 'هذا الاسم موجود في القائمة.'],
   qms_ready_issue_invalid: ['The backend did not accept these values. A name may have up to 40 letters.', 'لم تُقبل هذه القيم. الحد الأقصى للاسم 40 حرفًا.'],
+  region_in_use: ['This region still has camps, people, tasks or issues, so it cannot be deleted.', 'ما زالت في هذه المنطقة مخيمات أو أشخاص أو مهام أو مشكلات، لذلك لا يمكن حذفها.'],
+  camp_in_use: ['This camp still has tents, people, tasks or issues, so it cannot be deleted.', 'ما زالت في هذا المخيم خيام أو أشخاص أو مهام أو مشكلات، لذلك لا يمكن حذفه.'],
+  tent_in_use: ['This tent still has people, tasks or issues, so it cannot be deleted.', 'ما زال في هذه الخيمة أشخاص أو مهام أو مشكلات، لذلك لا يمكن حذفها.'],
+  contractor_in_use: ['This contractor still works in tents, so it cannot be deleted. You can set it to inactive.', 'ما زال هذا المقاول يعمل في خيام، لذلك لا يمكن حذفه. يمكنك جعله غير نشط.'],
+  cannot_manage_self: ['You cannot do this to your own account.', 'لا يمكنك فعل ذلك بحسابك.'],
+  last_admin: ['The company needs at least one administrator.', 'تحتاج الشركة إلى مسؤول واحد على الأقل.'],
   season_closed: ['The season is closed.', 'الموسم مغلق.'],
   region_not_found: ['This region no longer exists.', 'لم تعد هذه المنطقة موجودة.'],
   permission_denied: ['Your account may not do this.', 'لا يملك حسابك صلاحية لذلك.'],
@@ -45,11 +51,16 @@ const SAID: Record<string, Text> = {
   timeout: ['The server did not answer in time. Try again.', 'لم يرد الخادم في الوقت المحدد. حاول مرة أخرى.'],
   invalid_token: ['Your session has ended. Sign in again.', 'انتهت جلستك. سجّل الدخول مرة أخرى.'],
 };
+SAID.task_transition_invalid = SAID.task_closed;
 SAID.tent_code_taken = SAID.tent_name_taken;
 SAID.invalid_refresh_token = SAID.token_stale = SAID.invalid_token;
 
-export function explain(e: unknown): Text {
+/** For removing: what is no longer there is as good as removed, by somebody else or by a first try whose answer got lost. */
+export const unlessGone = (removed: Promise<void>) => removed.catch((e: unknown) => { if (!(e instanceof AuthApiError && e.serverCode?.endsWith('_not_found'))) throw e; });
+
+/** `failed` is what it says when the reason is not known. */
+export function explain(e: unknown, failed: Text = ['It was not saved. Try again.', 'لم يتم الحفظ. حاول مرة أخرى.']): Text {
   if (e instanceof Refusal) return e.text;
   const known = e instanceof AuthApiError ? SAID[e.serverCode ?? ''] ?? SAID[e.code] : undefined;
-  return known ?? ['It was not saved. Try again.', 'لم يتم الحفظ. حاول مرة أخرى.'];
+  return known ?? failed;
 }
