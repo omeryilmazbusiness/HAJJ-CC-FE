@@ -229,6 +229,7 @@
 .sc-qms .qri button[aria-pressed=true]{background:var(--c)!important;color:#08111E!important}
 .sc-qms .qrb{display:flex;align-items:center;justify-content:flex-end;gap:28px;margin-top:6px}
 .sc-qms .qrb button{height:48px;font-size:15px;font-weight:600;color:#94A3B8!important}
+.sc-qms .qrb .ok:disabled{opacity:.6}
 .sc-qms .qrb .rm{margin-inline-end:auto;color:#FB7185!important}
 .sc-qms .qrb .ok{padding:0 34px!important;border-radius:24px;background:#38BDF8!important;color:#04131F!important}
 .sc-qms .qdc>div:has(>:only-child){grid-template-columns:1fr}

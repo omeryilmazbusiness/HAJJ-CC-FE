@@ -67,6 +67,6 @@ In the order of dependency: nothing can be stored before the place it belongs to
 | 5 | User | control panel | `POST /users` | An Amir leads a tent, so the form now asks for it. The task profile and the quick start still add people as samples | steps 1 to 3 done; the try on the live system is open |
 | 6 | Task | control panel | `POST /tasks` | The first task with a time limit makes its SLA profile ("24 h"); Arabic text is not kept | steps 1 to 3 done; the try on the live system is open |
 | 7 | QR codes | QR screen | `POST /tents/{id}/qr/ensure`, `/tents/{id}/assets/import`, `/qr/labels` | No "printed" state. The picture and the address on a label are samples until reading comes, so labels are not to be printed yet; what exists already is skipped | steps 1 to 3 done; the try on the live system is open |
-| 8 | Ready issues | QMS | none | The whole API | open |
+| 8 | Ready issues | QMS board | `POST /qms/ready-issues` (new) | The lists that the screens start with are samples and are not in the backend; the scan page does not read them yet | steps 1 to 3 done; the try on the live system is open |
 
 Announcements and SLA profiles have an API but no form. The support message is already connected.

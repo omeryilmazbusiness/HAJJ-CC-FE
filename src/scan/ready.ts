@@ -1,6 +1,7 @@
 /**
  * The ready issues: what can go wrong with each kind of thing in a tent. The GPM enters them on the QMS board, and the page
- * behind a QR sticker shows them as buttons. MOCK: they are kept in this browser until the backend has a place for them.
+ * behind a QR sticker shows them as buttons. The backend keeps the new ones. MOCK: the lists on the screens are those of this
+ * browser until reading, changing and removing are connected too.
  */
 import { useSyncExternalStore } from 'react';
 import type { IconName } from '../shell/icons';
