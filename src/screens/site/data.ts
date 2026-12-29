@@ -147,7 +147,7 @@ export const PLACES: { id: string; kinds: string; name: Text; icon: string; colo
 
 /* ---------- QMS issues ---------- */
 /** Sample issues put on real tents: [sector, camp code, tent number]. With real data the issue carries the tent itself. */
-const ISSUE_AT: Record<string, readonly [number, string, number]> = {
+export const ISSUE_AT: Record<string, readonly [number, string, number]> = {
   'QMS-0407': [0, '21/56', 12], 'QMS-0386': [0, '3/643', 21], 'QMS-0412': [0, '10/612', 7], 'QMS-0368': [0, '11/62', 18],
   'QMS-0372': [0, '19/68', 31], 'QMS-0415': [0, '2/631', 14], 'QMS-0391': [0, '12/88', 9],
   'QMS-0379': [1, '10/62', 23], 'QMS-0404': [1, '4/641', 16], 'QMS-0398': [1, '8/612', 28], 'QMS-0409': [1, '9/62', 11],
