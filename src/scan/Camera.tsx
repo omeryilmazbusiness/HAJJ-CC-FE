@@ -31,7 +31,7 @@ function lengthOf(file: Blob): Promise<number> {
   });
 }
 
-export function Camera({ title, media, onAdd, onNext, onClose }: { title: Text; media: readonly Media[]; onAdd: (m: Media) => void; onNext: () => void; onClose: () => void }) {
+export function Camera({ title, media, onAdd, onReview, onSend, onClose }: { title: Text; media: readonly Media[]; onAdd: (m: Media) => void; /** Look over the pictures or add a few words. */ onReview: () => void; onSend: () => void; onClose: () => void }) {
   const { T, X, N } = useWords();
   const [mode, setMode] = useState<Media['kind']>('photo'), [state, setState] = useState<'starting' | 'live' | 'off'>('starting');
   const [recording, setRecording] = useState(false), [seconds, setSeconds] = useState(0), [error, setError] = useState('');
@@ -114,7 +114,7 @@ export function Camera({ title, media, onAdd, onNext, onClose }: { title: Text; 
   const last = media.at(-1);
   const hint = error || (full ? (mode === 'photo' ? T(`${MAX_PHOTOS} photos taken`, `تم التقاط ${N(MAX_PHOTOS)} صور`) : T('Video recorded', 'تم تسجيل الفيديو'))
     : recording ? `${N(`0:${String(seconds).padStart(2, '0')}`)} / ${N(`0:${VIDEO_SECONDS}`)}`
-    : state !== 'live' ? '' : mode === 'photo' ? T('Fit the problem inside the frame', 'ضع المشكلة داخل الإطار') : T('Tap to record, up to 10 seconds', `المس للتسجيل، حتى ${N(10)} ثوانٍ`));
+    : state === 'live' && mode === 'video' ? T('Up to 10 seconds', `حتى ${N(10)} ثوانٍ`) : '');
   const label = mode === 'photo' ? T('Take photo', 'التقاط صورة') : recording ? T('Stop', 'إيقاف') : T('Record video', 'تسجيل فيديو');
   return (
     <main className="sq-cam">
@@ -126,14 +126,14 @@ export function Camera({ title, media, onAdd, onNext, onClose }: { title: Text; 
       </div>
       <p className="sq-hint" role="status" data-error={!!error || undefined}>{hint}</p>
       <div className="sq-mode">
-        {(['photo', 'video'] as const).map((m) => <button key={m} type="button" aria-pressed={mode === m} disabled={recording || (m === 'video' && state === 'live' && !canRecord)} onClick={() => { setMode(m); setError(''); }}>{m === 'photo' ? T('Photo', 'صورة') : T('Video', 'فيديو')}</button>)}
+        {(['photo', 'video'] as const).map((m) => <button key={m} type="button" aria-pressed={mode === m} disabled={recording || (m === 'video' && state === 'live' && !canRecord)} onClick={() => { setMode(m); setError(''); }}><GpmIcon name={m === 'photo' ? 'camera' : 'film'} size={26} />{m === 'photo' ? T('Photo', 'صورة') : T('Video', 'فيديو')}</button>)}
       </div>
       <div className="sq-ctl">
-        <span className="sq-last">{last && <>{last.kind === 'photo' ? <img src={last.url} alt="" /> : <video src={last.url} muted playsInline />}<b>{N(media.length)}</b></>}</span>
+        {last ? <button type="button" className="sq-last" disabled={recording} aria-label={T('Look over and describe', 'مراجعة ووصف')} onClick={onReview}>{last.kind === 'photo' ? <img src={last.url} alt="" /> : <video src={last.url} muted playsInline />}<b>{N(media.length)}</b><i><GpmIcon name="pen" size={18} /></i></button> : <span />}
         {state === 'off'
           ? <label className="sq-shot" data-mode={mode} data-off={full || undefined}><input type="file" accept={mode === 'photo' ? 'image/*' : 'video/*'} capture="environment" disabled={full} aria-label={label} onChange={(e) => void fromPhone(e)} /><i /></label>
           : <button type="button" className="sq-shot" data-mode={mode} data-recording={recording || undefined} aria-label={label} disabled={state !== 'live' || full} onClick={() => (mode === 'photo' ? void shoot() : record())}><svg viewBox="0 0 84 84" aria-hidden="true"><circle cx="42" cy="42" r="39" pathLength="1" /></svg><i /></button>}
-        <button type="button" className="sq-next" disabled={!media.length || recording} onClick={onNext}>{T('Continue', 'متابعة')}</button>
+        <button type="button" className="sq-next" disabled={!media.length || recording} aria-label={T('Send', 'إرسال')} onClick={onSend}><GpmIcon name="send" size={34} className="sq-turn" /></button>
       </div>
     </main>
   );

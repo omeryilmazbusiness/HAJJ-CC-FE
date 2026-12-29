@@ -9,58 +9,53 @@ import { useWords } from './words';
 import './scan.css';
 
 /** Ready descriptions for an issue that is not among the buttons. */
-const NOTES: readonly Text[] = [['Broken', 'مكسور'], ['Not working', 'لا يعمل'], ['Missing', 'مفقود'], ['Leaking', 'يسرب'], ['Dirty', 'متسخ'], ['Loose', 'غير مثبت'], ['Dangerous', 'خطر']];
+const NOTES: readonly (readonly [Text, IconName])[] = [
+  [['Broken', 'مكسور'], 'broken'], [['Not working', 'لا يعمل'], 'power'], [['Missing', 'مفقود'], 'missing'], [['Leaking', 'يسرب'], 'water'],
+  [['Dirty', 'متسخ'], 'dirty'], [['Loose', 'غير مثبت'], 'loose'], [['Danger', 'خطر'], 'issue'],
+];
 
 const Disc = ({ icon, size, className = '' }: { icon: IconName; size: number; className?: string }) => <span className={`sq-disc ${className}`}><GpmIcon name={icon} size={size} /></span>;
 
-const Place = ({ item }: { item: Omit<Item, 'kind'> }) => {
-  const { T, X, N } = useWords();
+/** What was scanned and where it stands, in one line each. */
+function Head({ icon, name, place }: { icon: IconName; name: string; place: Omit<Item, 'kind'> }) {
+  const { T, N } = useWords();
   return (
-    <dl className="sq-place">
-      <div><dt>{T('Sector', 'القطاع')}</dt><dd>{X(item.sector)}</dd></div>
-      <div><dt>{T('Region', 'المنطقة')}</dt><dd>{X(item.region)}</dd></div>
-      <div><dt>{T('Camp', 'المخيم')}</dt><dd>{N(item.camp)}</dd></div>
-      <div><dt>{T('Tent', 'الخيمة')}</dt><dd>{N(item.tent)}</dd></div>
-    </dl>
+    <div className="sq-item">
+      <Disc icon={icon} size={46} className="big" />
+      <div><h1>{name}</h1><p>{T('Camp', 'مخيم')} <b>{N(place.camp)}</b><i />{T('Tent', 'خيمة')} <b>{N(place.tent)}</b></p></div>
+    </div>
   );
-};
+}
 
 function Home({ item, sent, onIssue, onOther }: { item: Item; sent: ReadonlySet<string>; onIssue: (issue: ReadyIssue) => void; onOther: () => void }) {
-  const { T, X, N } = useWords(), issues = useReadyIssues(item.kind), kind = KINDS[item.kind];
+  const { T, X } = useWords(), issues = useReadyIssues(item.kind), kind = KINDS[item.kind];
+  // Few issues get two wide columns, more get three. The camera takes what is left of the last row, or a low row of its own.
+  const cols = issues.length < 6 ? 2 : 3, size = cols === 2 ? 88 : 76, left = issues.length % cols;
   return (
     <main className="sq-home">
-      <div className="sq-item">
-        <Disc icon={kind.icon} size={38} className="big" />
-        <div><h1>{X(kind.name)}</h1><code>{item.code}</code></div>
-      </div>
-      <Place item={item} />
-      {issues.length > 0 && <>
-        <h2>{T('What is the problem?', 'ما المشكلة؟')}</h2>
-        <p>{T('One tap sends it to the camp manager.', 'لمسة واحدة ترسلها إلى مدير المخيم.')}</p>
-        <ul className="sq-issues">
-          {issues.map((x) => (
-            <li key={x.id}><button type="button" data-priority={x.priority} disabled={sent.has(x.id)} onClick={() => onIssue(x)}>
-              <Disc icon={sent.has(x.id) ? 'check' : x.icon} size={30} /><b>{X(x.name)}</b>{sent.has(x.id) && <small>{T('Sent', 'أُرسلت')}</small>}
-            </button></li>
-          ))}
-        </ul>
-      </>}
-      <button type="button" className="sq-other" onClick={onOther}>
-        <Disc icon="camera" size={26} />
-        <span><b>{T('The issue is different', 'المشكلة مختلفة')}</b><small>{T('Photos or a 10-second video', `صور أو فيديو مدته ${N(10)} ثوانٍ`)}</small></span>
-        <GpmIcon name="chevron" size={20} className="sq-turn" />
-      </button>
+      <Head icon={kind.icon} name={X(kind.name)} place={item} />
+      <h2>{T('What is wrong?', 'ما المشكلة؟')}</h2>
+      <ul className="sq-tiles" data-cols={cols} style={left ? undefined : { gridTemplateRows: `repeat(${issues.length / cols}, minmax(var(--low), 1fr)) 88px` }}>
+        {issues.map((x) => (
+          <li key={x.id}><button type="button" data-priority={x.priority} disabled={sent.has(x.id)} onClick={() => onIssue(x)}>
+            <GpmIcon name={sent.has(x.id) ? 'check' : x.icon} size={size} /><b>{sent.has(x.id) ? T('Sent', 'أُرسلت') : X(x.name)}</b>
+          </button></li>
+        ))}
+        <li style={{ gridColumn: `span ${cols - left}` }}><button type="button" className="sq-other" data-wide={!left || undefined} onClick={onOther}>
+          <GpmIcon name="camera" size={left ? size : 54} /><b>{T('Something else', 'شيء آخر')}</b>
+        </button></li>
+      </ul>
     </main>
   );
 }
 
 function Review({ media, note, onNote, onRemove, onAdd, onBack, onSend }: { media: readonly Media[]; note: string; onNote: (note: string) => void; onRemove: (m: Media) => void; onAdd: () => void; onBack: () => void; onSend: (note: string) => void }) {
-  const { T, X } = useWords(), [picked, setPicked] = useState<readonly number[]>([]);
+  const { T, X } = useWords(), [picked, setPicked] = useState<readonly number[]>([]), [write, setWrite] = useState(!!note);
   const full = media.filter((m) => m.kind === 'photo').length >= MAX_PHOTOS && media.some((m) => m.kind === 'video');
-  const send = () => onSend([picked.map((i) => X(NOTES[i])).join(', '), note.trim()].filter(Boolean).join('. '));
+  const send = () => onSend([picked.map((i) => X(NOTES[i][0])).join(', '), note.trim()].filter(Boolean).join('. '));
   return (
     <main className="sq-review">
-      <div className="sq-bar"><button type="button" className="sq-round" aria-label={T('Back', 'رجوع')} onClick={onBack}><GpmIcon name="back" size={24} className="sq-turn" /></button><h1>{T('Send the issue', 'إرسال المشكلة')}</h1></div>
+      <div className="sq-bar"><button type="button" className="sq-round" aria-label={T('Back', 'رجوع')} onClick={onBack}><GpmIcon name="back" size={28} className="sq-turn" /></button></div>
       <ul className="sq-media">
         {media.map((m) => (
           <li key={m.id}>
@@ -68,14 +63,14 @@ function Review({ media, note, onNote, onRemove, onAdd, onBack, onSend }: { medi
             <button type="button" aria-label={T('Remove', 'إزالة')} onClick={() => onRemove(m)}><GpmIcon name="close" size={18} /></button>
           </li>
         ))}
-        {!full && <li><button type="button" className="sq-add" onClick={onAdd}><GpmIcon name="camera" size={28} />{T('Add', 'إضافة')}</button></li>}
+        {!full && <li><button type="button" className="sq-add" aria-label={T('Add', 'إضافة')} onClick={onAdd}><GpmIcon name="plus" size={48} /></button></li>}
       </ul>
-      <h2>{T('Description', 'الوصف')} <small>{T('optional', 'اختياري')}</small></h2>
       <div className="sq-notes">
-        {NOTES.map((n, i) => <button key={n[0]} type="button" aria-pressed={picked.includes(i)} onClick={() => setPicked(picked.includes(i) ? picked.filter((x) => x !== i) : [...picked, i])}>{X(n)}</button>)}
+        {NOTES.map(([n, icon], i) => <button key={n[0]} type="button" aria-pressed={picked.includes(i)} onClick={() => setPicked(picked.includes(i) ? picked.filter((x) => x !== i) : [...picked, i])}><GpmIcon name={icon} size={38} />{X(n)}</button>)}
+        <button type="button" aria-pressed={write} onClick={() => setWrite(!write)}><GpmIcon name="pen" size={38} />{T('Write', 'اكتب')}</button>
       </div>
-      <textarea rows={3} maxLength={MAX_NOTE} value={note} onChange={(e) => onNote(e.target.value)} aria-label={T('Description', 'الوصف')} placeholder={T('Write more if you want', 'اكتب المزيد إن أردت')} />
-      <button type="button" className="sq-main" disabled={!media.length} onClick={send}>{T('Send', 'إرسال')}</button>
+      {write && <textarea autoFocus rows={2} maxLength={MAX_NOTE} value={note} onChange={(e) => onNote(e.target.value)} aria-label={T('Description', 'الوصف')} />}
+      <button type="button" className="sq-main" disabled={!media.length} onClick={send}><GpmIcon name="send" size={30} className="sq-turn" />{T('Send', 'إرسال')}</button>
     </main>
   );
 }
@@ -88,14 +83,15 @@ function Done({ item, sent, onUndo, onAgain }: { item: Item; sent: Sent; onUndo:
   return (
     <main className="sq-done">
       <div>
-        <Disc icon="check" size={52} className="ok" />
-        <h1 ref={title} tabIndex={-1}>{T('Sent to the camp manager', 'أُرسلت إلى مدير المخيم')}</h1>
-        <p>{X(KINDS[item.kind].name)} · {sent.issue ? X(sent.issue.name) : T('Different issue', 'مشكلة مختلفة')}</p>
-        <code>{sent.id}</code>
+        <Disc icon="check" size={112} className="ok" />
+        <h1 ref={title} tabIndex={-1}>{T('Sent', 'أُرسلت')}</h1>
+        <p><GpmIcon name={sent.issue?.icon ?? 'camera'} size={30} />{sent.issue ? X(sent.issue.name) : X(KINDS[item.kind].name)}</p>
+        <small>{T('The camp manager has it.', 'وصلت إلى مدير المخيم.')}</small>
       </div>
-      <Place item={item} />
-      <button type="button" className="sq-main" onClick={onAgain}>{T('Report another issue', 'الإبلاغ عن مشكلة أخرى')}</button>
-      <button type="button" className="sq-undo" hidden={!undo} onClick={onUndo}>{T('Tapped by mistake? Undo', 'لمستها بالخطأ؟ تراجع')}</button>
+      <div className="sq-after">
+        <button type="button" className="sq-undo" hidden={!undo} onClick={onUndo}><span><svg viewBox="0 0 72 72" aria-hidden="true"><circle cx="36" cy="36" r="34" pathLength="1" /></svg><GpmIcon name="undo" size={34} className="sq-turn" /></span>{T('Undo', 'تراجع')}</button>
+        <button type="button" onClick={onAgain}><span className="new"><GpmIcon name="plus" size={38} /></span>{T('New', 'جديد')}</button>
+      </div>
     </main>
   );
 }
@@ -112,12 +108,14 @@ function Scan({ item }: { item: Item }) {
   const home = () => window.history.back();
   const drop = (m: Media) => { URL.revokeObjectURL(m.url); setMedia((all) => all.filter((x) => x !== m)); };
 
-  if (view === 'camera') return <Camera title={KINDS[item.kind].name} media={media} onAdd={(m) => setMedia((all) => [...all, m])} onNext={() => go('review')} onClose={home} />;
-  if (view === 'review') return <Review media={media} note={note} onNote={setNote} onRemove={drop} onAdd={() => go('camera')} onBack={() => go('camera')} onSend={(text) => {
+  const sendMedia = (text: string) => {
     setLast({ id: sendReport({ item, media, note: text }) });
     media.forEach((m) => URL.revokeObjectURL(m.url)); setMedia([]); setNote('');
     go('done');
-  }} />;
+  };
+
+  if (view === 'camera') return <Camera title={KINDS[item.kind].name} media={media} onAdd={(m) => setMedia((all) => [...all, m])} onReview={() => go('review')} onSend={() => sendMedia(note.trim())} onClose={home} />;
+  if (view === 'review') return <Review media={media} note={note} onNote={setNote} onRemove={drop} onAdd={() => go('camera')} onBack={() => go('camera')} onSend={sendMedia} />;
   if (view === 'done' && last) return <Done item={item} sent={last} onAgain={home} onUndo={() => {
     withdrawReport(last.id);
     setSent(new Set([...sent].filter((x) => x !== last.issue?.id)));
@@ -135,13 +133,10 @@ function InTent({ token, tent }: { token: string; tent: Tent }) {
   const { T, X, N } = useWords();
   return (
     <main className="sq-home">
-      <div className="sq-item"><Disc icon="camp" size={38} className="big" /><div><h1>{T('Tent', 'خيمة')} {N(tent.tent)}</h1><code>{tent.code}</code></div></div>
-      <Place item={tent} />
-      <h2>{T('What has the problem?', 'أين المشكلة؟')}</h2>
-      <ul className="sq-things">
-        {tent.things.map(([kind, count]) => (
-          <li key={kind}><a href={`/q/${token}/${kind}`}><Disc icon={KINDS[kind].icon} size={24} /><b>{X(KINDS[kind].name)}</b>{count > 1 && <small>{N(count)}</small>}<GpmIcon name="chevron" size={18} className="sq-turn" /></a></li>
-        ))}
+      <Head icon="camp" name={`${T('Tent', 'خيمة')} ${N(tent.tent)}`} place={tent} />
+      <h2>{T('Where is the problem?', 'أين المشكلة؟')}</h2>
+      <ul className="sq-tiles things" data-cols={3}>
+        {tent.things.map(([kind]) => <li key={kind}><a href={`/q/${token}/${kind}`}><GpmIcon name={KINDS[kind].icon} size={54} /><b>{X(KINDS[kind].name)}</b></a></li>)}
       </ul>
     </main>
   );
@@ -151,7 +146,7 @@ function Unknown() {
   const { T } = useWords();
   return (
     <main className="sq-done">
-      <div><Disc icon="missing" size={48} /><h1>{T('This code is not in use', 'هذا الرمز غير مستخدم')}</h1><p>{T('Scan the sticker again, or tell the camp office.', 'امسح الملصق مرة أخرى أو أبلغ مكتب المخيم.')}</p></div>
+      <div><Disc icon="missing" size={104} /><h1>{T('This code is not in use', 'هذا الرمز غير مستخدم')}</h1><small>{T('Scan it again.', 'امسحه مرة أخرى.')}</small></div>
     </main>
   );
 }
@@ -160,7 +155,7 @@ function Frame({ children }: { children: ReactNode }) {
   const { setLocale } = useLocale(), { ar } = useWords();
   return (
     <div className="sc-scan">
-      <header><span className="sq-brand"><BrandMark size={28} />HAJJ<b>360</b></span><button type="button" lang={ar ? 'en' : 'ar'} onClick={() => setLocale(ar ? 'en' : 'ar')}><GpmIcon name="globe" size={20} />{ar ? 'English' : 'عربي'}</button></header>
+      <header><span className="sq-brand"><BrandMark size={28} />HAJJ<b>360</b></span><button type="button" lang={ar ? 'en' : 'ar'} onClick={() => setLocale(ar ? 'en' : 'ar')}><GpmIcon name="globe" size={22} />{ar ? 'English' : 'عربي'}</button></header>
       {children}
     </div>
   );
