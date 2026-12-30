@@ -140,7 +140,16 @@
 .d1 .cat span{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:7px;font-size:13.5px;line-height:20px;color:#CBD5E1}
 .d1 .cat b{font-size:17px;font-weight:400}
 
+.d1 .nt{margin:auto 0;padding:0 0 24px;font-size:16px;line-height:24px;color:#8C9BB0}
+.d1 .cb .fr{font-size:15px;line-height:22px}
+.d1 .rings.many{grid-template-columns:repeat(5,minmax(0,1fr));overflow:auto;gap:12px 0}
+.d1 .rings.many button{font-size:12.5px;text-align:center}
+.d1 .rings.many .ring b{font-size:18px}
+
 /* ticker */
+.d1 .tk.calm p{animation:none}
+.d1 .tk.calm>div{-webkit-mask-image:none;mask-image:none}
+.d1 .tk.calm p span{padding:0}
 .d1 .tks{flex:none;display:grid;grid-template-columns:1fr 1fr;gap:52px;height:44px;padding:0 36px}
 .d1 .tk{display:flex;align-items:center;gap:16px;min-width:0}
 .d1 .tk>span{flex:none;display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600}

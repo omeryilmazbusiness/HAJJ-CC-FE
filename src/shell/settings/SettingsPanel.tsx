@@ -6,13 +6,14 @@ import { AuthApiError } from '../../auth/types';
 import { useLocale } from '../../i18n/LocaleContext';
 import { isStrongPassword } from '../../pages/PasswordChangePage';
 import { dialCodes } from '../../welcome/Dial';
-import { EMPTY, YEARS, filled, season, type Draft } from '../../welcome/draft';
+import { NO_AI, YEARS } from '../../welcome/draft';
 import { PROVIDERS, modelName, providerOf } from '../../welcome/models';
 import { GpmIcon, type IconName } from '../icons';
 import { Soft } from '../Soft';
 import type { HeaderScreen } from '../GpmHeader';
 import { CodeGuide } from './CodeGuide';
 import { Support } from './Support';
+import { season, useCompanyForm, wrongs } from './company';
 import { change, keyOfAi, reset, setKeyOfAi, useSettings } from './store';
 import '../control/controlPanel.css';
 import './settings.css';
@@ -76,9 +77,8 @@ export function SettingsPanel({ open, active, onClose, onWelcome, signingOut, on
     return () => document.removeEventListener('keydown', onKey);
   }, [open]);
 
-  // The answers of the quick start, or what it would begin with.
-  const setup: Draft = useMemo(() => ({ ...EMPTY, ...(user && filled(user.tenant)), ...s.setup }), [user, s.setup]);
-  const set = (part: Partial<Draft>) => change({ setup: { ...s.setup, ...part } });
+  // The company, the season and the time limits are the same record that the quick start fills in.
+  const { state: known, form: setup, set, said, planned } = useCompanyForm(), wrong = wrongs(setup), ai = s.ai ?? NO_AI;
   const codes = useMemo(() => (section === 'company' ? dialCodes(ar) : []), [section, ar]);
   const name = user?.full_name || words.dashboard.accountLabel;
   const initials = name.split(/\s+/).map((w) => w[0]).slice(0, 2).join(ar ? ' ' : '').toUpperCase();
@@ -104,7 +104,8 @@ export function SettingsPanel({ open, active, onClose, onWelcome, signingOut, on
   const Face = (size: number) => <span className="st-face" style={{ width: size, height: size, fontSize: size * .34 }}>{s.photo ? <img src={s.photo} alt="" /> : initials}</span>;
   const here = T('Kept in this browser, for your account.', 'تُحفظ في هذا المتصفح لحسابك.');
   const hours = (h: number): Choice<number> => ({ k: h, n: [`${h} h`, `${arDigits(String(h))} س`] });
-  const model = modelName(setup.ai.provider, setup.ai.model);
+  const model = modelName(ai.provider, ai.model);
+  const Kept = (text: string) => <p key="kept" className={`st-note${said === 'saved' ? ' ok' : Array.isArray(said) || known === 'failed' ? ' bad' : ''}`} role="status">{known === 'failed' ? T('The company could not be loaded. Open the settings again.', 'تعذّر تحميل بيانات الشركة. افتح الإعدادات مجددًا.') : said === 'saving' ? T('Saving…', 'جارٍ الحفظ…') : said === 'saved' ? T('Saved for the whole company.', 'تم الحفظ للشركة كلها.') : said ? t(said) : text}</p>;
 
   const about: Record<Section, string> = {
     profile: name,
@@ -113,7 +114,7 @@ export function SettingsPanel({ open, active, onClose, onWelcome, signingOut, on
     start: t(SCREENS.find((x) => x.k === s.screen)!.n),
     notify: T(`${Object.values(s.notify).filter((x) => x.length).length} of ${EVENTS.length} on`, `${D(Object.values(s.notify).filter((x) => x.length).length)} من ${D(EVENTS.length)} مفعّلة`),
     company: [(ar && setup.ar) || setup.en, T(`${setup.year} AH`, `${D(setup.year)} هـ`)].filter(Boolean).join(' · '),
-    times: T(`Critical in ${s.limits.Critical} h`, `الحرجة خلال ${D(s.limits.Critical)} س`),
+    times: T(`Critical in ${setup.limits.Critical} h`, `الحرجة خلال ${D(setup.limits.Critical)} س`),
     ai: model,
     support: T('Write to us, day or night', 'راسلنا ليلًا أو نهارًا'),
     code: T('What the code under a QR means', 'معنى الرمز المطبوع أسفل QR'),
@@ -153,24 +154,24 @@ export function SettingsPanel({ open, active, onClose, onWelcome, signingOut, on
     </>,
     company: () => <>
       {Block(T('Company', 'الشركة'),
-        Input('en', T('Name', 'الاسم'), setup.en, (en) => set({ en }), { wrong: setup.en.trim() ? '' : T('Write the company name', 'اكتب اسم الشركة') }), Input('ar', T('Arabic name', 'الاسم بالعربية'), setup.ar, (x) => set({ ar: x }), { hint: T('Optional', 'اختياري') }),
-        Input('cr', T('Registration no.', 'السجل التجاري'), setup.cr, (v) => set({ cr: latin(v).replace(/\D/g, '').slice(0, 10) }), { ltr: true, wrong: setup.cr.length === 10 ? '' : T('It has 10 digits', 'يتكوّن من ١٠ أرقام') }),
-        Input('vat', T('VAT number', 'الرقم الضريبي'), setup.vat, (v) => set({ vat: latin(v).replace(/\D/g, '').slice(0, 15) }), { ltr: true, hint: T('Optional', 'اختياري'), wrong: !setup.vat || /^3\d{13}3$/.test(setup.vat) ? '' : T('15 digits, starting and ending with 3', '١٥ رقمًا يبدأ وينتهي بالرقم ٣') }),
+        Input('en', T('Name', 'الاسم'), setup.en, (en) => set({ en }), { wrong: !wrong.en ? '' : T('Write the company name', 'اكتب اسم الشركة') }), Input('ar', T('Arabic name', 'الاسم بالعربية'), setup.ar, (x) => set({ ar: x }), { hint: T('Optional', 'اختياري') }),
+        Input('cr', T('Registration no.', 'السجل التجاري'), setup.cr, (v) => set({ cr: latin(v).replace(/\D/g, '').slice(0, 10) }), { ltr: true, hint: T('Optional', 'اختياري'), wrong: !wrong.cr ? '' : T('It has 10 digits', 'يتكوّن من ١٠ أرقام') }),
+        Input('vat', T('VAT number', 'الرقم الضريبي'), setup.vat, (v) => set({ vat: latin(v).replace(/\D/g, '').slice(0, 15) }), { ltr: true, hint: T('Optional', 'اختياري'), wrong: !wrong.vat ? '' : T('15 digits, starting and ending with 3', '١٥ رقمًا يبدأ وينتهي بالرقم ٣') }),
         Input('city', T('City', 'المدينة'), setup.city, (city) => set({ city })),
         Pick('dial', T('Country code', 'رمز الدولة'), codes.map((c) => ({ k: c.iso, n: [c.name, c.name], sub: c.code })), setup.iso, (k) => set({ iso: k }), codes.filter((c) => c.iso === setup.iso).map((c) => `${c.name}  \u2066${c.code}\u2069`)[0]),
         Input('phone', T('Phone', 'الهاتف'), setup.phone, (v) => set({ phone: latin(v).replace(/[^\d ]/g, '') }), { ltr: true, type: 'tel' }))}
-      {Block(T('Hajj season', 'موسم الحج'), Seg(T('Year', 'السنة'), YEARS.map((y) => ({ k: y, n: [`${y} AH`, `${arDigits(String(y))} هـ`] as Text })), setup.year, (year) => set({ year, ...season(year) })),
+      {Block(T('Hajj season', 'موسم الحج'), planned ? Fact(T('Year', 'السنة'), T(`${setup.year} AH`, `${D(setup.year)} هـ`)) : Seg(T('Year', 'السنة'), YEARS.map((y) => ({ k: y, n: [`${y} AH`, `${arDigits(String(y))} هـ`] as Text })), setup.year, (year) => set({ year, ...season(year) })),
         Input('from', T('First day', 'أول يوم'), setup.from, (v) => v && set({ from: v, ...(v > setup.to ? { to: v } : {}) }), { type: 'date', ltr: true }), Input('to', T('Last day', 'آخر يوم'), setup.to, (v) => v && set({ to: v }), { type: 'date', ltr: true, wrong: setup.to < setup.from ? T('It is before the first day', 'يسبق أول يوم') : '' }))}
-      {Note(T('The quick start uses the same details. Registration, VAT, city and phone begin as samples.', 'تستخدم البداية السريعة البيانات نفسها. السجل والرقم الضريبي والمدينة والهاتف تبدأ كنماذج.'))}
+      {Kept(T('Kept for the whole company. The quick start uses the same details.', 'تُحفظ للشركة كلها، وتستخدم البداية السريعة البيانات نفسها.'))}
     </>,
     times: () => <>
-      {Block(T('An issue has to be solved within', 'يجب حل المشكلة خلال'), PRIOS.map((p) => Seg(t(p.n), [2, 6, 24, 48, 72].map(hours), s.limits[p.k], (h) => change({ limits: { ...s.limits, [p.k]: h } }), p.c)))}
-      {Block(T('Warning', 'التنبيه'), Seg(T('Warn me after', 'نبّهني بعد'), [50, 75, 90].map((v) => ({ k: v, n: [`${v}%`, `${arDigits(String(v))}٪`] as Text })), s.warn, (warn) => change({ warn })))}
-      {Note(T('Dashboard 2 counts with these times at once.', 'تعتمد اللوحة ٢ هذه الأوقات فورًا.'))}
+      {Block(T('An issue has to be solved within', 'يجب حل المشكلة خلال'), PRIOS.map((p) => Seg(t(p.n), [2, 6, 24, 48, 72].map(hours), setup.limits[p.k], (h) => set({ limits: { ...setup.limits, [p.k]: h } }), p.c)))}
+      {Block(T('Warning', 'التنبيه'), Seg(T('Warn me after', 'نبّهني بعد'), [50, 75, 90].map((v) => ({ k: v, n: [`${v}%`, `${arDigits(String(v))}٪`] as Text })), setup.warn, (warn) => set({ warn })))}
+      {Kept(T('Kept for the whole company. Both dashboards count with these times.', 'تُحفظ للشركة كلها، وتعتمد اللوحتان هذه الأوقات.'))}
     </>,
-    ai: () => { const p = providerOf(setup.ai.provider); return <>
-      {Block('', Pick('provider', T('Provider', 'المزوّد'), PROVIDERS.map((q) => ({ k: q.id, n: [q.name, q.name], sub: q.maker })), p.id, (k) => { if (k !== p.id) set({ ai: { ...setup.ai, provider: k, model: providerOf(k).models[0].id, key: '' } }); }),
-        Pick('model', T('Model', 'النموذج'), p.models.map((m) => ({ k: m.id, n: [m.name, m.name], sub: m.old ? T('Leaving soon', 'يتوقف قريبًا') : undefined })), setup.ai.model, (k) => set({ ai: { ...setup.ai, model: k, key: '' } }), model),
+    ai: () => { const p = providerOf(ai.provider); return <>
+      {Block('', Pick('provider', T('Provider', 'المزوّد'), PROVIDERS.map((q) => ({ k: q.id, n: [q.name, q.name], sub: q.maker })), p.id, (k) => { if (k !== p.id) change({ ai: { provider: k, model: providerOf(k).models[0].id } }); }),
+        Pick('model', T('Model', 'النموذج'), p.models.map((m) => ({ k: m.id, n: [m.name, m.name], sub: m.old ? T('Leaving soon', 'يتوقف قريبًا') : undefined })), ai.model, (k) => change({ ai: { ...ai, model: k } }), model),
         <Secret key="k" label={T('API key', 'مفتاح API')} hint={T('Paste your key', 'الصق مفتاحك')} />)}
       {Note(T('Sample: the key is neither checked, stored nor sent. It is gone when the page closes.', 'نموذج: لا يُفحص المفتاح ولا يُخزّن ولا يُرسل، ويزول عند إغلاق الصفحة.'))}
     </>; },
@@ -178,7 +179,7 @@ export function SettingsPanel({ open, active, onClose, onWelcome, signingOut, on
     code: () => <CodeGuide ar={ar} />,
     about: () => <>
       <Connection T={T} D={D} Line={Line} ar={ar} />
-      {Block(T('Settings of this browser', 'إعدادات هذا المتصفح'), ask ? <div key="ask" className="cp-ask"><p>{T('Set everything back to the beginning? Your photo and company details here are removed too.', 'إعادة كل شيء إلى البداية؟ ستُزال أيضًا صورتك وبيانات الشركة هنا.')}</p><button type="button" className="cp-quiet" onClick={() => setAsk(false)}>{T('Keep', 'إبقاء')}</button><button type="button" className="cp-go red" onClick={() => { reset(); setKeyOfAi(''); setAsk(false); }}>{T('Reset', 'إعادة')}</button></div> : Act(T('Reset all settings', 'إعادة ضبط كل الإعدادات'), 'blocked', () => setAsk(true), { red: true }))}
+      {Block(T('Settings of this browser', 'إعدادات هذا المتصفح'), ask ? <div key="ask" className="cp-ask"><p>{T('Set everything back to the beginning? Your photo is removed too. The company keeps its details.', 'إعادة كل شيء إلى البداية؟ ستُزال أيضًا صورتك، وتبقى بيانات الشركة.')}</p><button type="button" className="cp-quiet" onClick={() => setAsk(false)}>{T('Keep', 'إبقاء')}</button><button type="button" className="cp-go red" onClick={() => { reset(); setKeyOfAi(''); setAsk(false); }}>{T('Reset', 'إعادة')}</button></div> : Act(T('Reset all settings', 'إعادة ضبط كل الإعدادات'), 'blocked', () => setAsk(true), { red: true }))}
     </>,
   };
 

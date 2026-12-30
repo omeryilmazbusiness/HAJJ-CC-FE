@@ -1,6 +1,5 @@
 /** What the dashboard says about the open QMS issues. The issues come from the QMS board; the time limits come from the settings. */
-import type { Issue, Priority } from '../screens/qms/issues';
-import type { Contractor } from '../screens/contractor/roster';
+import type { Contractor, Issue, Priority } from '../screens/qms/issues';
 import { TENTS, allOf, type IssueMap } from '../screens/site/data';
 
 /** The time limits of the settings go by these names. */
@@ -32,7 +31,7 @@ export const faultsOf = (issues: IssueMap, now: number, /** Hours in which an is
 export function byContractor(faults: readonly Fault[]): ContractorFaults[] {
   const out = new Map<string, ContractorFaults>();
   for (const f of faults) {
-    const { contractor: firm } = f.issue, key = firm?.k ?? '';
+    const { contractor: firm } = f.issue, key = firm?.id ?? '';
     const c = out.get(key) ?? { firm, faults: [], critical: 0 };
     c.faults.push(f);
     if (f.issue.priority === 'critical') c.critical++;

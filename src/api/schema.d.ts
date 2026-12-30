@@ -102,6 +102,37 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/company": {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the company says about itself
+         * @description Open to everybody who has signed in. `updated_at` is null as long as nobody has saved anything.
+         */
+        get: operations["getCompany"];
+        /**
+         * Replace what the company says about itself
+         * @description Requires `topology.manage` (company-wide). Errors: `company_invalid`, `out_of_scope`.
+         */
+        put: operations["updateCompany"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -1033,6 +1064,84 @@ export interface paths {
          * @description Requires `topology.manage`. Refused when still assigned to tent components (`contractor_in_use`).
          */
         delete: operations["deleteContractor"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/contractors/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List all contractors with their profile and numbers
+         * @description All in one answer, by name. Requires `topology.manage` (company-wide) or `qms.issue.read.subtree`. An issue belongs to whoever holds the part of the tent that the reported thing is a piece of. Errors: `contractor_portal_forbidden`.
+         */
+        get: operations["listContractorOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/contractors/{id}/scope": {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Where a contractor works and how far the handover is
+         * @description Tents added up by camp and by part. Requires `topology.manage` (company-wide), `qms.issue.read.subtree`, or portal membership (`contractor.self.read`). Errors: `contractor_not_found`, `contractor_portal_forbidden`.
+         */
+        get: operations["getContractorScope"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/camps/{id}/contractors": {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Who holds which part of the tents of a camp
+         * @description Tent by tent, empty for a camp that is not there. Requires `topology.manage` (company-wide) or `qms.issue.read.subtree`. Errors: `contractor_portal_forbidden`.
+         */
+        get: operations["listCampContractors"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2700,6 +2809,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tasks/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How far the three programmes are
+         * @description Counted in places of work, in the caller's scope. Requires
+         *     `task.read.subtree`. Cancelled work and other tasks are left out. Work for
+         *     a whole region or sector stands without the levels below it.
+         */
+        get: operations["getTaskProgress"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tasks/{id}": {
         parameters: {
             query?: never;
@@ -3838,6 +3969,56 @@ export interface components {
         CreateSeasonRequest: {
             year: number;
         } & components["schemas"]["SeasonAttributes"];
+        CompanyAttributes: {
+            /** @description The name that also stands on the sign-in screen. */
+            name: string;
+            name_ar: string;
+            /** @description 10 digits or empty. */
+            registration_no: string;
+            /** @description 15 digits that start and end with 3, or empty. */
+            vat_no: string;
+            city: string;
+            /** @description Two-letter code of the country whose dialling code stands before the number. */
+            phone_country: string;
+            phone: string;
+            /** @description A small PNG, JPEG, WebP or SVG as a data URL, or empty. */
+            logo: string;
+            /** @description Hours in which an issue has to be solved. */
+            issue_hours: {
+                critical: number;
+                high: number;
+                medium: number;
+                low: number;
+            };
+            /** @description Share of that time after which a warning is due. */
+            warn_percent: number;
+        };
+        Company: {
+            /** @description The name that also stands on the sign-in screen. */
+            name: string;
+            name_ar: string;
+            /** @description 10 digits or empty. */
+            registration_no: string;
+            /** @description 15 digits that start and end with 3, or empty. */
+            vat_no: string;
+            city: string;
+            /** @description Two-letter code of the country whose dialling code stands before the number. */
+            phone_country: string;
+            phone: string;
+            /** @description A small PNG, JPEG, WebP or SVG as a data URL, or empty. */
+            logo: string;
+            /** @description Hours in which an issue has to be solved. */
+            issue_hours: {
+                critical: number;
+                high: number;
+                medium: number;
+                low: number;
+            };
+            /** @description Share of that time after which a warning is due. */
+            warn_percent: number;
+            /** Format: date-time */
+            updated_at: string | null;
+        };
         Season: {
             /** Format: uuid */
             id: string;
@@ -4171,6 +4352,108 @@ export interface components {
             work?: string;
             licence_no?: string;
         };
+        ContractorProfile: {
+            /** Format: uuid */
+            contractor_id: string;
+            legal_name: string;
+            registration_no: string;
+            tax_id: string;
+            contact_name: string;
+            contact_email: string;
+            contact_phone: string;
+            address: string;
+            notes: string;
+            /**
+             * @description Group in the contractor directory; empty while unknown.
+             * @enum {string}
+             */
+            trade_group: "" | "structures_hvac" | "textiles_interiors" | "catering_disposables" | "safety_hygiene";
+            /** @description What the firm does */
+            work: string;
+            licence_no: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        ContractorContract: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            contractor_id: string;
+            /** Format: uuid */
+            season_id: string | null;
+            contract_no: string;
+            title: string;
+            /** @enum {string} */
+            status: "draft" | "active" | "expired" | "terminated";
+            /** Format: date */
+            starts_on: string;
+            /** Format: date */
+            ends_on: string;
+            value_amount: number;
+            currency: string;
+            scope_summary: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        ContractorDocument: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            contractor_id: string;
+            /** @enum {string} */
+            kind: "commercial_registration" | "insurance" | "license" | "contract_pdf" | "safety_cert" | "other";
+            title: string;
+            object_key: string;
+            /** @description Signed link that works for a short time; empty without a storage. */
+            url: string;
+            content_type: string;
+            /** Format: date */
+            expires_on: string | null;
+            /** Format: uuid */
+            uploaded_by: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        ContractorOverview: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            status: "active" | "inactive";
+            profile: components["schemas"]["ContractorProfile"];
+            sector_ids: string[];
+            camps: number;
+            tents: number;
+            /** @description Parts of tents that the contractor holds. */
+            parts: number;
+            /** @description Those of them that are handed over. */
+            parts_approved: number;
+            active_contracts: number;
+            /** @description Papers that have expired or do so within 30 days. */
+            papers_due: number;
+            open_issues: number;
+            critical_issues: number;
+            resolved_issues: number;
+            avg_resolution_hours: number | null;
+        };
+        ContractorScope: {
+            camps: {
+                /** Format: uuid */
+                camp_id: string;
+                tents: number;
+                parts: number;
+                approved: number;
+            }[];
+            parts: {
+                component: string;
+                pending: number;
+                in_progress: number;
+                approved: number;
+                rejected: number;
+            }[];
+        };
         ContractorPage: {
             items: components["schemas"]["Contractor"][];
             /** Format: uuid */
@@ -4365,6 +4648,70 @@ export interface components {
             created_at: string;
             /** Format: date-time */
             updated_at: string;
+        };
+        Announcement: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            body: string;
+            /** @enum {string} */
+            priority: "normal" | "urgent";
+            /** @enum {string} */
+            status: "draft" | "published" | "archived";
+            scope_kind: string;
+            /** Format: uuid */
+            sector_id?: string;
+            /** Format: uuid */
+            region_id?: string;
+            /** Format: uuid */
+            camp_id?: string;
+            /** Format: uuid */
+            created_by: string;
+            /** Format: date-time */
+            published_at?: string;
+            /** Format: date-time */
+            archived_at?: string;
+            /** Format: date-time */
+            expires_at?: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            summary?: {
+                total: number;
+                acknowledged: number;
+                pending: number;
+            };
+        };
+        TaskProgress: {
+            places: {
+                /** Format: uuid */
+                sector_id: string | null;
+                /** Format: uuid */
+                region_id: string | null;
+                /** Format: uuid */
+                camp_id: string | null;
+                /** @enum {string} */
+                program: "cahiziye" | "imtithal" | "quality_quantity";
+                total: number;
+                done: number;
+            }[];
+            /** @description How a programme stood on each of the last 15 days, the oldest first and now last. */
+            history: {
+                /** Format: uuid */
+                sector_id: string | null;
+                /** @enum {string} */
+                program: "cahiziye" | "imtithal" | "quality_quantity";
+                total: number[];
+                done: number[];
+            }[];
+            /** @description Tasks with a time limit that are finished or whose time is over, and those of them that were finished in time. */
+            limits: {
+                /** Format: uuid */
+                sector_id: string | null;
+                due: number;
+                in_time: number;
+            }[];
         };
         TaskPage: {
             items: components["schemas"]["Task"][];
@@ -4645,6 +4992,13 @@ export interface components {
              * @enum {string}
              */
             held_by: "" | "manager" | "region_supervisor" | "sector_gm" | "gpm";
+            /** @description Who holds the part of the tent that the issue is about; null when nobody does. */
+            contractor: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+                phone: string;
+            } | null;
             /** @description Every step after the report, the oldest first. */
             log: {
                 /** Format: uuid */
@@ -5248,6 +5602,73 @@ export interface operations {
             };
             400: components["responses"]["TenantRequired"];
             403: components["responses"]["TenantSuspended"];
+            404: components["responses"]["TenantNotFound"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    getCompany: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The company. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Company"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["TenantNotFound"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    updateCompany: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompanyAttributes"];
+            };
+        };
+        responses: {
+            /** @description The company. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Company"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["TenantNotFound"];
             429: components["responses"]["RateLimited"];
         };
@@ -7940,6 +8361,121 @@ export interface operations {
             429: components["responses"]["RateLimited"];
         };
     };
+    listContractorOverview: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Contractors. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["ContractorOverview"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["TenantNotFound"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    getContractorScope: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Camps, those with the most tents first, and parts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractorScope"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["TenantNotFound"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    listCampContractors: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Parts of tents. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            /** Format: uuid */
+                            tent_id: string;
+                            tent_number: number;
+                            component: string;
+                            /** @enum {string} */
+                            handover_status: "pending" | "in_progress" | "approved" | "rejected";
+                            contractor: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                work: string;
+                                phone: string;
+                            };
+                        }[];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["TenantNotFound"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
     getContractorProfile: {
         parameters: {
             query?: never;
@@ -7964,7 +8500,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": components["schemas"]["ContractorProfile"];
                 };
             };
             401: components["responses"]["Unauthenticated"];
@@ -8043,7 +8579,9 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": {
+                        items: components["schemas"]["ContractorContract"][];
+                    };
                 };
             };
             401: components["responses"]["Unauthenticated"];
@@ -8219,7 +8757,9 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": {
+                        items: components["schemas"]["ContractorDocument"][];
+                    };
                 };
             };
             401: components["responses"]["Unauthenticated"];
@@ -8611,7 +9151,9 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": {
+                        items: components["schemas"]["Announcement"][];
+                    };
                 };
             };
             401: components["responses"]["Unauthenticated"];
@@ -11449,6 +11991,37 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    getTaskProgress: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Progress. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskProgress"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["TenantNotFound"];
             429: components["responses"]["RateLimited"];
         };
     };

@@ -80,6 +80,7 @@
 .sc-dash2 .time b{margin-inline-start:4px;font-weight:600;color:#E2E8F0}
 .sc-dash2 .time span[style]{font-weight:600;color:var(--c)}
 .sc-dash2 .none{padding:14px 0;font-size:14px;color:#7C8BA1}
+.sc-dash2 .cons .none{padding-inline:14px}
 
 .sc-dash2 .cons{flex:1;min-height:0;display:flex;flex-direction:column}
 .sc-dash2 .cards .cols{display:flex;margin-inline-start:auto}

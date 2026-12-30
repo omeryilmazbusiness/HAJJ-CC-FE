@@ -7,20 +7,26 @@ import { words } from '../screens/site/data';
 import { still as calm } from '../screens/site/ui';
 import { CUT, HERO, play } from './film';
 import { FilmText, type Teller } from './FilmText';
-import { EMPTY, filled, type Draft } from './draft';
+import { useCompany } from '../shell/settings/company';
+import type { Ai } from './AiSetup';
+import { NO_AI, type Draft } from './draft';
 import { QuickStart } from './QuickStart';
 import { Scenes, type Layer } from './scenes';
 import type { Sound } from './sound';
 import './welcome.css';
 
-export interface WelcomeProps { /** The company of the account. */ company?: { slug: string; name: string }; lang: 'en' | 'ar'; emblem: string; /** Music and interface sounds. */ sound?: Sound; /** Begin with this step instead of the film. */ from?: number; draft?: Partial<Draft>; onLang: () => void; onDone: (draft: Draft) => void; onLater: () => void; onScenes?: (s: Scenes) => void; onMap?: (m: SiteMap) => void }
+export interface WelcomeProps { /** The company of the account. */ company?: { slug: string; name: string }; lang: 'en' | 'ar'; emblem: string; /** Music and interface sounds. */ sound?: Sound; /** Begin with this step instead of the film. */ from?: number; /** The AI that was chosen before. */ ai?: Ai; onLang: () => void; /** Saves the answers; fails with the reason. */ onDone: (draft: Draft) => Promise<void>; onLater: () => void; onScenes?: (s: Scenes) => void; onMap?: (m: SiteMap) => void }
 const LAYERS: Layer[] = ['orbit', 'map', 'tent'];
 
-export function Welcome({ company, lang, emblem, sound, from, draft: first, onLang, onDone, onLater, onScenes }: WelcomeProps) {
+export function Welcome({ company, lang, emblem, sound, from, ai, onLang, onDone, onLater, onScenes }: WelcomeProps) {
   const w = useMemo(() => words(lang), [lang]), { T, ar } = w, still = calm();
   const canvases = useRef<Partial<Record<Layer, HTMLCanvasElement | null>>>({}), teller = useRef<Teller | null>(null), clock = useRef(from === undefined && !still ? 0 : CUT.end);
   const [scenes, setScenes] = useState<Scenes | null>(null), [failed, setFailed] = useState(false), [phase, setPhase] = useState<'film' | 'setup'>(from === undefined ? 'film' : 'setup'), [ended, setEnded] = useState(false), [mute, setMute] = useState(!!sound?.muted);
-  const [step, setStep] = useState(from ?? 0), [draft, setDraft] = useState<Draft>(() => ({ ...EMPTY, ...(company && filled(company, emblem)), ...first }));
+  const [step, setStep] = useState(from ?? 0);
+  // What was typed here lies over what the company has saved, which may still be on its way.
+  const { state, company: known, saved, planned } = useCompany(), [mine, setMine] = useState<Partial<Draft>>({});
+  const ours = company?.slug.toLowerCase() === 'emaar' && !saved ? { ar: known.ar || 'إعمار', logo: emblem } : {};
+  const draft: Draft = { ...known, en: known.en || (company?.name ?? ''), ...ours, people: [], ai: ai ?? NO_AI, ...mine };
   const at = useRef(phase); useEffect(() => { at.current = phase; }, [phase]);
 
   // The pictures are built while the screen is still black: the film is also the loading time.
@@ -72,7 +78,7 @@ export function Welcome({ company, lang, emblem, sound, from, draft: first, onLa
         {ended && <div className="wf-go">{langs}<div className="wf-ways"><button type="button" className="wc-cta" autoFocus onClick={begin}>{T('Set up your command center', 'جهّز مركز قيادتك')}<GpmIcon name="chevron" size={24} /></button><i>{T('or', 'أو')}</i>{next}</div><p>{T('Seven short steps. Most of it is already filled in.', 'سبع خطوات قصيرة، ومعظمها مكتوب مسبقًا.')}</p></div>}
         <div className="wf-ctl">{speaker}{!ended && <><button type="button" disabled={!scenes} onClick={begin}>{T('Quick start', 'البداية السريعة')}</button>{next}</>}</div>
       </>}
-      {phase === 'setup' && scenes && <QuickStart w={w} emblem={emblem} scenes={scenes} still={still} draft={draft} setDraft={setDraft} step={step} setStep={setStep} onDone={() => { sound?.say('start'); onDone(draft); }} onHome={home} next={next} speaker={speaker} langs={langs} say={(k) => sound?.say(k)} onReplay={replay} />}
+      {phase === 'setup' && scenes && <QuickStart w={w} emblem={emblem} scenes={scenes} still={still} known={state} planned={planned} draft={draft} set={(p) => setMine((q) => ({ ...q, ...p }))} onAdd={(p) => setMine((q) => ({ ...q, people: [...(q.people ?? []), p] }))} step={step} setStep={setStep} onDone={async () => { await onDone(draft); sound?.say('start'); }} onHome={home} next={next} speaker={speaker} langs={langs} say={(k) => sound?.say(k)} onReplay={replay} />}
       {failed && phase === 'film' && <div className="wf-go" style={{ top: 460 }}><button type="button" className="wc-cta" onClick={onLater}>{T('Open the command center', 'افتح مركز القيادة')}<GpmIcon name="chevron" size={24} /></button></div>}
     </main>
   );

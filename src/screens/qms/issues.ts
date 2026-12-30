@@ -7,8 +7,6 @@ import { act, readAll } from '../../api/client';
 import type { components } from '../../api/schema';
 import { KINDS } from '../../scan/ready';
 import type { IconName } from '../../shell/icons';
-import type { Contractor } from '../contractor/roster';
-import { firmOf } from '../site/trade';
 
 /** English, Arabic */
 export type Text = readonly [string, string];
@@ -30,6 +28,7 @@ export interface LogEntry {
   note?: Text;
 }
 
+export type Contractor = NonNullable<Api['contractor']>;
 export interface Issue {
   id: string;
   /** As people say it: QMS-0012. */
@@ -49,6 +48,7 @@ export interface Issue {
   /** The reported thing, a key of KINDS, or empty. */
   item: string;
   icon: IconName;
+  /** Who holds the part of the tent that the thing belongs to. */
   contractor?: Contractor;
   /** What the report says in words, if anything. */
   report?: Text;
@@ -100,14 +100,14 @@ function linkOf(id: string, url: string) {
 export function toIssue(x: Api): Issue | undefined {
   if (x.status === 'pending_verification') return undefined;
   const kind = KINDS[x.item], shots = (round: number) => x.attachments.filter((a) => a.round === round && a.url).map((a) => ({ id: a.id, url: linkOf(a.id, a.url), video: a.content_type.startsWith('video/') }));
-  const rounds = x.log.filter((e) => e.action === 'submitted').length, last = x.log.at(-1)?.action, line = LINE[x.item];
+  const rounds = x.log.filter((e) => e.action === 'submitted').length, last = x.log.at(-1)?.action;
   // A report with a picture has no name of its own, only its code.
   const title: Text = x.title_ar ? [x.title, x.title_ar] : !x.title.startsWith('Report · ') ? same(x.title) : kind ? [`${kind.name[0]}: other issue`, `${kind.name[1]}: مشكلة أخرى`] : ['Issue with a photo', 'مشكلة بصورة'];
   return {
     id: x.id, no: `QMS-${String(x.number).padStart(4, '0')}`, title, item: x.item, icon: kind?.icon ?? 'issue',
     category: CATEGORY[x.category || USUAL[x.item]] ?? CATEGORY.other, priority: x.effective_severity === 'critical' || x.effective_severity === 'high' ? x.effective_severity : 'medium',
     zone: ZONE[x.place_code.split('-')[0]] ?? '', country: countryOf(x.country_code, x.region_name), at: { sector: x.sector_id ?? '', region: x.region_id ?? '', camp: x.camp_id ?? '' }, camp: x.camp_name, tent: x.tent_number ?? 0,
-    contractor: line ? firmOf(line) : undefined, report: x.description ? same(x.description) : undefined,
+    contractor: x.contractor ?? undefined, report: x.description ? same(x.description) : undefined,
     before: shots(0), after: rounds ? shots(rounds) : [],
     status: last === 'returned' ? 'returned' : STATUS[x.status], heldBy: x.held_by, reported: Date.parse(x.created_at),
     log: [

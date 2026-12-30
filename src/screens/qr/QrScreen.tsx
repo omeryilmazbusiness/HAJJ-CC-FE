@@ -7,13 +7,13 @@ import type { ShellProps } from '../../dc/types';
 import { GpmHeader } from '../../shell/GpmHeader';
 import { Soft } from '../../shell/Soft';
 import { BrandMark, GpmIcon, type IconName } from '../../shell/icons';
-import { firmOf } from '../site/trade';
+import { partFor, useCampParts } from '../site/contractors';
 import { words, type Text, type Words } from '../site/data';
 import { explain } from '../../api/problems';
 import { createCodes, linksOf, readCodes } from '../../api/qr';
 import { readPlaces } from '../../api/world';
 import { RadarLoader } from '../../components/RadarLoader';
-import { COUNT, build, CRITICAL, KINDS, PLACES, ROOTS, childrenOf, codeOf, criticalMissing, endOf, isCritical, kindOf, lineOf, made, madeOn, nameOf, noteOf, numberOf, parentOf, pathOf, totals, within, type Only, type Totals } from './data';
+import { COUNT, build, CRITICAL, KINDS, PLACES, ROOTS, childrenOf, codeOf, criticalMissing, endOf, isCritical, kindOf, lineOf, made, madeOn, nameOf, noteOf, numberOf, parentOf, pathOf, tentAt, totals, within, type Only, type Totals } from './data';
 import { SIZE, qrPath } from './encode';
 
 type View = 'places' | 'list';
@@ -191,7 +191,8 @@ function List({ scope, pick, t, filter, w, onScope, onPick, onCreate }: { scope:
 }
 
 function Detail({ i, t, u, filter, w, onCreate, onPrint }: { u: Urgent; i: number; t: Totals; filter: Filter; w: Words; onCreate: (from: number, end: number, own?: boolean, critical?: boolean) => void; onPrint: (from: number, end: number, own?: boolean) => void }) {
-  const code = codeOf(i), on = !!made[i], path = pathOf(i), k = KINDS[kindOf[i]], place = kindOf[i] < PLACES, inside = within(t, i + 1, endOf[i]), firm = place ? undefined : firmOf(lineOf(i));
+  const code = codeOf(i), on = !!made[i], path = pathOf(i), k = KINDS[kindOf[i]], place = kindOf[i] < PLACES, inside = within(t, i + 1, endOf[i]), tent = place ? undefined : tentAt(i);
+  const { parts } = useCampParts(tent && { id: tent.camp }), firm = tent && partFor(lineOf(i), tent, parts)?.contractor;
   useLinks(on ? [code] : []);
   const [copied, setCopied] = useState(false);
   useEffect(() => { if (!copied) return; const id = window.setTimeout(() => setCopied(false), 1600); return () => window.clearTimeout(id); }, [copied]);
@@ -207,7 +208,7 @@ function Detail({ i, t, u, filter, w, onCreate, onPrint }: { u: Urgent; i: numbe
       </div>
       {path.length > 1 && <dl>
         {path.slice(0, -1).map((p, level) => <div key={p}><dt>{w.X(KINDS[level].name)}</dt><dd>{w.N(w.X(nameOf(p)).replace(/^(Camp|Tent|مخيم|خيمة) /, ''))}</dd></div>)}
-        {firm && <div className="wide"><dt>{w.T('Contractor', 'المقاول')}</dt><dd>{w.X(firm.co as [string, string])}</dd></div>}
+        {firm && <div className="wide"><dt>{w.T('Contractor', 'المقاول')}</dt><dd>{firm.name}</dd></div>}
       </dl>}
       {place && inside.all > 0 && <section>
         <h3>{kind || w.T(`Inside this ${k.name[0].toLowerCase()}`, `داخل ${kindOf[i] === 0 ? 'القطاع' : kindOf[i] === 1 ? 'المنطقة' : kindOf[i] === 2 ? 'المخيم' : 'الخيمة'}`)}</h3>

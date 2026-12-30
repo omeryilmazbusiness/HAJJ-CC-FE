@@ -9,8 +9,6 @@
 @keyframes contractor-rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 @keyframes contractor-fade{from{opacity:0}to{opacity:1}}
 @keyframes contractor-rot{to{transform:rotate(360deg)}}
-@keyframes contractor-mq{to{transform:translateX(-50%)}}
-@keyframes contractor-mqR{to{transform:translateX(50%)}}
 
 /* shared bits */
 .sc-contractor .clb{display:block;font-size:12px;line-height:16px;font-weight:500;color:#7C8BA1}
@@ -19,6 +17,8 @@
 .sc-contractor .cem{padding:18px 0;font-size:14px;color:#64748B}
 
 /* layout */
+.sc-contractor .croot{position:relative;width:1920px;height:1080px;overflow:hidden;display:flex;flex-direction:column;font-family:'Inter','SF Pro Text',system-ui,sans-serif}
+.sc-contractor .croot.rtl{font-family:'Noto Sans Arabic','Inter','Segoe UI',Tahoma,system-ui,sans-serif}
 .sc-contractor .cm{flex:1;min-height:0;display:grid;grid-template-columns:340px minmax(0,1fr);background:radial-gradient(56% 62% at 26% 14%,rgba(30,58,95,.3),transparent)}
 .sc-contractor .rtl .cm{background:radial-gradient(56% 62% at 74% 14%,rgba(30,58,95,.3),transparent)}
 
@@ -59,7 +59,6 @@
 .sc-contractor .cr.on .crx b{color:var(--c)}
 .sc-contractor .crx small{margin-top:2px;font-size:12px;line-height:16px;color:#64748B}
 .sc-contractor .cro{display:flex;align-items:center;gap:5px;font-size:13px;font-weight:600;color:#FB7185}
-.sc-contractor .cts{height:28px;flex:none;font-size:12px;line-height:28px;color:#38BDF8}
 
 .sc-contractor main .crs button:focus-visible{outline-offset:-2px}
 
@@ -78,7 +77,7 @@
 .sc-contractor .cid h1{margin-top:8px;font-size:42px;line-height:48px;text-wrap:balance;font-weight:700;letter-spacing:-.02em;color:#F8FAFC}
 .sc-contractor .rtl .cid h1{letter-spacing:0}
 .sc-contractor .crp{display:inline-flex;align-items:center;gap:12px;margin-top:16px;text-align:start}
-.sc-contractor .crp img{width:44px;height:44px;border-radius:50%;object-fit:cover;object-position:50% 0;background:#0F1A2C}
+.sc-contractor .crp .psf{display:flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:50%;font-size:15px;font-weight:600;background:#0F1A2C}
 .sc-contractor .crp b,.sc-contractor .crp small{display:block}
 .sc-contractor .crp b{font-size:15px;line-height:20px;font-weight:600;color:#E2E8F0;transition:color .25s}
 .sc-contractor .crp small{font-size:13px;line-height:18px;color:#7C8BA1}
@@ -140,17 +139,12 @@
 .sc-contractor .cof dd{margin-top:3px;font-size:16px;line-height:23px;font-weight:600;color:#E2E8F0}
 .sc-contractor .cof dd a:hover{color:#7DD3FC}
 
-/* ticker */
-.sc-contractor .cmq{flex:none;display:grid;grid-template-columns:1fr 1fr;gap:40px;height:48px;padding:0 24px}
-.sc-contractor .cmp{display:flex;align-items:center;gap:16px;min-width:0}
-.sc-contractor .cml{flex:none;display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600}
-.sc-contractor .cml i{width:6px;height:6px;border-radius:50%;background:currentColor}
-.sc-contractor .cmv{flex:1;min-width:0;overflow:hidden;-webkit-mask-image:linear-gradient(90deg,transparent,#000 5%,#000 95%,transparent);mask-image:linear-gradient(90deg,transparent,#000 5%,#000 95%,transparent)}
-.sc-contractor .cmt{display:flex;width:max-content;white-space:nowrap;animation:contractor-mq 90s linear infinite}
-.sc-contractor .rtl .cmt{animation-name:contractor-mqR}
-.sc-contractor .cmv:hover .cmt{animation-play-state:paused}
-.sc-contractor .cmi{padding:0 22px;font-size:13px;color:#7C8BA1}
-.sc-contractor .cmi b{margin-inline-end:8px;font-weight:500;color:#CBD5E1}
+.sc-contractor .cof .cnt{font-size:14px;line-height:22px;color:#94A3B8;white-space:pre-line;overflow-y:auto}
+.sc-contractor .cnone{align-items:center;justify-content:center;gap:18px}
+.sc-contractor .cnone h1{font-size:30px;line-height:38px;font-weight:600;color:#F8FAFC}
+.sc-contractor .cgo{font-size:15px;font-weight:600;color:#38BDF8}
+.sc-contractor .cgo:hover{color:#BAE6FD}
+.sc-contractor .cfb:disabled{opacity:.35;cursor:default}
 
 /* detail popup */
 .sc-contractor .cp{position:absolute;inset:0;z-index:80;display:flex;align-items:center;justify-content:center}
@@ -168,21 +162,8 @@
 .sc-contractor .cpd .wide{grid-column:1/-1}
 .sc-contractor .cpd dt{font-size:12px;line-height:16px;color:#7C8BA1}
 .sc-contractor .cpd dd{margin-top:4px;font-size:16px;line-height:22px;font-weight:600;color:#E2E8F0}
-.sc-contractor .cpch{margin-top:28px}
-.sc-contractor .cpch ol{margin-top:8px}
-.sc-contractor .cpch li{position:relative;display:grid;grid-template-columns:7px 150px 1fr;align-items:center;gap:14px;height:36px;font-size:14px;color:#94A3B8}
-.sc-contractor .cpch li i{width:7px;height:7px;border-radius:50%;background:#475569}
-.sc-contractor .cpch li:last-child i{background:#38BDF8}
-.sc-contractor .cpch li+li::before{content:"";position:absolute;inset-inline-start:3px;top:-12px;height:24px;width:1px;background:rgba(255,255,255,.12)}
-.sc-contractor .cpch li b{font-size:15px;font-weight:600;color:#E2E8F0}
-.sc-contractor .cpds{margin-top:26px}
-.sc-contractor .cpds button{display:flex;align-items:center;gap:12px;width:100%;min-height:44px;font-size:15px;font-weight:600;color:#7DD3FC;text-align:start}
-.sc-contractor .cpds button:hover{color:#E0F2FE}
-.sc-contractor .cpds small{margin-inline-start:auto;font-size:12px;font-weight:500;color:#64748B}
-.sc-contractor .cpc.doc{width:760px}
-.sc-contractor .cda{display:flex;gap:24px;margin-bottom:20px}
+.sc-contractor .cda{display:flex;gap:24px;margin-top:26px}
 .sc-contractor .cda a{display:flex;align-items:center;gap:8px;font-size:14px;line-height:24px;font-weight:600;color:#38BDF8}
 .sc-contractor .cda a:hover{color:#BAE6FD}
 .sc-contractor .cpc a:focus-visible,.sc-contractor .cpc button:focus-visible{outline:1px solid rgba(56,189,248,.7);outline-offset:2px}
-.sc-contractor .cdp{position:relative;display:block;width:100%;height:auto;border-radius:6px;font-family:Helvetica,Arial,sans-serif}
-@media (prefers-reduced-motion:reduce){.sc-contractor .cgb{transition:none}.sc-contractor main *,.sc-contractor .cmt,.sc-contractor .cp *{animation:none!important}}
+@media (prefers-reduced-motion:reduce){.sc-contractor .cgb{transition:none}.sc-contractor main *,.sc-contractor .cp *{animation:none!important}}

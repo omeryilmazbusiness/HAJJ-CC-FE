@@ -141,7 +141,7 @@ export function IssueDetail({ issue, siblings, backLabel, onOpen, onBack, onDeci
         <h1>{T(issue.title)}</h1>
         {block?.note && <p className="qwhy">{T(block.note)}</p>}
         <dl>{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
-          {firm && <div className="wide"><dt>{T(['Contractor', 'المقاول'])}</dt><dd>{T(firm.n)}<a href={`tel:${firm.ph.replace(/\s/g, '')}`}><Icon d={ICON.phone} size={16} /><bdi dir="ltr">{firm.ph}</bdi></a></dd></div>}
+          {firm && <div className="wide"><dt>{T(['Contractor', 'المقاول'])}</dt><dd>{firm.name}{firm.phone && <a href={`tel:${firm.phone.replace(/\s/g, '')}`}><Icon d={ICON.phone} size={16} /><bdi dir="ltr">{firm.phone}</bdi></a>}</dd></div>}
         </dl>
         {block && <Path issue={issue} />}
         <History issue={issue} />
