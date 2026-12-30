@@ -4,6 +4,7 @@ import { useAuth } from '../auth/AuthContext';
 import { LoadingPage } from '../components/RadarLoader';
 import type { Sector, ShellProps } from '../dc/types';
 import { useLocale } from '../i18n/LocaleContext';
+import { setWelcoming, welcomeDue } from '../renew';
 import { openSettings, settings } from '../shell/settings/store';
 import { Switch } from '../shell/Soft';
 
@@ -68,8 +69,9 @@ export function DashboardPage() {
   const [signingOut, setSigningOut] = useState(false);
   // Everybody has their own settings; they decide what opens first.
   const [first] = useState(() => { openSettings(user?.id ?? ''); return settings(); });
-  // The film and the quick start open after every sign-in, not after a reload.
-  const [welcome, setWelcome] = useState(signedIn && first.film);
+  // The film and the quick start open after every sign-in, not after a reload; unless the page had to be opened anew before they were seen.
+  const [welcome, setWelcome] = useState((signedIn || welcomeDue) && first.film);
+  useEffect(() => setWelcoming(welcome), [welcome]);
   const [view, setView] = useState<View>(first.screen);
   const [sector, setSector] = useState<Sector>(first.sector);
   const onNavigate = (target: string) => {

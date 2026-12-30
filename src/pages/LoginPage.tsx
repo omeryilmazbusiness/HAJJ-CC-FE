@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Check, Eye, EyeOff, Lock } from 'lucide-react';
 import { authApi, type SsoProvider } from '../auth/apiClient';
 import { opened } from '../auth/returned';
@@ -7,6 +7,7 @@ import { useAuth } from '../auth/AuthContext';
 import { AuthApiError, type AuthErrorCode } from '../auth/types';
 import { BrandHud } from '../components/BrandHud';
 import { useLocale } from '../i18n/LocaleContext';
+import { isMissingPart, renew } from '../renew';
 import { ForgotPassword } from './ForgotPassword';
 import { SSO_BUTTON, ssoFault as ssoFaultText } from './recoveryWords';
 
@@ -37,6 +38,14 @@ export function LoginPage() {
     let on = true;
     authApi.options().then((o) => { if (on) setSso(o.sso_provider); }, () => undefined);
     return () => { on = false; };
+  }, []);
+
+  // The film is fetched while the person types, so it is there right after the sign-in. If this page is older than the last publish, it shows here, before anything is typed.
+  const untouched = useRef(true);
+  useEffect(() => { if (identifier || password || submitting) untouched.current = false; }, [identifier, password, submitting]);
+  useEffect(() => {
+    const id = window.setTimeout(() => { import('../welcome/WelcomeScreen').catch((e: unknown) => { if (isMissingPart(e) && untouched.current) renew(e); }); }, 1000);
+    return () => window.clearTimeout(id);
   }, []);
 
   const leaveForSso = async () => {

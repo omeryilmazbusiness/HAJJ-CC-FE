@@ -1,6 +1,7 @@
 import { AuthProvider, useAuth } from './auth/AuthContext';
 import { opened } from './auth/returned';
 import { LoadingPage } from './components/RadarLoader';
+import { Safe } from './components/Safe';
 import { LocaleProvider, useLocale } from './i18n/LocaleContext';
 import { DashboardPage } from './pages/DashboardPage';
 import { LoginPage } from './pages/LoginPage';
@@ -29,9 +30,11 @@ function AppRouter() {
 export function App() {
   return (
     <LocaleProvider>
-      {opened.reset !== null ? <ResetPasswordPage token={opened.reset} /> : <AuthProvider>
-        <AppRouter />
-      </AuthProvider>}
+      <Safe>
+        {opened.reset !== null ? <ResetPasswordPage token={opened.reset} /> : <AuthProvider>
+          <AppRouter />
+        </AuthProvider>}
+      </Safe>
     </LocaleProvider>
   );
 }
