@@ -4,7 +4,7 @@ import { AiSetup, connected } from './AiSetup';
 import { Core, END, STRIKE } from './core';
 import { Dates } from './Dates';
 import { Dial } from './Dial';
-import { YEARS, type Draft, type Person } from './draft';
+import { yearsFrom, type Draft, type Person } from './draft';
 import { useGround, type Region } from './ground';
 import { logoOf } from './logo';
 import { modelName } from './models';
@@ -23,7 +23,7 @@ import { put } from '../screens/site/ui';
 import { ROLES } from '../shell/control/data';
 import { Rank } from '../shell/control/ControlPanel';
 import { GpmIcon } from '../shell/icons';
-import { refresh, season, wrongs, type Known } from '../shell/settings/company';
+import { refresh, season, useCompany, wrongs, type Known } from '../shell/settings/company';
 import { HERO } from './film';
 import type { Scenes, View } from './scenes';
 import { daysTo, hijriDay, type Text } from './words';
@@ -89,6 +89,7 @@ export function QuickStart({ w, emblem, scenes, still, known, planned, draft: d,
   }, [scenes, ar]);
 
   const wrong = wrongs(d), bad = { en: wrong.en ? T('Write the company name.', 'اكتب اسم الشركة.') : '', cr: wrong.cr ? T('The registration number has 10 digits.', 'رقم السجل التجاري من ١٠ أرقام.') : '', vat: wrong.vat ? T('A VAT number has 15 digits and starts and ends with 3.', 'الرقم الضريبي من ١٥ رقمًا يبدأ وينتهي بالرقم ٣.') : '' };
+  const { first } = useCompany();
   const blocked = id === 'company' ? known !== 'ready' || !!(bad.en || bad.cr || bad.vat) : id === 'season' && wrong.to;
   const go = (to: number) => { say(to < step ? 'back' : 'next'); setBack(to < step); setTried(false); setOpen(false); setLand(null); setTrouble(''); setStep(to); };
   const prev = () => { if (step) go(step - 1); else onHome(); };
@@ -153,7 +154,7 @@ export function QuickStart({ w, emblem, scenes, still, known, planned, draft: d,
       <h1>{T('Which season are you preparing?', 'أي موسم تستعد له؟')}</h1>
       <p className="sub">{T('The countdown and every deadline are worked out from these dates.', 'يُحسب العد التنازلي وكل المواعيد النهائية من هذه التواريخ.')}</p>
       <div className="qs-body">
-        <Line label={T('Hajj', 'الحج')}>{planned ? <div className="qs-date"><span className="qs-day">{N(d.year)} {T('AH', 'هـ')}{T(', ', '، ')}{N(d.year + 579)}</span></div> : <div className="qs-seg">{YEARS.map((y) => <button type="button" key={y} aria-pressed={d.year === y} onClick={() => set({ year: y, ...season(y) })}>{N(y)} {T('AH', 'هـ')}{T(', ', '، ')}{N(y === 1448 ? 2027 : 2028)}</button>)}</div>}</Line>
+        <Line label={T('Hajj', 'الحج')}>{planned ? <div className="qs-date"><span className="qs-day">{N(d.year)} {T('AH', 'هـ')}{T(', ', '، ')}{N(d.year + 579)}</span></div> : <div className="qs-seg">{yearsFrom(first).map((y) => <button type="button" key={y} aria-pressed={d.year === y} onClick={() => set({ year: y, ...season(y) })}>{N(y)} {T('AH', 'هـ')}{T(', ', '، ')}{N(y === 1448 ? 2027 : 2028)}</button>)}</div>}</Line>
         <Dates w={w} from={d.from} to={d.to} arafat={day} onChange={set} />
         {wrong.to && <p className="qs-err" role="alert">{T('The last day is before the first day.', 'آخر يوم يسبق أول يوم.')}</p>}
         <Line label={T('Day of Arafat', 'يوم عرفة')}><div className="qs-date"><span className="qs-day">{date(day)}</span></div></Line>

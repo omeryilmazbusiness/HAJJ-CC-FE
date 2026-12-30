@@ -21,6 +21,9 @@ export async function createUser(u: { name: string; phone: string; email: string
   return create('/api/v1/users', { full_name: u.name, phone: u.phone, ...(u.email ? { email: u.email } : {}), assignments: [await workOf(u.work)] });
 }
 
+/** A new password in place of a forgotten one. It is shown this once, every device of the person is signed out, and it has to be changed at the next sign-in. */
+export const newPassword = async (id: string) => (await act('/api/v1/users/{id}/password-reset', { id })).temporary_password;
+
 /** What the form has changed of a person. Each part can be sent again, so after a lost connection saving once more completes it. */
 export async function changeUser({ id, name }: { id: string; name: string }, c: { about?: { name: string; phone: string; email: string }; work?: Work; active?: boolean }): Promise<Partial<{ name: string; phone: string; email: string }>> {
   let said = {};

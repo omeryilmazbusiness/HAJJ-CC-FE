@@ -69,6 +69,20 @@ test('access is switched off and on again', async () => {
   assert.equal(await active(), 200);
 });
 
+test('somebody who forgot the password gets a new one, shown once', async () => {
+  const before = await signIn(api, 'more', 'sara@more.example.com', person.password);
+  await open('Sara Amin Saleh'); await field('Full name').fill('Sara A. Saleh');
+  await button('New password').click(); await panel().getByRole('alertdialog').getByText('A new password for Sara Amin Saleh?').waitFor(); await button('Not now').click(); assert.equal(await sql(`SELECT count(*) FROM audit_log WHERE entity_id = '${person.id}' AND action LIKE '%password%'`), '0');
+  await ui.page.route('**/password-reset', (r) => r.abort(), { times: 1 }); await button('New password').click(); await button('Make it').click(); await alert('No connection'); await button('Make it').click();
+  const next = await panel().locator('.cp-pass b').textContent(); assert.ok(next.length > 9 && next !== person.password);
+  // The old password and the sessions made with it are gone; the new one has to be changed first.
+  const login = async (password) => call(api, 'POST', '/api/v1/auth/login', { tenant: 'more', body: { identifier: 'sara@more.example.com', password } });
+  assert.equal((await login(person.password)).status, 401); assert.equal((await call(api, 'GET', '/api/v1/me', { token: before, tenant: 'more' })).status, 401);
+  assert.equal((await login(next)).body.password_change_required, true); person.password = next;
+  // The form is as it was left.
+  await button('Done').click(); assert.equal(await field('Full name').inputValue(), 'Sara A. Saleh'); assert.equal(await panel().getByText(next).count(), 0); await button('Back').click();
+});
+
 test('somebody with several places is left alone', async () => {
   const mina = await sql(`SELECT s.id FROM sectors s JOIN tenants t ON t.id = s.tenant_id WHERE t.slug = 'more' AND s.code = 'MNA'`), roles = (await get('roles')).items;
   await call(api, 'POST', `/api/v1/users/${person.id}/assignments`, { ...as(gpm), body: { role_id: roles.find((r) => r.name === 'Sector GM').id, scope_id: mina } });

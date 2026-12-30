@@ -11,5 +11,6 @@ export interface Person {
   spot: { sector: number; camp: number };
 }
 export interface Draft extends Company { people: Person[]; ai: Ai }
-export const YEARS = [1448, 1449];
+/** The seasons that can be prepared: the first one that is not closed, and the next. */
+export const yearsFrom = (first: number) => [first, first + 1];
 export const NO_AI: Ai = { provider: PROVIDERS[0].id, model: PROVIDERS[0].models[0].id, key: '' };

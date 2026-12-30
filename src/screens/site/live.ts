@@ -1,11 +1,12 @@
 /** The tents of the backend for the maps: read when a screen with a map opens, and again after every change. */
 import { useSyncExternalStore } from 'react';
 import { SECTOR_CODE, useOf } from '../../api/places';
+import { Refusal, explain } from '../../api/problems';
 import { readSite, type Site } from '../../api/world';
 import { onChanged } from '../../shell/control/ask';
 import { SECTORS, TEMPLATES, TENTS, campBy, refit, showTents, surveyed, type Kind, type Plan, type Template, type Tent } from './data';
 
-export interface SiteState { state: 'loading' | 'ready' | 'failed'; /** Changes when the maps have to be drawn again. */ version: number }
+export interface SiteState { state: 'loading' | 'ready' | 'failed'; /** Why there is nothing to show, when the backend has said it. */ why?: readonly [string, string]; /** Changes when the maps have to be drawn again. */ version: number }
 
 /** The plan that a tent is drawn with: its own, or that of another one of the same use and, if there is one, the same size. */
 function planOf(model: string, sector: number, kind: Kind, w: number, l: number): Template {
@@ -48,7 +49,11 @@ async function ask(): Promise<void> {
     // The opening film may have started meanwhile: then the maps change when a screen asks for them.
     plans = plansOf(site);
     if (listeners.size) show(tentsOf(site)); else held = tentsOf(site);
-  } catch { if (!held) tell('failed'); }
+  } catch (e) {
+    // No open season: what is on the maps is no longer worked on.
+    const none = e instanceof Refusal; if (none) { held = undefined; said = ''; }
+    if (!held) { now = { state: 'failed', version: now.version, ...(none && { why: explain(e) }) }; listeners.forEach((f) => f()); }
+  }
 }
 export const refresh = (): Promise<void> => (asking ??= ask().finally(() => { asking = undefined; }));
 export const retry = () => { tell('loading'); void refresh(); };

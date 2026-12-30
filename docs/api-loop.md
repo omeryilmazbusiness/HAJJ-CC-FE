@@ -90,6 +90,8 @@ place each of them belongs to. A wrong one is deleted and added again.
 | 8 | Who holds each part of a tent | tent, Contractors | `PUT /tents/{id}` | Contractor and state of the handover for each part | steps 1 to 3 done; the try on the live system is open |
 | 9 | Agreement of a contractor | contractors, Agreements | `PATCH /contractors/{id}/contracts/{contractId}` | Everything on the form | steps 1 to 3 done; the try on the live system is open |
 | 10 | Announcement | control panel | `PATCH /announcements/{id}` | Text, priority and last day of a draft. The place stays; a published one cannot be changed | steps 1 to 3 done; the try on the live system is open |
+| 11 | New password for a person | control panel, form of a person | `POST /users/{id}/password-reset` | Shown once. The old one stops working, every device is signed out, and it has to be changed at the next sign-in. "Forgot password?" on the sign-in page needs a way to send messages, which the backend does not have yet | steps 1 to 3 done; the try on the live system is open |
+| 12 | Start and close a season | settings, Company and season | `POST /seasons/{id}/activate`, `/close` | Neither can be taken back, so closing asks for the year. The next season is prepared by hand and begins without camps | steps 1 to 3 done; the live season is not touched, that is for the GPM |
 
 ## Delete
 

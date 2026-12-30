@@ -63,6 +63,20 @@ test('the settings change the same record and wait for a complete value', async 
   await page.locator('.cp-set').getByLabel('First day').fill('2027-04-10'); await page.waitForFunction(() => document.querySelector('.cp-set .st-note.ok')); assert.equal((await ask(gpm, 'GET', 'seasons')).items[0].starts_on, '2027-04-10');
 });
 
+test('the season is started and closed for good, and the next one prepared', async () => {
+  const set = page.locator('.cp-set'), all = async () => (await ask(gpm, 'GET', 'seasons')).items.sort((a, b) => a.year - b.year).map((s) => `${s.year} ${s.status}`);
+  await button('Start the season').click(); await set.getByRole('alertdialog').getByText('Start the season 1448 AH now?').waitFor(); await button('Not now').click(); assert.deepEqual(await all(), ['2027 planned']);
+  await button('Start the season').click(); await button('Start it').click(); await button('Close the season').waitFor(); assert.deepEqual(await all(), ['2027 active']); await set.getByText('Started', { exact: true }).waitFor();
+  await button('Close the season').click(); assert.equal(await button('Close it').isDisabled(), true); await set.getByLabel('Type 1448 to confirm').fill('١٤٤٧'); assert.equal(await button('Close it').isDisabled(), true); await shot('start-close');
+  await set.getByLabel('Type 1448 to confirm').fill('١٤٤٨'); await button('Close it').click(); await button('Prepare the season 1449 AH').waitFor(); assert.deepEqual(await all(), ['2027 closed']);
+  // The form saves by itself, but a season is only prepared when somebody asks for it.
+  await set.getByLabel('City').fill('Mina'); await page.waitForFunction(() => document.querySelector('.cp-set .st-note.ok')); assert.deepEqual([(await ask(gpm, 'GET', 'company')).city, await all()], ['Mina', ['2027 closed']]);
+  // Meanwhile the maps say why they are empty.
+  const maps = await openAs(web, gpm); await maps.page.locator('.gh-nav').getByRole('link', { name: 'Tents' }).click(); await maps.page.getByRole('alert').getByText('There is no open season').waitFor(); await maps.close();
+  await button('Prepare the season 1449 AH').click(); await button('Prepare it').click(); await button('Start the season').waitFor(); assert.deepEqual(await all(), ['2027 closed', '2028 planned']); await set.getByText('1449 AH').first().waitFor();
+  const refused = await call(api, 'POST', `/api/v1/seasons/${(await ask(gpm, 'GET', 'seasons')).items.find((s) => s.year === 2028).id}/activate`, { token: c.junior.token, tenant: 'start' }); assert.equal(refused.status, 403);
+});
+
 test('somebody who may not manage the company can read it but not change it', async () => {
   const body = await ask(c.junior, 'GET', 'company'); assert.equal(body.name, 'Start Tents'); const { updated_at: _, ...same } = body;
   assert.equal((await call(api, 'PUT', '/api/v1/company', { token: c.junior.token, tenant: 'start', body: same })).status, 403); assert.deepEqual(ui.errors, []);

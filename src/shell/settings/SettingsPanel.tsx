@@ -6,7 +6,8 @@ import { AuthApiError } from '../../auth/types';
 import { useLocale } from '../../i18n/LocaleContext';
 import { isStrongPassword } from '../../pages/PasswordChangePage';
 import { dialCodes } from '../../welcome/Dial';
-import { NO_AI, YEARS } from '../../welcome/draft';
+import { latin } from '../../welcome/words';
+import { NO_AI, yearsFrom } from '../../welcome/draft';
 import { PROVIDERS, modelName, providerOf } from '../../welcome/models';
 import { GpmIcon, type IconName } from '../icons';
 import { Soft } from '../Soft';
@@ -14,6 +15,7 @@ import type { HeaderScreen } from '../GpmHeader';
 import { CodeGuide } from './CodeGuide';
 import { Support } from './Support';
 import { season, useCompanyForm, wrongs } from './company';
+import { SeasonActs } from './SeasonActs';
 import { change, keyOfAi, reset, setKeyOfAi, useSettings } from './store';
 import '../control/controlPanel.css';
 import './settings.css';
@@ -41,7 +43,6 @@ const CHANNELS: Choice<string>[] = [{ k: 'app', n: ['App', 'التطبيق'] }, 
 const PRIOS: Choice<string>[] = [{ k: 'Critical', n: ['Critical', 'حرجة'], c: '#FB7185' }, { k: 'High', n: ['High', 'عالية'], c: '#F59E0B' }, { k: 'Medium', n: ['Medium', 'متوسطة'], c: '#7DD3FC' }, { k: 'Low', n: ['Low', 'منخفضة'], c: '#A9BBCD' }];
 const tint = (c?: string) => ({ '--c': c }) as CSSProperties;
 const arDigits = (s: string) => s.replace(/\d/g, (x) => '٠١٢٣٤٥٦٧٨٩'[Number(x)]);
-const latin = (s: string) => s.replace(/[٠-٩]/g, (x) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(x)));
 
 /** The middle of a picture as a small square. */
 async function shrink(file: File): Promise<string> {
@@ -78,7 +79,7 @@ export function SettingsPanel({ open, active, onClose, onWelcome, signingOut, on
   }, [open]);
 
   // The company, the season and the time limits are the same record that the quick start fills in.
-  const { state: known, form: setup, set, said, planned } = useCompanyForm(), wrong = wrongs(setup), ai = s.ai ?? NO_AI;
+  const { state: known, form: setup, set, said, planned, active: started, over } = useCompanyForm(), wrong = wrongs(setup), ai = s.ai ?? NO_AI;
   const codes = useMemo(() => (section === 'company' ? dialCodes(ar) : []), [section, ar]);
   const name = user?.full_name || words.dashboard.accountLabel;
   const initials = name.split(/\s+/).map((w) => w[0]).slice(0, 2).join(ar ? ' ' : '').toUpperCase();
@@ -160,8 +161,10 @@ export function SettingsPanel({ open, active, onClose, onWelcome, signingOut, on
         Input('city', T('City', 'المدينة'), setup.city, (city) => set({ city })),
         Pick('dial', T('Country code', 'رمز الدولة'), codes.map((c) => ({ k: c.iso, n: [c.name, c.name], sub: c.code })), setup.iso, (k) => set({ iso: k }), codes.filter((c) => c.iso === setup.iso).map((c) => `${c.name}  \u2066${c.code}\u2069`)[0]),
         Input('phone', T('Phone', 'الهاتف'), setup.phone, (v) => set({ phone: latin(v).replace(/[^\d ]/g, '') }), { ltr: true, type: 'tel' }))}
-      {Block(T('Hajj season', 'موسم الحج'), planned ? Fact(T('Year', 'السنة'), T(`${setup.year} AH`, `${D(setup.year)} هـ`)) : Seg(T('Year', 'السنة'), YEARS.map((y) => ({ k: y, n: [`${y} AH`, `${arDigits(String(y))} هـ`] as Text })), setup.year, (year) => set({ year, ...season(year) })),
-        Input('from', T('First day', 'أول يوم'), setup.from, (v) => v && set({ from: v, ...(v > setup.to ? { to: v } : {}) }), { type: 'date', ltr: true }), Input('to', T('Last day', 'آخر يوم'), setup.to, (v) => v && set({ to: v }), { type: 'date', ltr: true, wrong: setup.to < setup.from ? T('It is before the first day', 'يسبق أول يوم') : '' }))}
+      {Block(T('Hajj season', 'موسم الحج'), planned || over ? Fact(T('Year', 'السنة'), T(`${setup.year} AH`, `${D(setup.year)} هـ`)) : Seg(T('Year', 'السنة'), yearsFrom(setup.year).map((y) => ({ k: y, n: [`${y} AH`, `${arDigits(String(y))} هـ`] as Text })), setup.year, (year) => set({ year, ...season(year) })),
+        planned && Fact(T('Status', 'الحالة'), started ? T('Started', 'بدأ') : T('Planned', 'مخطط')), !over &&
+        Input('from', T('First day', 'أول يوم'), setup.from, (v) => v && set({ from: v, ...(v > setup.to ? { to: v } : {}) }), { type: 'date', ltr: true }), !over && Input('to', T('Last day', 'آخر يوم'), setup.to, (v) => v && set({ to: v }), { type: 'date', ltr: true, wrong: setup.to < setup.from ? T('It is before the first day', 'يسبق أول يوم') : '' }),
+        (planned || over) && <SeasonActs key="season" T={T} year={setup.year} stage={over ? 'over' : started ? 'active' : 'planned'} form={setup} />)}
       {Kept(T('Kept for the whole company. The quick start uses the same details.', 'تُحفظ للشركة كلها، وتستخدم البداية السريعة البيانات نفسها.'))}
     </>,
     times: () => <>

@@ -134,3 +134,6 @@ header.gph .cp-set .su-count{padding-top:8px;font-size:13px;line-height:18px;tex
 header.gph .su-done{padding-top:110px;text-align:center}
 header.gph .su-done>span{display:inline-flex;align-items:center;justify-content:center;width:112px;height:112px;border-radius:50%;background:radial-gradient(circle,rgba(52,211,153,.34),transparent 70%);color:#6EE7B7}
 header.gph .cp-set .su-done p{padding:6px 0 14px;color:#CFDAE7}
+header.gph .cp-set .cp-ask{padding-top:14px}
+header.gph .st-sure{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:14px;font-size:15px;color:var(--mut)}
+header.gph .cp-set .st-sure input{width:96px;height:44px;border-bottom:1px solid rgba(251,113,133,.6);font-size:20px;font-weight:600;letter-spacing:.12em;text-align:center;color:#F8FAFC}

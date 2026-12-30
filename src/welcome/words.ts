@@ -7,3 +7,6 @@ export function hijriDay(year: number, month: number, day: number): Date {
 }
 export const iso = (d: Date) => d.toISOString().slice(0, 10);
 export const daysTo = (d: Date) => Math.max(0, Math.ceil((d.getTime() - Date.now()) / 864e5));
+
+/** Digits typed on an Arabic keyboard, as the backend wants them. */
+export const latin = (s: string) => s.replace(/[٠-٩]/g, (x) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(x)));
