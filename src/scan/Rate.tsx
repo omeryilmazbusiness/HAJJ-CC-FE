@@ -1,5 +1,5 @@
 /** A pilgrim rates the stay: one tap on a face, and who is not satisfied can tap what should be better. */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { GpmIcon } from '../shell/icons';
 import { ratedToday, ratingOf, reason, Refused, type Place, type Rating, type Scan } from './data';
 import { FACES, REASONS, SATISFIED, type Reason } from './rating';
@@ -38,7 +38,7 @@ export function Rate({ scan, first, onDone }: { scan: Scan; /** The face that wa
   return (
     <main className="sq-rate">
       <Faces score={now.score} onPick={(score) => change({ score, reasons: score < SATISFIED ? now.reasons : [] })} />
-      <div role="status">{!low && <span className="sq-disc ok" style={{ color: FACES[now.score - 1].col }}><GpmIcon name={FACES[now.score - 1].icon} size={112} /></span>}<h1 ref={title} tabIndex={-1}>{said && !kept ? T('Not sent', 'لم يُرسل') : kept ? T('Thank you', 'شكرًا لك') : T('Sending', 'جارٍ الإرسال')}</h1>{said && <small>{X(said)}</small>}</div>
+      <div role="status">{!low && <span className="sq-disc ok" style={{ '--c': FACES[now.score - 1].col } as CSSProperties}><GpmIcon name={FACES[now.score - 1].icon} size={112} /></span>}<h1 ref={title} tabIndex={-1}>{said && !kept ? T('Not sent', 'لم يُرسل') : kept ? T('Thank you', 'شكرًا لك') : T('Sending', 'جارٍ الإرسال')}</h1>{said && <small>{X(said)}</small>}</div>
       {low && (
         <>
           <h2>{T('What should be better?', 'ما الذي نحسّنه؟')}</h2>
