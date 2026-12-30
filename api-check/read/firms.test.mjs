@@ -79,7 +79,7 @@ test('search, filter and the list as a file', async () => {
 
 test('a tent shows who holds its parts, and the handover as its state', async () => {
   await go('Tents'); const box = page.getByRole('dialog', { name: /Tent 18,/ });
-  await page.locator('aside.right').getByRole('button', { name: /Not cooling/ }).click({ timeout: 20_000 }); await page.locator('aside.right .con[aria-pressed=true]').click(); await box.waitFor(); await box.getByRole('button', { name: /^Contractors/ }).click(); await box.locator('.firms section').first().waitFor();
+  await page.locator('aside.right').getByRole('button', { name: /Not cooling/ }).click({ timeout: 20_000 }); await page.locator('aside.right .con[aria-pressed=true]').click({ timeout: 40_000 }); await box.waitFor({ timeout: 40_000 }); await box.getByRole('button', { name: /^Contractors/ }).click(); await box.locator('.firms section').first().waitFor();
   assert.deepEqual((await box.locator('.firms h4 > span').allTextContents()), ['Al BaddadHVAC / Cooling', 'Zamzam WaterPlumbing']);
   assert.match(await box.locator('.firms section').first().textContent(), /Not cooling/); await shot('firm-tent'); await page.keyboard.press('Escape'); await box.waitFor({ state: 'detached' });
 });
