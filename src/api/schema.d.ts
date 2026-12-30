@@ -2394,6 +2394,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/q/{token}/challenge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Get the proof of work for one report session
+         * @description Public capability. Slows programs down without any outside service. The
+         *     challenge is a body, a dot and a signature; the last byte of the body (base64url) says how
+         *     many zero bits are asked for. For each part `i` from 0 to 7 find a nonce of
+         *     eight lowercase hex digits so that SHA-256 of the body, a dot, i and the nonce starts
+         *     with that many zero bits. The more challenges a label or an address asks
+         *     for, the harder they get. One counts once, for ten minutes, for this label.
+         */
+        get: operations["getPublicQRChallenge"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/q/{token}/session": {
         parameters: {
             query?: never;
@@ -2407,10 +2434,10 @@ export interface paths {
         put?: never;
         /**
          * Open a one-time anonymous QR report session
-         * @description Public capability. Verifies Cloudflare Turnstile, enforces ACTIVE/STRICT/REVOKED,
+         * @description Public capability. Checks the proof of work, enforces ACTIVE/STRICT/REVOKED,
          *     and issues a short-lived one-time `session_token` (also `qr_session` HttpOnly cookie).
          *     STRICT requires `strict_code`. Errors: `qr_label_not_found`, `qms_qr_revoked`,
-         *     `qms_qr_not_reportable`, `qms_turnstile_failed`, `qms_strict_challenge_failed`,
+         *     `qms_qr_not_reportable`, `qms_proof_failed`, `qms_strict_challenge_failed`,
          *     `qms_public_rate_limited`.
          */
         post: operations["openPublicQRSession"];
@@ -5249,8 +5276,9 @@ export interface components {
             upload_path?: string;
             /** @example /q/TOKEN/issues */
             submit_path?: string;
-            /** @description Present while the bot check is on: solve this Cloudflare Turnstile widget and send its token when opening the session. */
-            turnstile_site_key?: string;
+        };
+        PublicQRChallenge: {
+            challenge: string;
         };
         PublicQRSession: {
             session_token: string;
@@ -11425,6 +11453,38 @@ export interface operations {
             429: components["responses"]["RateLimited"];
         };
     };
+    getPublicQRChallenge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The challenge. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicQRChallenge"];
+                };
+            };
+            /** @description `qr_label_not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+        };
+    };
     openPublicQRSession: {
         parameters: {
             query?: never;
@@ -11437,7 +11497,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    turnstile_token: string;
+                    /** @description The challenge, a dot, and the eight nonces one after the other. Counts once. */
+                    proof: string;
                     /** @description Required when access_status is strict. */
                     strict_code?: string;
                 };
@@ -11453,7 +11514,7 @@ export interface operations {
                     "application/json": components["schemas"]["PublicQRSession"];
                 };
             };
-            /** @description `qms_turnstile_failed`, `qms_strict_challenge_failed`, or `qms_qr_not_reportable`. */
+            /** @description `qms_proof_failed`, `qms_strict_challenge_failed`, or `qms_qr_not_reportable`. */
             400: {
                 headers: {
                     [name: string]: unknown;

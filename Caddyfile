@@ -9,12 +9,6 @@
 	root * /srv
 	encode zstd gzip
 
-	# The bot check of the page behind a QR sticker; the dashboard loads nothing from Cloudflare.
-	map {http.request.orig_uri.path} {bot_check} {
-		~^/q/ https://challenges.cloudflare.com
-		default ""
-	}
-
 	header {
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		X-Content-Type-Options "nosniff"
@@ -22,7 +16,7 @@
 		Referrer-Policy "strict-origin-when-cross-origin"
 		Permissions-Policy "camera=(self), microphone=(), geolocation=()"
 		Cross-Origin-Opener-Policy "same-origin"
-		Content-Security-Policy "default-src 'self'; script-src 'self' {bot_check}; frame-src 'self' {bot_check}; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: {$MEDIA_ORIGIN}; media-src 'self' blob: {$MEDIA_ORIGIN}; connect-src 'self' {$API_ORIGIN} {$MEDIA_ORIGIN}; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'"
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: {$MEDIA_ORIGIN}; media-src 'self' blob: {$MEDIA_ORIGIN}; connect-src 'self' {$API_ORIGIN} {$MEDIA_ORIGIN}; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'"
 		-Server
 	}
 
