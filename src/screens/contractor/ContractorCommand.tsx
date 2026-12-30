@@ -1,6 +1,7 @@
 /** The contractors: who they are, where they work, and their contracts and papers. */
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { PART_NAME } from '../site/contractors';
+import { Acts, AgreementForm, PaperForm, type Contract } from './Paperwork';
 import './contractor.css';
 import { Stage } from '../../dc/Stage';
 import type { ShellProps } from '../../dc/types';
@@ -40,31 +41,32 @@ function standing(c: Firm): { t: Text; c: string } {
 }
 
 interface Fact { name: string; value: ReactNode; wide?: boolean }
-interface Pop { kind: string; col: string; id?: string; title: string; state?: { t: string; c: string }; facts: Fact[]; links?: ReactNode }
+interface Pop { kind: string; col: string; id?: string; title: string; state?: { t: string; c: string }; facts: Fact[]; links?: ReactNode; /** What can be done with it. */ acts?: ReactNode; /** Something is typed in here, so a press beside it does not close it. */ form?: boolean }
 interface Row { key: string; title: string; state: { t: string; c: string }; end: string; late?: boolean; pop: Pop }
 interface List { t: string; c: string; rows: Row[] }
 
 /** Detail popup, same look as the Tasks screen. Closes on Escape, backdrop or X, and gives focus back. */
 function DetailPopup({ pop, close, onClose }: { pop: Pop; close: string; onClose: () => void }) {
   const box = useRef<HTMLDivElement>(null);
-  useEffect(() => { const from = document.activeElement as HTMLElement | null; box.current?.focus(); return () => from?.focus?.(); }, []);
+  useEffect(() => { const from = document.activeElement as HTMLElement | null; if (!box.current?.contains(from)) box.current?.focus(); return () => from?.focus?.(); }, []);
   const onKey = (e: KeyboardEvent) => {
     if (e.key === 'Escape') onClose();
     if (e.key !== 'Tab') return;
-    const f = [...box.current!.querySelectorAll<HTMLElement>('button,a[href]')], i = f.indexOf(document.activeElement as HTMLElement);
+    const f = [...box.current!.querySelectorAll<HTMLElement>('button,a[href],input:not([hidden]),select,textarea')].filter((x) => !x.matches(':disabled')), i = f.indexOf(document.activeElement as HTMLElement);
     e.preventDefault();
     f[(i + (e.shiftKey ? (i < 0 ? 0 : -1) : 1) + f.length) % f.length].focus();
   };
   return (
     <div className="cp" style={tint(pop.col)} onKeyDown={onKey}>
-      <div className="cpbd" onClick={onClose} />
+      <div className="cpbd" onClick={pop.form ? undefined : onClose} />
       <div className="cpc" ref={box} role="dialog" aria-modal="true" aria-label={pop.title} tabIndex={-1}>
         <i className="cpg" />
         <div className="cph"><span className="cpk"><i />{pop.kind}</span>{pop.id && <span className="cpid">{pop.id}</span>}<button type="button" className="cpx" aria-label={close} onClick={onClose}><Icon d="M6 6l12 12M18 6L6 18" /></button></div>
         <h2 className="cpn">{pop.title}</h2>
         {pop.state && <Dot {...pop.state} />}
-        <dl className="cpd">{pop.facts.map((f) => <div key={f.name} className={f.wide ? 'wide' : ''}><dt>{f.name}</dt><dd>{f.value}</dd></div>)}</dl>
+        {pop.facts.length > 0 && <dl className="cpd">{pop.facts.map((f) => <div key={f.name} className={f.wide ? 'wide' : ''}><dt>{f.name}</dt><dd>{f.value}</dd></div>)}</dl>}
         {pop.links}
+        {pop.acts}
       </div>
     </div>
   );
@@ -104,24 +106,28 @@ function overview(w: Words, d: Details, issues: readonly Issue[]): List[] {
   ];
 }
 
-function agreements(w: Words, d: Details): List[] {
+interface Change { firm: string; close: () => void; agreement: (of?: Contract) => void }
+
+function agreements(w: Words, d: Details, { firm, close, agreement }: Change): List[] {
   const { W } = w;
   const row = (c: Details['contracts'][number]): Row => ({
     key: c.id, title: c.title, state: { t: `${w.T(CONTRACT[c.status].t)} · ${w.date(c.ends_on)}`, c: CONTRACT[c.status].c }, end: c.value_amount ? w.sum(c.value_amount, c.currency) : '',
     pop: { kind: W('Agreement', 'اتفاقية'), col: CONTRACT[c.status].c, id: c.contract_no, title: c.title, state: { t: w.T(CONTRACT[c.status].t), c: CONTRACT[c.status].c },
-      facts: [{ name: W('Value', 'القيمة'), value: c.value_amount ? w.sum(c.value_amount, c.currency) : W('Not entered', 'غير مدخلة') }, { name: W('Number', 'الرقم'), value: <bdi>{c.contract_no}</bdi> }, { name: W('Start', 'البداية'), value: w.date(c.starts_on) }, { name: W('End', 'النهاية'), value: w.date(c.ends_on) }, ...(c.scope_summary ? [{ name: W('Scope', 'النطاق'), value: c.scope_summary, wide: true }] : [])] },
+      facts: [{ name: W('Value', 'القيمة'), value: c.value_amount ? w.sum(c.value_amount, c.currency) : W('Not entered', 'غير مدخلة') }, { name: W('Number', 'الرقم'), value: <bdi>{c.contract_no}</bdi> }, { name: W('Start', 'البداية'), value: w.date(c.starts_on) }, { name: W('End', 'النهاية'), value: w.date(c.ends_on) }, ...(c.scope_summary ? [{ name: W('Scope', 'النطاق'), value: c.scope_summary, wide: true }] : [])],
+      acts: <Acts key={c.id} firm={firm} contract={c} W={W} onEdit={() => agreement(c)} onDone={close} /> },
   });
   const of = (...s: string[]) => d.contracts.filter((c) => s.includes(c.status)).map(row);
   return [{ t: W('Active', 'النشطة'), c: CYAN, rows: of('active') }, { t: W('Previous', 'السابقة'), c: GRAY, rows: of('expired', 'terminated') }, { t: W('Drafts', 'المسودات'), c: AMBER, rows: of('draft') }];
 }
 
-function documents(w: Words, d: Details): List[] {
+function documents(w: Words, d: Details, { firm, close }: Change): List[] {
   const { W } = w;
   const row = (p: Details['papers'][number]): Row => {
     const state = validity(w, p.expires_on);
     return { key: p.id, title: p.title, state, end: '', pop: {
       kind: W('Document', 'مستند'), col: CYAN, title: p.title, state, facts: [{ name: W('Kind', 'النوع'), value: w.T(PAPER[p.kind]) }, { name: W('Added', 'تاريخ الإضافة'), value: w.date(p.created_at) }],
       links: p.url ? <div className="cda"><a href={p.url} target="_blank" rel="noopener noreferrer"><Icon d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1h5" size={16} />{W('Open the document', 'فتح المستند')}</a></div> : <p className="cem">{W('The file is not in the storage.', 'الملف غير موجود في التخزين.')}</p>,
+      acts: <Acts key={p.id} firm={firm} paper={p} W={W} onDone={close} />,
     } };
   };
   const of = (...k: string[]) => d.papers.filter((p) => k.includes(p.kind)).sort((a, b) => (a.expires_on ?? '9').localeCompare(b.expires_on ?? '9')).map(row);
@@ -155,7 +161,7 @@ function Lists({ lists, even, open, w }: { lists: List[]; even: boolean; open: (
   );
 }
 
-function Profile({ c, w, open }: { c: Firm; w: Words; open: (p: Pop) => void }) {
+function Profile({ c, w, open, close }: { c: Firm; w: Words; open: (p: Pop) => void; close: () => void }) {
   const { W, n } = w, [tab, setTab] = useState('overview'), { data, failed, retry } = useDetails(c.id), all = useIssues(), p = c.profile, at = standing(c), group = GROUPS[c.group];
   const issues = useMemo(() => all.filter((x) => x.contractor?.id === c.id && isOpen(x)).sort((a, b) => a.reported - b.reported), [all, c.id]);
   const tel = p.contact_phone.replace(/[^+\d]/g, ''), none = W('Not entered', 'غير مدخل'), hours = c.avg_resolution_hours;
@@ -166,7 +172,10 @@ function Profile({ c, w, open }: { c: Firm; w: Words; open: (p: Pop) => void }) 
     { l: W('Average time to solve', 'متوسط وقت الحل'), v: hours === null ? '–' : n(Math.round(hours < 48 ? hours * 10 : (hours / 24) * 10) / 10), u: hours === null ? '' : hours < 48 ? W('h', 'س') : W('d', 'ي') },
   ] : tab === 'agreements' ? [{ l: W('Active agreements', 'الاتفاقيات النشطة'), v: n(live.length) }, ...money.map((currency) => ({ l: W('Active value', 'قيمة الاتفاقيات النشطة'), v: n(live.filter((x) => x.currency === currency).reduce((s, x) => s + x.value_amount, 0)), u: currency }))]
     : tab === 'documents' ? [{ l: W('Documents', 'المستندات'), v: n(data?.papers.length ?? 0) }, { l: W('Expired or due within 30 days', 'منتهية أو تنتهي خلال ٣٠ يومًا'), v: n(c.papers_due), c: c.papers_due ? AMBER : undefined }] : [];
-  const lists = !data ? [] : tab === 'overview' ? overview(w, data, issues) : tab === 'agreements' ? agreements(w, data) : tab === 'documents' ? documents(w, data) : [];
+  const form = { col: CYAN, facts: [], form: true }, change: Change = { firm: c.id, close,
+    agreement: (of) => open({ ...form, kind: W('Agreement', 'اتفاقية'), id: of?.contract_no, title: of ? W('Edit agreement', 'تعديل الاتفاقية') : W('New agreement', 'اتفاقية جديدة'), acts: <AgreementForm firm={c.id} of={of} W={W} onDone={close} /> }) };
+  const paper = () => open({ ...form, kind: W('Document', 'مستند'), title: W('New document', 'مستند جديد'), acts: <PaperForm firm={c.id} kinds={PAPER} W={W} onDone={close} /> });
+  const lists = !data ? [] : tab === 'overview' ? overview(w, data, issues) : tab === 'agreements' ? agreements(w, data, change) : tab === 'documents' ? documents(w, data, change) : [];
   const phone = p.contact_phone && <a href={`tel:${tel}`} dir="ltr">{p.contact_phone}</a>, mail = p.contact_email && <a href={`mailto:${p.contact_email}`} dir="ltr">{p.contact_email}</a>;
   const contact = () => open({ kind: W('Representative', 'ممثل الشركة'), col: at.c, title: p.contact_name, facts: [{ name: W('Company', 'الشركة'), value: p.legal_name || c.name, wide: true }, { name: W('Phone', 'الهاتف'), value: phone || none }, { name: W('Email', 'البريد الإلكتروني'), value: mail || none }] });
   return (
@@ -189,6 +198,8 @@ function Profile({ c, w, open }: { c: Firm; w: Words; open: (p: Pop) => void }) 
       </div>
       <div className="ctb" role="group" aria-label={W('Contractor sections', 'أقسام المقاول')}>
         {TABS.map(([k, t]) => <button key={k} type="button" aria-pressed={tab === k} onClick={() => setTab(k)}>{w.T(t)}{k === 'documents' && c.papers_due > 0 && <i title={W('Needs renewal', 'يحتاج إلى تجديد')} aria-label={W('Needs renewal', 'يحتاج إلى تجديد')} role="img" />}</button>)}
+        {tab === 'agreements' && <button type="button" className="cad" aria-haspopup="dialog" onClick={() => change.agreement()}>{W('+ New agreement', '+ اتفاقية جديدة')}</button>}
+        {tab === 'documents' && <button type="button" className="cad" aria-haspopup="dialog" onClick={paper}>{W('+ New document', '+ مستند جديد')}</button>}
       </div>
       <div className="cvw" key={tab}>
         {mets.length > 0 && <div className="cms" style={{ gridTemplateColumns: `repeat(${mets.length},1fr)` }}>{mets.map((m) => <div key={m.l + m.u}><span className="clb">{m.l}</span><b style={m.c ? { color: m.c } : undefined}>{m.v}{m.u && <small>{m.u}</small>}</b>{m.bar && <i className="cbr"><i style={{ width: `${m.bar[0]}%`, background: m.bar[1] }} /></i>}</div>)}</div>}
@@ -243,7 +254,7 @@ export function ContractorCommand(shell: ShellProps) {
               {firms.length > 0 && !shown.length && <p className="cem">{W('No contractors match', 'لا يوجد مقاولون مطابقون')}</p>}
             </div>
           </aside>
-          {one ? <Profile key={one.id} c={one} w={w} open={setPop} /> : (
+          {one ? <Profile key={one.id} c={one} w={w} open={setPop} close={() => setPop(undefined)} /> : (
             <section className="cv cnone">
               {state === 'loading' ? <p className="cem" role="status">{W('Loading…', 'جارٍ التحميل…')}</p> : state === 'failed' ? <p className="cem" role="alert">{W('The contractors could not be loaded. We will try again in a minute.', 'تعذّر تحميل المقاولين. سنحاول مجددًا بعد دقيقة.')}</p>
                 : <><h1>{W('No contractors yet', 'لا يوجد مقاولون بعد')}</h1><button type="button" className="cgo" onClick={() => askForNew('contractor')}>{W('Add the first one', 'إضافة أول مقاول')}</button></>}

@@ -66,6 +66,9 @@ In the order of dependency: nothing can be stored before the place it belongs to
 | 6 | Task | control panel | `POST /tasks` | The first task with a time limit makes its SLA profile ("24 h"); Arabic text is not kept | steps 1 to 3 done; the try on the live system is open |
 | 7 | QR codes | QR screen | `POST /tents/{id}/qr/ensure`, `/tents/{id}/assets/import`, `/qr/labels` | No "printed" state. What exists already is skipped | steps 1 to 3 done; the try on the live system is open |
 | 8 | Ready issues | QMS board | `POST /qms/ready-issues` (new) | The id is chosen by the form | steps 1 to 3 done; the try on the live system is open |
+| 9 | Agreement of a contractor | contractors, Agreements | `POST /contractors/{id}/contracts` | The season is not asked. The value is in SAR, without decimals | steps 1 to 3 done; the try on the live system is open |
+| 10 | Paper of a contractor | contractors, Documents | `POST /media/uploads`, then `/contractors/{id}/documents` | PDF, JPG or PNG up to 25 MB. A paper cannot be changed, only replaced | steps 1 to 3 done; the try on the live system is open |
+| 11 | Announcement | control panel | `POST /announcements`, `/announcements/{id}/publish` | It reaches the accounts of the place, and Dashboard 1 shows it. The mobile app does not show announcements yet, so nobody can mark one as read | steps 1 to 3 done; the try on the live system is open |
 
 Announcements and SLA profiles have an API but no form. The support message is already connected.
 
@@ -84,6 +87,8 @@ place each of them belongs to. A wrong one is deleted and added again.
 | 6 | Ready issues | QMS board | `PUT /qms/ready-issues/{id}` (new) | Everything on the form | steps 1 to 3 done; the try on the live system is open |
 | 7 | What stands in a tent | tent, Contents | `PUT /tents/{id}/items` (new) | The whole list at once: things and how many of each. Where fewer remain than have a QR code, the last codes are deleted after a warning, with `POST /tents/{id}/assets/remove` (new) | steps 1 to 3 done; the try on the live system is open |
 | 8 | Who holds each part of a tent | tent, Contractors | `PUT /tents/{id}` | Contractor and state of the handover for each part | steps 1 to 3 done; the try on the live system is open |
+| 9 | Agreement of a contractor | contractors, Agreements | `PATCH /contractors/{id}/contracts/{contractId}` | Everything on the form | steps 1 to 3 done; the try on the live system is open |
+| 10 | Announcement | control panel | `PATCH /announcements/{id}` | Text, priority and last day of a draft. The place stays; a published one cannot be changed | steps 1 to 3 done; the try on the live system is open |
 
 ## Delete
 
@@ -97,6 +102,9 @@ any of them with people, tasks or issues. What is gone already counts as removed
 | 3 | User | control panel | `POST /users/{id}/disable`, `DELETE /users/{id}/assignments/{id}` | The account is closed and has no place any more. The name stays on tasks and reports, so the phone number and email address stay taken | steps 1 to 3 done; the try on the live system is open |
 | 4 | Task | control panel | `POST /tasks/{id}/cancel` | It stays as cancelled | steps 1 to 3 done; the try on the live system is open |
 | 5 | Ready issues | QMS board | `DELETE /qms/ready-issues/{id}` (new) | Removed for good | steps 1 to 3 done; the try on the live system is open |
+| 6 | Agreement and paper of a contractor | contractors | `DELETE /contractors/{id}/contracts/{contractId}`, `/documents/{docId}` | Removed for good, after a second press | steps 1 to 3 done; the try on the live system is open |
+| 7 | Announcement | control panel | `POST /announcements/{id}/archive` | Nobody sees it any more; the backend keeps it | steps 1 to 3 done; the try on the live system is open |
+| 8 | One QR code | QR screen | `POST /qr/labels/{id}/revoke` | The printed sticker stops working. The place or thing stays and can get a new code, for a thing with `POST /qr/labels` and `purpose: asset` (new) | steps 1 to 3 done; the try on the live system is open |
 
 A single QR code can be revoked (`POST /qr/labels/{id}/revoke`), but no screen has a button for it.
 

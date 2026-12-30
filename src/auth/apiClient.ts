@@ -87,7 +87,7 @@ function buildDeviceName(): string {
 async function rawRequest<T>(
   path: string,
   options: {
-    method: 'GET' | 'POST' | 'PUT' | 'DELETE';
+    method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
     body?: unknown;
     accessToken?: string | null;
   },
@@ -204,7 +204,7 @@ export async function refreshSessionTokens(): Promise<TokensResponse> {
 /** A request of the person signed in; an expired token is renewed once. */
 export async function authenticatedRequest<T>(
   path: string,
-  options: { method: 'GET' | 'POST' | 'PUT' | 'DELETE'; body?: unknown },
+  options: { method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; body?: unknown },
 ): Promise<T> {
   let token = tokenStore.getAccessToken();
   if (!token) {

@@ -2087,8 +2087,9 @@ export interface paths {
         put?: never;
         /**
          * Issue region/sector/camp QR on demand
-         * @description `purpose` must be `region_ops`, `sector_ops`, or `camp_ops`. Region and
-         *     sector are never auto-issued. Errors: `qr_label_invalid`.
+         * @description `purpose` must be `region_ops`, `sector_ops`, `camp_ops`, or `asset` for a
+         *     thing in a tent whose label was revoked. Region and sector are never
+         *     auto-issued. Errors: `qr_label_invalid`, `site_asset_not_found`.
          */
         post: operations["issuePlaceQRLabel"];
         delete?: never;
@@ -4506,6 +4507,80 @@ export interface components {
             licence_no: string;
             /** Format: date-time */
             updated_at: string;
+        };
+        /** @description The whole contract. What is left out is emptied. */
+        ContractorContractBody: {
+            /** Format: uuid */
+            season_id?: string | null;
+            contract_no: string;
+            title: string;
+            /**
+             * @description Without it a draft.
+             * @enum {string}
+             */
+            status?: "draft" | "active" | "expired" | "terminated";
+            /** Format: date */
+            starts_on: string;
+            /** Format: date */
+            ends_on: string;
+            value_amount?: number;
+            /** @description Without it SAR. */
+            currency?: string;
+            scope_summary?: string;
+        };
+        ContractorDocumentBody: {
+            /** @enum {string} */
+            kind: "commercial_registration" | "insurance" | "license" | "contract_pdf" | "safety_cert" | "other";
+            title: string;
+            /** @description From `POST /api/v1/media/uploads`. */
+            object_key: string;
+            content_type: string;
+            /** Format: date */
+            expires_on?: string | null;
+        };
+        AnnouncementCreate: {
+            title: string;
+            body: string;
+            /** @enum {string} */
+            priority?: "normal" | "urgent";
+            /** @enum {string} */
+            scope_kind: "company" | "sector" | "region" | "camp" | "direct";
+            /** Format: uuid */
+            sector_id?: string | null;
+            /** Format: uuid */
+            region_id?: string | null;
+            /** Format: uuid */
+            camp_id?: string | null;
+            recipient_ids?: string[];
+            /** Format: date-time */
+            expires_at?: string | null;
+            publish?: boolean;
+        };
+        AnnouncementUpdate: {
+            title: string;
+            body: string;
+            /** @enum {string} */
+            priority?: "normal" | "urgent";
+            /** Format: date-time */
+            expires_at?: string | null;
+        };
+        AnnouncementPublish: {
+            recipient_ids?: string[];
+        };
+        AnnouncementRecipients: {
+            summary: {
+                total: number;
+                acknowledged: number;
+                pending: number;
+            };
+            items: {
+                /** Format: uuid */
+                user_id: string;
+                full_name: string;
+                email: string;
+                /** Format: date-time */
+                acknowledged_at?: string;
+            }[];
         };
         ContractorContract: {
             /** Format: uuid */
@@ -8928,7 +9003,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": Record<string, never>;
+                "application/json": components["schemas"]["ContractorContractBody"];
             };
         };
         responses: {
@@ -8938,7 +9013,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": components["schemas"]["ContractorContract"];
                 };
             };
             /** @description `contractor_contract_invalid`. */
@@ -9016,7 +9091,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": Record<string, never>;
+                "application/json": components["schemas"]["ContractorContractBody"];
             };
         };
         responses: {
@@ -9026,7 +9101,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": components["schemas"]["ContractorContract"];
                 };
             };
             /** @description `contractor_contract_invalid`. */
@@ -9106,7 +9181,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": Record<string, never>;
+                "application/json": components["schemas"]["ContractorDocumentBody"];
             };
         };
         responses: {
@@ -9116,7 +9191,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": components["schemas"]["ContractorDocument"];
                 };
             };
             /** @description `contractor_document_invalid`. */
@@ -9498,7 +9573,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": Record<string, never>;
+                "application/json": components["schemas"]["AnnouncementCreate"];
             };
         };
         responses: {
@@ -9508,7 +9583,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": components["schemas"]["Announcement"];
                 };
             };
             /** @description Invalid announcement payload. */
@@ -9550,7 +9625,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": components["schemas"]["Announcement"];
                 };
             };
             401: components["responses"]["Unauthenticated"];
@@ -9577,7 +9652,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": Record<string, never>;
+                "application/json": components["schemas"]["AnnouncementUpdate"];
             };
         };
         responses: {
@@ -9587,7 +9662,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": components["schemas"]["Announcement"];
                 };
             };
             /** @description Invalid announcement update. */
@@ -9632,7 +9707,7 @@ export interface operations {
         };
         requestBody?: {
             content: {
-                "application/json": Record<string, never>;
+                "application/json": components["schemas"]["AnnouncementPublish"];
             };
         };
         responses: {
@@ -9642,7 +9717,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": components["schemas"]["Announcement"];
                 };
             };
             /** @description Invalid recipient list. */
@@ -9693,7 +9768,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": components["schemas"]["Announcement"];
                 };
             };
             401: components["responses"]["Unauthenticated"];
@@ -9735,7 +9810,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": components["schemas"]["AnnouncementRecipients"];
                 };
             };
             401: components["responses"]["Unauthenticated"];
@@ -10431,7 +10506,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    purpose: "camp_ops" | "region_ops" | "sector_ops";
+                    purpose: "camp_ops" | "region_ops" | "sector_ops" | "asset";
                     /** Format: uuid */
                     subject_id: string;
                 };

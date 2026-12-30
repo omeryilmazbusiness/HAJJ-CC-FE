@@ -41,7 +41,7 @@ header.gph .cp-view:has(.cp-home){animation:none}
 
 /* widgets */
 header.gph .cp-tile{border-radius:0;background:none}
-header.gph .cp-home{flex:1;display:grid;grid-template-rows:repeat(4,1fr);padding:10px 22px 24px}
+header.gph .cp-home{flex:1;display:grid;grid-template-rows:repeat(4,1fr) auto;padding:10px 22px 24px}
 header.gph .cp-home>*{animation:cp-tile .5s var(--ez) backwards}
 header.gph .cp-home>:nth-child(2){animation-delay:.04s}header.gph .cp-home>:nth-child(3){animation-delay:.08s}header.gph .cp-home>:nth-child(4){animation-delay:.12s}
 header.gph .cp-w{display:flex;flex-direction:column;justify-content:center;gap:16px}
@@ -72,6 +72,7 @@ header.gph .cp-disc{display:flex;align-items:center;justify-content:center;flex:
 header.gph .cp-roles button:hover{color:#fff}
 header.gph .cp-roles button:hover .cp-disc{transform:translateY(-3px)}
 header.gph .cp-roles button[aria-pressed=true]{color:#F8FAFC;font-weight:600}
+header.gph .cp-one{display:flex;align-items:center;justify-content:space-between;padding-block:12px}
 header.gph .cp-pl{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;align-content:center}
 header.gph .cp-pl>div{display:flex;flex-direction:column;gap:14px}
 header.gph .cp .cp-pl .cp-open{flex-direction:column;align-items:flex-start;gap:8px}
@@ -146,6 +147,10 @@ header.gph .cp-fold button>span:not(.cp-flag){flex:1;color:#E2E8F0}
 header.gph .cp-fold button[aria-pressed=true]>span:not(.cp-flag){color:#fff;font-weight:600}
 header.gph .cp-fold small{font-size:13px;color:var(--mut)}
 header.gph .cp-fold button>svg:last-child{color:#38BDF8}
+header.gph .cp-lr input[type=date]{color-scheme:dark}
+header.gph .cp-fix.long{padding-block:14px;white-space:pre-line;line-height:23px;overflow-wrap:anywhere}
+header.gph .cp-read h3{margin:0;font-size:16px;font-weight:600;color:#F1F5F9}
+header.gph .cp-read p{margin:8px 0 0;font-size:14px;line-height:21px;color:#CBD5E1}
 header.gph .cp-fix{flex:1;font-size:16px;color:#CBD5E1}
 header.gph .cp-seg{flex:1;display:flex;gap:4px}
 header.gph .cp .cp-seg button{position:relative;flex:1;height:51px;font-size:15px;font-weight:500;color:var(--mut);text-align:center;white-space:nowrap}
