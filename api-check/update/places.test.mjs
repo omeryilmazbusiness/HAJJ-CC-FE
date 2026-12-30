@@ -53,6 +53,18 @@ test('a camp is written in another way, but keeps its digits', async () => {
   assert.deepEqual([c.name, c.number], ['94/1', 941]);
 });
 
+test('what a camp is planned for is said, changed and taken back', async () => {
+  const plan = async () => { const c = await row('camps', camp); return [c.planned_pilgrims, c.official_places, c.package_class, c.ground_m2, c.square, c.transport, c.built_by, c.handover_paper]; };
+  await open('Camp 94/1'); assert.equal(await field('Pilgrims').inputValue(), '');
+  await field('Pilgrims').fill('٢٠٠٠ حاج'); await field('Official places').fill('2,100'); await button('3').click(); await field('Ground, m²').fill('4968'); await field('Square').fill('117C');
+  await button('Kidana').click(); await button('Shuttle buses').click(); await button('Found').click(); await send(); await toast('Camp 94/1 saved');
+  assert.deepEqual(await plan(), [2000, 2100, 3, 4968, '117C', 'shuttle', 'kidana', true]);
+  // A second press takes a choice back, and an empty number is "not known".
+  await open('Camp 94/1'); assert.equal(await field('Official places').inputValue(), '2100'); await button('Shuttle buses').click(); await field('Pilgrims').fill(''); await send(); await toast('Camp 94/1 saved');
+  assert.deepEqual(await plan(), [0, 2100, 3, 4968, '117C', '', 'kidana', true]);
+  assert.equal(await sql(`SELECT count(*) FROM audit_log WHERE entity_id = '${camp}' AND action = 'camp.updated'`), '3');
+});
+
 test('a tent changes, and what the form does not show stays', async () => {
   tent = (await make('tents', { camp_id: camp, number: 1, name: '001', audience: 'private', category: 'pilgrim_accommodation', service_class: 'vip', quality_grade: 'A', status: 'planned', max_capacity: 50 })).id;
   await button('Tents').click(); await button('New tent').click(); await field('Number').fill('2'); await field('Pilgrims').fill('40'); await send(); await toast('Tent 002 added');

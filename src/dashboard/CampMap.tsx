@@ -6,7 +6,7 @@ import { still as calmed } from '../shell/settings/store';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Sector } from '../dc/types';
 import { useIssues } from '../screens/qms/issues';
-import { CAMPS, COUNTRIES, PARCELS, TENTS, areaOf, areaWorld, countIssues, countryOf, onTents, openIssues, shorts, words } from '../screens/site/data';
+import { CAMPS, COUNTRIES, PARCELS, TENTS, areaOf, areaWorld, countIssues, countryOf, onTents, openIssues, planned, shorts, words } from '../screens/site/data';
 import { land } from '../screens/site/land';
 import { SiteWait } from '../screens/site/SiteWait';
 import { useSite } from '../screens/site/live';
@@ -198,7 +198,7 @@ function Drawn({ sector, lang, pick, start = 0, still }: CampMapProps) {
     return L.parcels.find((p) => p.camp >= 0 && g.isPointInPath(p.path, x, z, 'evenodd'))?.camp ?? -1;
   };
   const camps = over >= 0 ? [over] : stop.country < 0 ? CAMPS.map((_, n) => n) : stop.camps, one = camps.length === 1, area = (n: number) => areaOf(n, si);
-  const tents = camps.reduce((a, n) => a + area(n).tents_total, 0), people = camps.reduce((a, n) => a + CAMPS[n].pilgrims, 0), open = countIssues(issues, hot.filter((t) => camps.includes(TENTS[t].camp)));
+  const tents = camps.reduce((a, n) => a + area(n).tents_total, 0), people = camps.reduce((a, n) => a + planned(n, si).pilgrims, 0), open = countIssues(issues, hot.filter((t) => camps.includes(TENTS[t].camp)));
   const land_ = one ? countryOf(camps[0]) : stop.country, col = land_ < 0 ? '#38BDF8' : COUNTRIES[land_].color, name = land_ < 0 ? W.T(si ? 'Mina' : 'Arafat', si ? 'منى' : 'عرفات') : W.X(COUNTRIES[land_].name), n = camps.length;
   const count = one ? W.camp(camps[0]) : W.T(`${n} camps`, `${W.N(n)} ${n > 10 ? 'مخيمًا' : 'مخيمات'}`), b = L.box, pad = 160, side = si ? 160 : 700;
 

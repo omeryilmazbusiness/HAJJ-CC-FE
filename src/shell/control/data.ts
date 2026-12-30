@@ -37,6 +37,14 @@ const GI: IconName[] = ['cooling', 'bedding', 'meal', 'imtithal'];
 export const GROUP_OPTS: Option[] = GROUPS.map(([en, ar, c], i) => ({ k: String(i), n: [en, ar], c, icon: GI[i] }));
 export const SIZES: Record<Sector, Option[]> = { Arafat: ['20 × 10 m', '10 × 10 m'].map((k) => ({ k, n: [k, k] })), Mina: [{ k: '8 × 8 m', n: ['8 × 8 m', '8 × 8 m'] }] };
 
+/** What a camp is planned for, as its form holds it: every field is text, and an empty one is "not known". */
+export const PLAN = ['pilgrims', 'official_places', 'package_class', 'ground_m2', 'square', 'transport', 'built_by', 'handover_paper'] as const;
+export const PLAN_NUMBERS: readonly string[] = PLAN.slice(0, 4);
+export const planFields = (p: Record<typeof PLAN[number], string | number | boolean>): Record<string, string> => Object.fromEntries(PLAN.map((k) => [k, p[k] === true ? '1' : p[k] ? String(p[k]) : '']));
+export const CLASSES: Option[] = [{ k: '1', n: ['1', '١'] }, { k: '2', n: ['2', '٢'] }, { k: '3', n: ['3', '٣'] }];
+export const BUSES: Option[] = [{ k: 'regular', n: ['Regular buses', 'حافلات عادية'] }, { k: 'shuttle', n: ['Shuttle buses', 'حافلات ترددية'] }];
+export const BUILDERS: Option[] = [{ k: 'kidana', n: ['Kidana', 'كدانة'] }, { k: 'contractor', n: ['Contractor', 'مقاول'] }];
+
 /** An announcement: a draft is only seen here, a published one by everybody it is for. */
 export const NOTICES: Option[] = [{ k: 'published', n: ['Published', 'منشورة'], c: '#34D399' }, { k: 'draft', n: ['Drafts', 'مسودات'], c: '#94A3B8' }, { k: 'over', n: ['Ended', 'منتهية'], c: '#64748B' }];
 

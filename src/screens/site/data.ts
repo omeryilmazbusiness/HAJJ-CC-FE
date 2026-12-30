@@ -1,8 +1,9 @@
 /**
  * The real camps of Hajj 2027 for the tent map. The ground, the camps with their official figures and the plans of the tents come
- * from catalogue.json and world.json (terrain, roads and neighbours at the same coordinates). The tents themselves and what
- * stands in them come from the backend (live.ts); the catalogue only holds the ones that the opening film shows.
+ * from catalogue.json and world.json (terrain, roads and neighbours at the same coordinates). The tents themselves, what
+ * stands in them and what a camp is planned for come from the backend (live.ts); the catalogue only holds the ones that the opening film shows.
  */
+import type { components } from '../../api/schema';
 import type { Sector } from '../../dc/types';
 import { LINE, isOpen, type Issue } from '../qms/issues';
 import CAT from './catalogue.json';
@@ -43,17 +44,28 @@ export const surveyed = (sector: number, camp: number, number: number) => (camp 
 const stale = new Set<() => void>();
 /** Runs when the maps get other tents: for what was worked out from them. */
 export const onTents = (f: () => void) => { stale.add(f); };
+/** What a camp is planned for in one sector. 0 and '' mean that nobody has said it. */
+export type Plan = components['schemas']['CampPlan'];
+const BLANK: Plan = { pilgrims: 0, official_places: 0, package_class: 0, ground_m2: 0, square: '', transport: '', built_by: '', handover_paper: false };
+let plans: Map<number, Plan>[] | undefined;
+/** As the backend has it. The opening film shows the figures of the catalogue. */
+export function planned(camp: number, sector: number): Plan {
+  if (plans) return plans[sector].get(camp) ?? BLANK;
+  const c = CAMPS[camp], key = KEYS[sector];
+  return { pilgrims: c.pilgrims, official_places: c.official_capacity, package_class: c.class, ground_m2: c[key].area_m2, square: c.square, transport: c.transport === 'Mekik' ? 'shuttle' : 'regular', built_by: c.developer === 'Kidana' ? 'kidana' : c.developer === 'Yüklenici' ? 'contractor' : '', handover_paper: c.handover_doc_found[key] };
+}
+const per = (m2: number, people: number) => (people ? m2 / people : 0);
 let areas: Area[][] | undefined;
-/** The figures of a camp that follow from its tents; the ground and the rules stay those of the catalogue. */
+/** The figures of a camp that follow from its tents; the rules for the whole camp stay those of the catalogue. */
 function areaFrom(camp: number, sector: number, own: readonly Tent[]): Area {
   const base = CAMPS[camp][KEYS[sector]], tents: Area['tents'] = {}, m2 = (l: readonly Tent[]) => l.reduce((a, t) => a + t.w * t.l, 0), sleep = own.filter((t) => t.kind === 'pilgrim');
   own.forEach((t) => { tents[t.kind] = (tents[t.kind] ?? 0) + 1; });
-  const placed = sleep.reduce((a, t) => a + t.pilgrims, 0), { pilgrims } = CAMPS[camp];
-  return { ...base, tents, tents_total: own.length, placed, shortfall: Math.max(0, pilgrims - placed), tent_area_m2: m2(own), open_area_m2: Math.max(0, base.area_m2 - m2(own)), m2_per_pilgrim_tent: m2(sleep) / pilgrims };
+  const placed = sleep.reduce((a, t) => a + t.pilgrims, 0), { pilgrims, ground_m2 } = planned(camp, sector);
+  return { ...base, tents, tents_total: own.length, placed, shortfall: Math.max(0, pilgrims - placed), tent_area_m2: m2(own), area_m2: ground_m2, open_area_m2: Math.max(0, ground_m2 - m2(own)), m2_per_pilgrim_parcel: per(ground_m2, pilgrims), m2_per_pilgrim_tent: per(m2(sleep), pilgrims) };
 }
-/** Puts other tents on the maps; without a list, those of the catalogue. */
-export function showTents(list?: Tent[]) {
-  TENTS = list ?? [...CATALOGUE];
+/** Puts other tents on the maps, and the plans of their camps by sector; without a list, those of the catalogue. */
+export function showTents(list?: Tent[], of?: Map<number, Plan>[]) {
+  TENTS = list ?? [...CATALOGUE]; plans = list && of;
   areas = list && SECTORS.map((_, s) => { const own = new Map<number, Tent[]>(); list.forEach((t) => { if (t.sector === s) own.set(t.camp, [...own.get(t.camp) ?? [], t]); }); return CAMPS.map((_c, i) => areaFrom(i, s, own.get(i) ?? [])); });
   at = findable();
   stale.forEach((f) => f());
@@ -61,7 +73,6 @@ export function showTents(list?: Tent[]) {
 /** Other things stand in one tent. Nothing on the maps moves. */
 export const refit = (i: number, eq: Record<string, number>) => { TENTS[i] = { ...TENTS[i], eq }; };
 export const areaOf = (camp: number, sector: number) => areas?.[sector][camp] ?? CAMPS[camp][KEYS[sector]];
-export const handover = (camp: number, sector: number) => CAMPS[camp].handover_doc_found[KEYS[sector]];
 /** Whether a quantity is taken from a document (true) or assumed, and the clause it comes from. */
 export const SOURCE = CAT.SRC as unknown as Record<string, [boolean, string]>;
 

@@ -34,10 +34,13 @@ export async function renameRegion(id: string, name: string) {
 }
 
 const digits = (number: string) => Number(number.replace('/', ''));
+/** What a camp is planned for in its sector: 0 and '' mean "not known". */
+export type CampPlan = components['schemas']['CampPlan'];
 /** A camp is known by a number such as 21/56. Its place code leaves the slash out, as on the stickers (C2156). */
-export async function createCamp(region_id: string, number: string) {
-  return create('/api/v1/camps', { region_id, season_id: await seasonId(), number: digits(number), name: number });
+export async function createCamp(region_id: string, number: string, plan: CampPlan) {
+  return create('/api/v1/camps', { region_id, season_id: await seasonId(), number: digits(number), name: number, plan });
 }
+export const setPlan = (id: string, plan: CampPlan) => update('/api/v1/camps/{id}/plan', plan, { id });
 
 /** Only the way it is written, such as 2/156 for 21/56: the digits are on the stickers. */
 export const renameCamp = (id: string, name: string) => update('/api/v1/camps/{id}', { name }, { id });

@@ -13,7 +13,7 @@ import { useCampFirms } from '../screens/site/contractors';
 import { SiteWait } from '../screens/site/SiteWait';
 import { useSite } from '../screens/site/live';
 import { TentDetail } from '../screens/site/TentDetail';
-import { CAMPS, COUNTRIES, SECTORS, SECTOR_NAMES, TENTS, areaOf, countIssues, countryOf, openIssues, words, type Words } from '../screens/site/data';
+import { CAMPS, COUNTRIES, SECTORS, SECTOR_NAMES, TENTS, areaOf, countIssues, countryOf, openIssues, planned, words, type Words } from '../screens/site/data';
 import { Icon, tint, useDialog } from '../screens/site/ui';
 import { ViewSwitch, type TentsView } from '../screens/tents/ViewSwitch';
 import { companyNow, useCompany } from '../shell/settings/company';
@@ -45,12 +45,12 @@ const used = (f: Fault) => Math.min(100, Math.round((f.elapsed / f.limit) * 100)
 const sum = (camps: readonly number[], of: (camp: number) => number) => camps.reduce((a, c) => a + of(c), 0);
 /** Pilgrims without a place in the tents of the sector. */
 const shortOf = (camps: readonly number[], sector: number) => sum(camps, (c) => areaOf(c, sector).shortfall);
-/** Share of the pilgrims who have a place. Only a full house reads 100%. */
+/** Share of the pilgrims who have a place. Only a full house reads 100%; -1 when nobody has said how many come. */
 const placedOf = (camps: readonly number[], sector: number) => {
-  const all = sum(camps, (c) => CAMPS[c].pilgrims);
-  return Math.floor(((all - shortOf(camps, sector)) / all) * 100);
+  const all = sum(camps, (c) => planned(c, sector).pilgrims);
+  return all ? Math.floor(((all - shortOf(camps, sector)) / all) * 100) : -1;
 };
-const placedColor = (p: number) => (p < 100 ? WARN : OK);
+const placedColor = (p: number) => (p < 0 ? '#64748B' : p < 100 ? WARN : OK);
 
 function FaultPopup({ fault, contractor, w, onLocate, onClose }: { fault: Fault; contractor: ContractorFaults; w: Words; onLocate: () => void; onClose: () => void }) {
   const { T, N, X } = w;
@@ -173,11 +173,12 @@ function Board({ look, onLook, ...shell }: ShellProps & { look: TentsView; onLoo
   const fault = faults.find((f) => f.tent === tent);
   const turnTent = (by: number) => { setLeft(spot); setAt(shown); setPicked(troubled[(troubled.indexOf(tent) + by + troubled.length) % troubled.length]); };
   const { state: known, firms } = useCampFirms(shown, sector, issues);
+  const plan = planned(shown, sector);
   const facts: [string, string][] = [
-    [T('Pilgrims', 'الحجاج'), n(CAMPS[shown].pilgrims)],
-    [T('Official places', 'الأماكن الرسمية'), n(CAMPS[shown].official_capacity)],
+    [T('Pilgrims', 'الحجاج'), plan.pilgrims ? n(plan.pilgrims) : '–'],
+    [T('Official places', 'الأماكن الرسمية'), plan.official_places ? n(plan.official_places) : '–'],
     [T('Tents', 'الخيام'), n(area.tents_total)],
-    [T('Ground per pilgrim', 'الأرض لكل حاج'), `${n(area.m2_per_pilgrim_parcel, 2)} ${T('m²', 'م²')}`],
+    [T('Ground per pilgrim', 'الأرض لكل حاج'), area.m2_per_pilgrim_parcel ? `${n(area.m2_per_pilgrim_parcel, 2)} ${T('m²', 'م²')}` : '–'],
   ];
 
   const pickTent = (t: number) => {
@@ -190,7 +191,7 @@ function Board({ look, onLook, ...shell }: ShellProps & { look: TentsView; onLoo
   const short = shortOf(inView, sector);
   const stats: [string, string, string?][] = [
     [T('Tents', 'الخيام'), n(sum(inView, (c) => areaOf(c, sector).tents_total))],
-    [T('Pilgrims', 'الحجاج'), n(sum(inView, (c) => CAMPS[c].pilgrims))],
+    [T('Pilgrims', 'الحجاج'), n(sum(inView, (c) => planned(c, sector).pilgrims))],
     [T('Without a place', 'بلا مكان'), n(short), short ? 'amber' : ''],
     [T('QMS issues', 'مشكلات الجودة'), n(countIssues(issues, tour)), tour.length ? 'red' : ''],
   ];
@@ -209,7 +210,7 @@ function Board({ look, onLook, ...shell }: ShellProps & { look: TentsView; onLoo
             <div>
               {COUNTRIES.map((k, i) => {
                 const p = placedOf(k.camps, sector);
-                return <button key={k.key} type="button" aria-pressed={country === i} onClick={() => map.pickCountry(i)}><i style={tint(k.color)} />{X(k.name)}{p < 100 && <span>{N(`${p}%`)}</span>}</button>;
+                return <button key={k.key} type="button" aria-pressed={country === i} onClick={() => map.pickCountry(i)}><i style={tint(k.color)} />{X(k.name)}{p >= 0 && p < 100 && <span>{N(`${p}%`)}</span>}</button>;
               })}
             </div>
           </nav>
@@ -249,9 +250,9 @@ function Board({ look, onLook, ...shell }: ShellProps & { look: TentsView; onLoo
               <section aria-label={T('Pilgrims with a place', 'حجاج لهم مكان')}>
                 <h3 style={tint(SKY)}>{T('Pilgrims with a place', 'حجاج لهم مكان')}</h3>
                 <div className="full" style={tint(placedColor(placed))}>
-                  <strong>{N(placed)}<small>{N('%')}</small></strong>
+                  <strong>{placed < 0 ? '–' : <>{N(placed)}<small>{N('%')}</small></>}</strong>
                   {area.shortfall > 0 && <em>{T(`${n(area.shortfall)} without a place`, `${n(area.shortfall)} بلا مكان`)}</em>}
-                  <i className="bar" style={bar(placedColor(placed), placed)} />
+                  <i className="bar" style={bar(placedColor(placed), Math.max(0, placed))} />
                 </div>
                 <dl className="facts">{facts.map(([name, v]) => <div key={name}><dt>{name}</dt><dd>{v}</dd></div>)}</dl>
               </section>
