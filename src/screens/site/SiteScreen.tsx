@@ -14,7 +14,7 @@ import { MODES, SiteMapView, useSiteView } from './SiteMapView';
 import { SiteWait } from './SiteWait';
 import { useSite } from './live';
 import { TentDetail, type SideTab } from './TentDetail';
-import { CAMPS, COUNTRIES, KINDS, KIND_ONE, KIND_ORDER, PARCELS, PLACES, POIS, SECTORS, SECTOR_NAMES, TENTS, THINGS, areaOf, countIssues, countryOf, handover, openIssues, words, type Text, type Words } from './data';
+import { CAMPS, COUNTRIES, KINDS, KIND_ONE, KIND_ORDER, PARCELS, PLACES, POIS, SECTORS, SECTOR_NAMES, TENTS, THINGS, areaOf, countIssues, countryOf, openIssues, planned, words, type Text, type Words } from './data';
 import type { Mode, SiteMap } from './field';
 import type { TentScene, TentViewName } from './inside';
 import { Icon, tint } from './ui';
@@ -28,18 +28,18 @@ const NEWS: [Text, Text][] = [
   [['Unlicensed work', 'أعمال بلا ترخيص'], ['fine of 50,000 SAR', 'غرامة ٥٠٬٠٠٠ ريال']],
   [['Plans', 'المخططات'], ['Kidana and Civil Defence must approve them before work starts', 'يلزم اعتماد كدانة والدفاع المدني قبل بدء العمل']],
 ];
-const TRANSPORT: Record<string, Text> = { Klasik: ['Regular buses', 'حافلات عادية'], Mekik: ['Shuttle buses', 'حافلات ترددية'] };
-const DEVELOPER: Record<string, Text> = { Kidana: ['Kidana', 'كدانة'], 'Yüklenici': ['Contractor', 'مقاول'], 'Belirtilmemiş': ['Not stated', 'غير مذكور'] };
+const TRANSPORT: Record<string, Text> = { regular: ['Regular buses', 'حافلات عادية'], shuttle: ['Shuttle buses', 'حافلات ترددية'] };
+const DEVELOPER: Record<string, Text> = { kidana: ['Kidana', 'كدانة'], contractor: ['Contractor', 'مقاول'], '': ['Not stated', 'غير مذكور'] };
 
 const arc = (r: number, from: number, to: number) => { const p = (t: number) => { const a = t * Math.PI * 2 - Math.PI / 2; return `${(110 + Math.cos(a) * r).toFixed(2)} ${(110 + Math.sin(a) * r).toFixed(2)}`; }; return `M${p(from)}A${r} ${r} 0 ${to - from > .5 ? 1 : 0} 1 ${p(to)}`; };
 /** Share of every country in the pilgrims, around how full the official places are. */
-function Dial({ w, country, pilgrims, places }: { w: Words; country: number; pilgrims: number; places: number }) {
-  const total = CAMPS.reduce((a, k) => a + k.pilgrims, 0); let at = 0;
+function Dial({ w, sector, country, pilgrims, places }: { w: Words; sector: number; country: number; pilgrims: number; places: number }) {
+  const shares = COUNTRIES.map((k) => k.camps.reduce((a, c) => a + planned(c, sector).pilgrims, 0)), total = shares.reduce((a, b) => a + b, 0) || 1; let at = 0;
   return (
     <div className="dial">
       <svg viewBox="0 0 220 220" aria-hidden="true">
-        {COUNTRIES.map((k, i) => { const from = at; at += k.pilgrims / total; return <path key={k.key} className="grow" pathLength="1" d={arc(98, from + .003, at - .003)} stroke={k.color} strokeWidth="9" opacity={country < 0 || country === i ? 1 : .22} />; })}
-        <circle cx="110" cy="110" r="84" strokeWidth="3" className="rail" /><path key={places} className="grow fill" pathLength="1" d={arc(84, 0, Math.min(.999, pilgrims / places))} strokeWidth="3" />
+        {COUNTRIES.map((k, i) => { const from = at; at += shares[i] / total; return shares[i] > 0 && <path key={k.key} className="grow" pathLength="1" d={arc(98, from + .003, at - .003)} stroke={k.color} strokeWidth="9" opacity={country < 0 || country === i ? 1 : .22} />; })}
+        <circle cx="110" cy="110" r="84" strokeWidth="3" className="rail" /><path key={places} className="grow fill" pathLength="1" d={arc(84, 0, places ? Math.min(.999, pilgrims / places) : 0)} strokeWidth="3" />
         <g className="spin"><path d={`${arc(107, 0, .12)}${arc(107, .3, .36)}${arc(107, .55, .8)}`} strokeWidth="1.2" className="thin" /></g>
       </svg>
       <p><b>{w.n(pilgrims)}</b><span>{w.T('pilgrims', 'حاج')}</span><small>{w.T(`${w.n(places)} official places`, `${w.n(places)} مكان رسمي`)}</small></p>
@@ -49,13 +49,15 @@ function Dial({ w, country, pilgrims, places }: { w: Words; country: number; pil
 
 /* ---------- one camp ---------- */
 function CampCard({ w, camp, sector, kit, onKit }: { w: Words; camp: number; sector: number; kit: boolean; onKit: () => void }) {
-  const { T, X, n, N } = w, k = CAMPS[camp], a = areaOf(camp, sector), ps = PARCELS.filter((p) => p.camp === camp && p.sector === sector), m2 = T('m²', 'م²'), r = a.corridor_rules, e = a.camp_level;
+  const { T, X, n, N } = w, k = CAMPS[camp], p = planned(camp, sector), a = areaOf(camp, sector), ps = PARCELS.filter((p) => p.camp === camp && p.sector === sector), m2 = T('m²', 'م²'), r = a.corridor_rules, e = a.camp_level;
+  /** A dash for what nobody has said yet. */
+  const known = (v: number, unit = '', digits?: number) => (v ? `${n(v, digits)}${unit && ` ${unit}`}` : '–');
   const max = Math.max(...Object.values(a.tents)), facts: [string, string][] = [
-    [T('Pilgrims', 'الحجاج'), n(k.pilgrims)], [T('Official places', 'الأماكن الرسمية'), n(k.official_capacity)],
-    [T('Ground', 'الأرض'), `${n(a.area_m2)} ${m2}`], [T('Open ground', 'المساحة المفتوحة'), `${n(a.open_area_m2)} ${m2}`],
-    [T('Ground per pilgrim', 'الأرض لكل حاج'), `${n(a.m2_per_pilgrim_parcel, 2)} ${m2}`], [T('Tent per pilgrim', 'الخيمة لكل حاج'), `${n(a.m2_per_pilgrim_tent, 2)} ${m2}`],
-    [T('Class', 'الفئة'), N(k.class)],    [T('Square', 'المربع'), N(k.square)], [T('Built by', 'التطوير'), X(DEVELOPER[k.developer])],
-    [T('Transport', 'النقل'), X(TRANSPORT[k.transport])], [T('Handover paper', 'محضر التسليم'), handover(camp, sector) ? T('Found', 'موجود') : T('Not found', 'غير موجود')],
+    [T('Pilgrims', 'الحجاج'), known(p.pilgrims)], [T('Official places', 'الأماكن الرسمية'), known(p.official_places)],
+    [T('Ground', 'الأرض'), known(a.area_m2, m2)], [T('Open ground', 'المساحة المفتوحة'), a.area_m2 ? `${n(a.open_area_m2)} ${m2}` : known(0)],
+    [T('Ground per pilgrim', 'الأرض لكل حاج'), known(a.m2_per_pilgrim_parcel, m2, 2)], [T('Tent per pilgrim', 'الخيمة لكل حاج'), known(a.m2_per_pilgrim_tent, m2, 2)],
+    [T('Class', 'الفئة'), known(p.package_class)], [T('Square', 'المربع'), p.square ? N(p.square) : known(0)], [T('Built by', 'التطوير'), X(DEVELOPER[p.built_by])],
+    [T('Transport', 'النقل'), p.transport ? X(TRANSPORT[p.transport]) : known(0)], [T('Handover paper', 'محضر التسليم'), p.handover_paper ? T('Found', 'موجود') : T('Not found', 'غير موجود')],
     [ps.length > 1 ? T(`${ps.length} parcels`, `${N(ps.length)} قطع`) : T('Parcel', 'القطعة'), ps.length > 1 ? ps.map((p) => `${N(Math.round(p.L))}×${N(Math.round(p.S))}`).join(',  ') : `${n(ps[0].L, 1)} × ${n(ps[0].S, 1)} ${T('m', 'م')}`],
   ];
   const extra: [string, string][] = [[X(THINGS.gates.name), N(e.gates)], [X(THINGS.glass_door_fridges_1400l.name), N(e.glass_door_fridges_1400l)], [X(THINGS.ice_cream_freezers_800l.name), N(e.ice_cream_freezers_800l)], [X(THINGS.water_heaters_50l.name), N(e.water_heaters_50l)]];
@@ -99,7 +101,7 @@ function Site({ view: look, onView, start = {}, ...shell }: SiteProps) {
   const [close] = useState(() => () => setOpen(-1));
 
   const set = camp >= 0 ? [camp] : country >= 0 ? COUNTRIES[country].camps : CAMPS.map((_, i) => i), sum = (f: (i: number) => number) => set.reduce((a, i) => a + f(i), 0);
-  const pilgrims = sum((i) => CAMPS[i].pilgrims), figures: [string, string, string?][] = [[T('Tents', 'الخيام'), n(sum((i) => areaOf(i, sector).tents_total))], [T('Pilgrims', 'الحجاج'), n(pilgrims)], [T('Camp ground, m²', 'أرض المخيمات، م²'), n(sum((i) => areaOf(i, sector).area_m2))]];
+  const pilgrims = sum((i) => planned(i, sector).pilgrims), figures: [string, string, string?][] = [[T('Tents', 'الخيام'), n(sum((i) => areaOf(i, sector).tents_total))], [T('Pilgrims', 'الحجاج'), n(pilgrims)], [T('Camp ground, m²', 'أرض المخيمات، م²'), n(sum((i) => areaOf(i, sector).area_m2))]];
   const short = sum((i) => areaOf(i, sector).shortfall); if (short) figures.push([T('Without a place', 'بلا مكان'), n(short), 'amber']); figures.push([T('QMS issues', 'مشكلات الجودة'), n(countIssues(issues, tour)), tour.length ? 'red' : '']);
   const title = country >= 0 ? X(COUNTRIES[country].name) : X(SECTOR_NAMES[sector]);
   /** Added by hand: nobody has surveyed where they stand. */
@@ -116,7 +118,7 @@ function Site({ view: look, onView, start = {}, ...shell }: SiteProps) {
             <div className="secs" role="group" aria-label={T('Sector', 'القطاع')}>{SECTORS.map((s, i) => <button key={s} type="button" aria-pressed={i === sector} onClick={() => shell.onSector(s)}>{X(SECTOR_NAMES[i])}</button>)}</div>
             <h1>{title}</h1>
             <p className="sub">{(() => { const c = country >= 0 ? COUNTRIES[country].camps.length : CAMPS.length, at = country >= 0 ? `${X(SECTOR_NAMES[sector])}${T(', ', '، ')}` : ''; return at + T(`${c} ${c === 1 ? 'camp' : 'camps'}, Hajj 2027`, `${N(c)} ${c > 10 ? 'مخيمًا' : 'مخيمات'}، حج ٢٠٢٧`); })()}</p>
-            <Dial w={w} country={country} pilgrims={pilgrims} places={sum((i) => CAMPS[i].official_capacity)} />
+            <Dial w={w} sector={sector} country={country} pilgrims={pilgrims} places={sum((i) => planned(i, sector).official_places)} />
             {COUNTRIES.map((k, i) => {
               const bad = countIssues(issues, contacts.filter((t) => countryOf(TENTS[t].camp) === i));
               return (

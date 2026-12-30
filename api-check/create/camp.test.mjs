@@ -36,7 +36,14 @@ test('the real regions and camps are loaded once, with the codes of the stickers
   assert.deepEqual([first.regions, first.camps], [dry.regions, dry.camps]);
   assert.ok(first.camps.includes('ARF-IRQ-C2156') && first.camps.includes('MNA-EGY-C12204'));
   const second = await loadPlaces(api, gpm, true);
-  assert.deepEqual([second.regions.length, second.camps.length, second.present], [0, 0, 92]);
+  assert.deepEqual([second.regions.length, second.camps.length, second.plans.length, second.present], [0, 0, 0, 92]);
+  // What a camp is planned for comes with it. Where it is missing it is added, and what somebody has said stays.
+  const one = `WHERE sector_id = '${arafat}' AND number = 1356`, plan = () => sql(`SELECT concat_ws(' ', planned_pilgrims, official_places, package_class, ground_m2, square, transport, built_by, handover_paper) FROM camps ${one}`);
+  assert.equal(await plan(), '3633 3721 3 10003 48 regular contractor t');
+  await sql(`UPDATE camps SET planned_pilgrims = 0, official_places = 0, package_class = 0, ground_m2 = 0, square = '', transport = '', built_by = '', handover_paper = false ${one}`);
+  await sql(`UPDATE camps SET planned_pilgrims = 5 WHERE number = 2156 AND sector_id = '${arafat}'`);
+  assert.deepEqual((await loadPlaces(api, gpm, true)).plans, ['ARF-IRQ-C1356']); assert.equal(await plan(), '3633 3721 3 10003 48 regular contractor t');
+  assert.equal(await sql(`SELECT planned_pilgrims FROM camps WHERE number = 2156 AND sector_id = '${arafat}'`), '5');
   region = await sql(`SELECT id FROM regions WHERE sector_id = '${arafat}' AND code = 'IRQ'`);
   season = await sql(`SELECT s.id FROM seasons s JOIN tenants t ON t.id = s.tenant_id WHERE t.slug = 'emaar'`);
 });

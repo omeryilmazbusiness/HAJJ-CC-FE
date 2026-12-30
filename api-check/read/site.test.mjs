@@ -14,7 +14,7 @@ const items = { sofa_beds: 60, ac_package_60000btu: 3, water_dispenser: 1, praye
 before(async () => {
   c = await company(stack, 'site'); ({ gpm } = c);
   const region = await ask(gpm, 'POST', 'regions', { sector_id: c.arafat, code: 'EGY', name: 'Egypt', country_code: 'EG' }), season_id = (await ask(gpm, 'GET', 'seasons')).items[0].id;
-  camp = await ask(gpm, 'POST', 'camps', { region_id: region.id, season_id, number: 1162, name: '11/62' });
+  camp = await ask(gpm, 'POST', 'camps', { region_id: region.id, season_id, number: 1162, name: '11/62', plan: { pilgrims: 200, official_places: 210, package_class: 2, ground_m2: 1000, square: '41', transport: 'shuttle', built_by: '', handover_paper: false } });
   // One where it was surveyed, one moved in the backend, and one that nobody has surveyed.
   await ask(gpm, 'POST', `camps/${camp.id}/tents/import`, { tents: [row(18), row(19, { max_capacity: 80, scene_3d: { model_ref: 'A-P20-4R50', position: [120, 0, -40], rotation_y_deg: 90 } }), row(950, { max_capacity: 10 })] });
   await ask(gpm, 'PUT', `camps/${camp.id}/tents/items`, { tents: [{ number: 18, items }, { number: 950, items: { door: 1 } }] });
@@ -34,12 +34,13 @@ const save = () => box().getByRole('button', { name: /^Save/ }).click();
 
 test('the maps show the tents of the backend and no others', async () => {
   await go('Tents'); await page.locator('.sc-site .foot dl').waitFor({ timeout: 40_000 });
-  const f = await foot(); assert.equal(f.Tents, '3');
+  const f = await foot(); assert.deepEqual([f.Tents, f.Pilgrims, f['Without a place']], ['3', '200', '50']);
   await page.getByRole('heading', { name: '1 not on the map' }).waitFor(); await shot('site');
   await page.locator('nav.left').getByRole('button', { name: /^Egypt/ }).click(); await page.locator('nav.left .chips').getByRole('button', { name: '11/62' }).click();
   const card = page.locator('aside.right .card'); await card.getByText('3 tents').waitFor(); await shot('site-camp');
-  // 60, 80 and 10 pilgrims have a place.
-  const short = Number((await card.locator('.warn').textContent()).replace(/^([\d,]+).*/, '$1').replace(',', '')), pilgrims = Number((await card.locator('.fx dd').first().textContent()).replace(',', '')); assert.equal(pilgrims - short, 150);
+  // 60, 80 and 10 of the 200 pilgrims have a place, and everything else is what the backend says of the camp.
+  assert.match(await card.locator('.warn').textContent(), /^50 pilgrims/); const facts = await card.locator('.fx > div').evaluateAll((l) => Object.fromEntries(l.map((x) => [x.querySelector('dt').textContent, x.querySelector('dd').textContent])));
+  assert.deepEqual([facts.Pilgrims, facts['Official places'], facts.Ground, facts['Ground per pilgrim'], facts.Class, facts.Square, facts['Built by'], facts.Transport, facts['Handover paper']], ['200', '210', '1,000 m²', '5 m²', '2', '41', 'Not stated', 'Shuttle buses', 'Not found']);
 });
 
 test('a tent shows what the backend says stands in it', async () => {

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent, type RefObject
 import './site.css';
 import { useLeaving } from '../../shell/Soft';
 import type { TentsView } from '../tents/ViewSwitch';
-import { CAMPS, COUNTRIES, KIND_ONE, PLACES, POIS, TENTS, areaWorld, countryOf, type IssueMap, type Text, type Words } from './data';
+import { CAMPS, COUNTRIES, KIND_ONE, PLACES, POIS, TENTS, areaWorld, countryOf, planned, type IssueMap, type Text, type Words } from './data';
 import { middle } from './drone';
 import { QIBLA, SiteMap, VIEW, type Mode } from './field';
 import { Icon, put, still, tint, useKeys } from './ui';
@@ -82,7 +82,7 @@ export function SiteMapView({ w, view, issues, look, place = -1, kit = false, sh
   const { T, X, n, N, ar } = w, { sector, mode, country, camp, tour, spot, setFilmed, pickCamp } = view, aim = mode === 'target' ? spot : -1, holo = look !== 'real', dir = ar ? 'rtl' : 'ltr';
   const leaving = useLeaving(), [hover, setHover] = useState(-1), [failed, setFailed] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null), map = useRef<SiteMap | null>(null), names = useRef<(HTMLElement | null)[]>([]), pins = useRef(new Map<number, HTMLElement>()), roads = useRef<(HTMLElement | null)[]>([]), sight = useRef<HTMLButtonElement>(null), tip = useRef<HTMLSpanElement>(null), qib = useRef<HTMLSpanElement>(null), across = useRef<HTMLDivElement>(null), ahead = useRef<HTMLDivElement>(null);
-  const mids = useMemo(() => CAMPS.map((_, i) => middle(i, sector)), [sector]), order = useMemo(() => CAMPS.map((_, i) => i).sort((a, b) => CAMPS[b].pilgrims - CAMPS[a].pilgrims), []), streets = useMemo(() => areaWorld(sector).names.filter((r) => (/[^\d]/.test(r[0]) || r[5] < 2) && (ar || !!r[1] || !/[\u0600-\u06ff]/.test(r[0]))).sort((a, b) => b[6] - a[6]).slice(0, 26), [sector, ar]);
+  const mids = useMemo(() => CAMPS.map((_, i) => middle(i, sector)), [sector]), order = useMemo(() => CAMPS.map((_, i) => i).sort((a, b) => planned(b, sector).pilgrims - planned(a, sector).pilgrims), [sector]), streets = useMemo(() => areaWorld(sector).names.filter((r) => (/[^\d]/.test(r[0]) || r[5] < 2) && (ar || !!r[1] || !/[\u0600-\u06ff]/.test(r[0]))).sort((a, b) => b[6] - a[6]).slice(0, 26), [sector, ar]);
   const live = useRef({ spot, mode, camp, country, mids, streets, sector, ar, room, onOpen }); useEffect(() => { live.current = { spot, mode, camp, country, mids, streets, sector, ar, room, onOpen }; });
 
   useEffect(() => {

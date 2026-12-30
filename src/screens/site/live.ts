@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react';
 import { SECTOR_CODE, useOf } from '../../api/places';
 import { readSite, type Site } from '../../api/world';
 import { onChanged } from '../../shell/control/ask';
-import { SECTORS, TEMPLATES, TENTS, campBy, refit, showTents, surveyed, type Kind, type Template, type Tent } from './data';
+import { SECTORS, TEMPLATES, TENTS, campBy, refit, showTents, surveyed, type Kind, type Plan, type Template, type Tent } from './data';
 
 export interface SiteState { state: 'loading' | 'ready' | 'failed'; /** Changes when the maps have to be drawn again. */ version: number }
 
@@ -27,10 +27,16 @@ function tentsOf({ sectors, regions, camps, tents }: Site): Tent[] {
   });
 }
 
-let now: SiteState = { state: 'loading', version: 0 }, held: Tent[] | undefined, said = '', turn = 0, asking: Promise<void> | undefined, off = () => {};
+/** What each camp of the maps is planned for, by sector. */
+const plansOf = ({ sectors, camps }: Site) => SECTORS.map((s) => {
+  const id = sectors.find((x) => x.code === SECTOR_CODE[s])?.id;
+  return new Map(camps.flatMap((c): [number, Plan][] => (c.sector_id === id ? [[campBy(c.number), c.plan]] : [])));
+});
+
+let now: SiteState = { state: 'loading', version: 0 }, held: Tent[] | undefined, plans: Map<number, Plan>[] = [], said = '', turn = 0, asking: Promise<void> | undefined, off = () => {};
 const listeners = new Set<() => void>();
 const tell = (state: SiteState['state'], version = now.version) => { now = { state, version }; listeners.forEach((f) => f()); };
-const show = (list: Tent[]) => { held = list; showTents(list); tell('ready', now.version + 1); };
+const show = (list: Tent[]) => { held = list; showTents(list, plans); tell('ready', now.version + 1); };
 
 async function ask(): Promise<void> {
   try {
@@ -40,6 +46,7 @@ async function ask(): Promise<void> {
     if (answer === said && held) return;
     said = answer;
     // The opening film may have started meanwhile: then the maps change when a screen asks for them.
+    plans = plansOf(site);
     if (listeners.size) show(tentsOf(site)); else held = tentsOf(site);
   } catch { if (!held) tell('failed'); }
 }

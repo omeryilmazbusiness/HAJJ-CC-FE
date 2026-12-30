@@ -901,6 +901,36 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/camps/{id}/plan": {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path: {
+                id: components["parameters"]["NodeID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Say what a camp is planned for
+         * @description Requires `topology.manage`. Replaces the whole plan: pilgrims,
+         *     official places, class, ground. 0 and "" mean "not known".
+         */
+        put: operations["setCampPlan"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/camps/{id}/tents/import": {
         parameters: {
             query?: never;
@@ -4218,6 +4248,22 @@ export interface components {
             /** @description Place number within the region for the season (C01, C02, …). A number such as 12/204 is sent without its slash, 12204. */
             number: number;
             name: string;
+            plan?: components["schemas"]["CampPlan"];
+        };
+        /** @description What the documents of the season say about a camp. */
+        CampPlan: {
+            pilgrims: number;
+            official_places: number;
+            /** @description 1 is the best */
+            package_class: number;
+            ground_m2: number;
+            /** @example 117C */
+            square: string;
+            /** @enum {string} */
+            transport: "" | "regular" | "shuttle";
+            /** @enum {string} */
+            built_by: "" | "kidana" | "contractor";
+            handover_paper: boolean;
         };
         Camp: {
             /** Format: uuid */
@@ -4230,6 +4276,7 @@ export interface components {
             region_id: string;
             number: number;
             name: string;
+            plan: components["schemas"]["CampPlan"];
             in_scope: boolean;
             /** Format: date-time */
             created_at: string;
@@ -7899,6 +7946,77 @@ export interface operations {
                 };
             };
             /** @description `camp_in_use` or `season_closed`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    setCampPlan: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path: {
+                id: components["parameters"]["NodeID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CampPlan"];
+            };
+        };
+        responses: {
+            /** @description The camp with its new plan. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Camp"];
+                };
+            };
+            /** @description `camp_invalid` or a malformed request. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description `permission_denied` or `out_of_scope`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `camp_not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `season_closed`. */
             409: {
                 headers: {
                     [name: string]: unknown;

@@ -6,7 +6,7 @@ import { explain } from '../../api/problems';
 import { GpmIcon, type IconName } from '../icons';
 import { Soft } from '../Soft';
 import { RadarLoader } from '../../components/RadarLoader';
-import { GROUP_OPTS, LIMITS, NOTICES, PRIOS, ROLES, SECTORS, SIZES, STATES, TENT_KINDS, TYPES, byId, inside, pad, settle, type Kind, type Option, type Rec, type Sector, type Store, type Text } from './data';
+import { BUILDERS, BUSES, CLASSES, GROUP_OPTS, LIMITS, NOTICES, PLAN_NUMBERS, PRIOS, ROLES, SECTORS, SIZES, STATES, TENT_KINDS, TYPES, byId, inside, pad, settle, type Kind, type Option, type Rec, type Sector, type Store, type Text } from './data';
 import { Readers } from './Readers';
 import { dayOf } from '../../api/announcements';
 import { loadStore } from './load';
@@ -50,6 +50,7 @@ const NAMES: Record<Kind, { one: Text; many: Text; add: Text }> = {
   contractor: { one: ['Contractor', 'المقاول'], many: ['Contractors', 'المقاولون'], add: ['New contractor', 'مقاول جديد'] },
   notice: { one: ['Announcement', 'الإعلان'], many: ['Announcements', 'الإعلانات'], add: ['New announcement', 'إعلان جديد'] },
 };
+const PAPER: Option[] = [{ k: '1', n: ['Found', 'موجود'] }, { k: '', n: ['Not found', 'غير موجود'] }];
 const PLACES: { kind: 'region' | 'camp' | 'tent'; icon: IconName }[] = [{ kind: 'region', icon: 'region' }, { kind: 'camp', icon: 'mina' }, { kind: 'tent', icon: 'camp' }];
 
 /** The insignia of a role, as in the personnel tree. */
@@ -271,9 +272,9 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
     <div key={k} className={`cp-line${lacks(k) ? ' bad' : ''}`}><div className="cp-lr"><span className="cp-lb">{t(lb)}</span>{body}</div>{more}{Need(k)}</div>
   );
   /** Numbers and codes are always kept in Latin digits and capitals, however they are typed. */
-  const typed = (k: string, v: string) => (k === 'code' ? v.toUpperCase().slice(0, 2) : k === 'cap' ? enDigits(v).replace(/\D/g, '').slice(0, 4) : k === 'phone' || (k === 'name' && (kind === 'camp' || kind === 'tent')) ? enDigits(v) : v);
+  const typed = (k: string, v: string) => (k === 'code' ? v.toUpperCase().slice(0, 2) : k === 'cap' ? enDigits(v).replace(/\D/g, '').slice(0, 4) : PLAN_NUMBERS.includes(k) ? enDigits(v).replace(/\D/g, '').slice(0, k === 'ground_m2' ? 7 : 6) : k === 'square' ? enDigits(v).slice(0, 20) : k === 'phone' || (k === 'name' && (kind === 'camp' || kind === 'tent')) ? enDigits(v) : v);
   const Input = (k: string, lb: Text, hint = '', type = 'text') => held(k) ? Line(k, lb, <span className="cp-fix">{D(draft[k])}</span>) : (
-    <div key={k} className={`cp-line${lacks(k) ? ' bad' : ''}`}><label className="cp-lr"><span className="cp-lb">{t(lb)}</span><input type={type} inputMode={k === 'cap' ? 'numeric' : undefined} dir={type === 'tel' || type === 'email' ? 'ltr' : undefined} value={draft[k] ?? ''} placeholder={hint} aria-invalid={lacks(k)} onChange={(e) => set(k, typed(k, e.target.value))} /></label>{Need(k)}</div>
+    <div key={k} className={`cp-line${lacks(k) ? ' bad' : ''}`}><label className="cp-lr"><span className="cp-lb">{t(lb)}</span><input type={type} inputMode={k === 'cap' || PLAN_NUMBERS.includes(k) ? 'numeric' : undefined} dir={type === 'tel' || type === 'email' ? 'ltr' : undefined} value={draft[k] ?? ''} placeholder={hint} aria-invalid={lacks(k)} onChange={(e) => set(k, typed(k, e.target.value))} /></label>{Need(k)}</div>
   );
   const Area = (k: string, lb: Text, hint: string, rows = 2) => held(k) ? Line(k, lb, <span className="cp-fix long">{draft[k]}</span>) : (
     <div key={k} className={`cp-line${lacks(k) ? ' bad' : ''}`}><label className="cp-lr top"><span className="cp-lb">{t(lb)}</span><textarea rows={rows} style={rows > 2 ? { height: rows * 22 } : undefined} value={draft[k] ?? ''} placeholder={hint} aria-invalid={lacks(k)} onChange={(e) => set(k, e.target.value)} /></label>{Need(k)}</div>
@@ -281,6 +282,8 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
   const Choice = (k: string, l: Option[], val = draft[k], on = (v: string) => set(k, v)) => (
     <span className="cp-seg">{l.map((o) => <button key={o.k} type="button" aria-pressed={val === o.k} style={tint(o.c)} className={o.c ? 'tone' : ''} onClick={() => on(o.k)}>{t(o.n)}</button>)}</span>
   );
+  /** The same for what may stay open: a second press takes the choice back. */
+  const Once = (k: string, l: Option[]) => Choice(k, l, draft[k], (v) => set(k, draft[k] === v ? '' : v));
   /** A line that opens its choices under itself. */
   const Pick = (k: string, lb: Text, l: Option[], o: { empty?: Text; val?: string; on?: (v: string) => void; off?: boolean } = {}) => {
     const val = o.val ?? draft[k], cur = opt(l, val), opened = pick === k && !o.off;
@@ -328,6 +331,8 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
     </>,
     camp: () => <>
       {Group(Input('name', ['Camp number', 'رقم المخيم'], '7/56'), ...Where(1))}
+      {Group(Input('pilgrims', ['Pilgrims', 'الحجاج'], '0'), Input('official_places', ['Official places', 'الأماكن الرسمية'], '0'), Line('package_class', ['Class', 'الفئة'], Once('package_class', CLASSES)))}
+      {Group(Input('ground_m2', ['Ground, m²', 'الأرض، م²'], '0'), Input('square', ['Square', 'المربع'], '48'), Line('built_by', ['Built by', 'التطوير'], Once('built_by', BUILDERS)), Line('transport', ['Transport', 'النقل'], Once('transport', BUSES)), Line('handover_paper', ['Handover paper', 'محضر التسليم'], Choice('handover_paper', PAPER, draft.handover_paper || '')))}
       {view.id && Inside('tent', inside(store, 'camp', view.id), { sector: draft.sector, region: draft.region, camp: view.id })}
     </>,
     tent: () => <>

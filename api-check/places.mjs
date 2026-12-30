@@ -1,10 +1,17 @@
-/** npm run places:load: the regions and camps of the Hajj 2027 catalogue, added to a backend where they are missing. Nothing is changed or removed. */
+/** npm run places:load: the regions and camps of the Hajj 2027 catalogue, added to a backend where they are missing, and what each camp is planned for, where nobody has said it yet. Nothing else is changed or removed. */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { call, signIn } from './people.mjs';
 
 /** Country in the catalogue, name of the region, ISO codes. */
 const LANDS = [['Irak', 'Iraq', 'IQ', 'IRQ'], ['Malezya', 'Malaysia, Brunei', 'MY', 'MYS'], ['Suriye', 'Syria', 'SY', 'SYR'], ['Rusya', 'Russia', 'RU', 'RUS'], ['Mısır', 'Egypt', 'EG', 'EGY'], ['Kırgızistan', 'Kyrgyzstan', 'KG', 'KGZ'], ['Kazakistan', 'Kazakhstan', 'KZ', 'KAZ'], ['Kosova', 'Kosovo, Montenegro', 'XK', 'XKX']];
+
+/** What the catalogue says about a camp in one sector, in the words of the backend. */
+const planOf = (c, key) => ({
+  pilgrims: c.pilgrims, official_places: c.official_capacity, package_class: c.class, ground_m2: Math.round(c[key].area_m2), square: c.square,
+  transport: { Klasik: 'regular', Mekik: 'shuttle' }[c.transport] ?? '', built_by: { Kidana: 'kidana', 'Yüklenici': 'contractor' }[c.developer] ?? '', handover_paper: c.handover_doc_found[key],
+});
+const said = (plan) => Object.values(plan).some(Boolean);
 
 export async function loadPlaces(api, who, write) {
   const { C, T } = JSON.parse(readFileSync(join(import.meta.dirname, '../src/screens/site/catalogue.json'), 'utf8'));
@@ -17,7 +24,7 @@ export async function loadPlaces(api, who, write) {
   const seasons = await all('seasons'), season = seasons.find((s) => s.status === 'active') ?? seasons.filter((s) => s.status === 'planned').sort((a, b) => a.year - b.year)[0];
   const sectors = await all('sectors'), regions = await all('regions');
   if (!season) throw new Error('There is no open season.');
-  const camps = await all(`camps?season_id=${season.id}`), done = { season: season.name, regions: [], camps: [], present: 0 };
+  const camps = await all(`camps?season_id=${season.id}`), done = { season: season.name, regions: [], camps: [], plans: [], present: 0 };
   for (const [code, key] of [['ARF', 'a'], ['MNA', 'm']]) {
     const sector = sectors.find((s) => s.code === code);
     if (!sector) throw new Error(`The sector ${code} is missing.`);
@@ -28,10 +35,14 @@ export async function loadPlaces(api, who, write) {
       let region = regions.find((r) => r.sector_id === sector.id && r.code === place);
       if (region) done.present++; else { done.regions.push(`${code}-${place}`); if (write) region = await ask('POST', '/api/v1/regions', { sector_id: sector.id, code: place, name, country_code }); }
       for (const c of own) {
-        const number = Number(c.code.replace('/', ''));
-        if (region && camps.some((x) => x.region_id === region.id && x.number === number)) { done.present++; continue; }
+        const number = Number(c.code.replace('/', '')), plan = planOf(c, key === 'a' ? 'arafat' : 'mina'), old = region && camps.find((x) => x.region_id === region.id && x.number === number);
+        if (old) {
+          done.present++;
+          if (!said(old.plan)) { done.plans.push(`${code}-${place}-C${number}`); if (write) await ask('PUT', `/api/v1/camps/${old.id}/plan`, plan); }
+          continue;
+        }
         done.camps.push(`${code}-${place}-C${number}`);
-        if (write) await ask('POST', '/api/v1/camps', { region_id: region.id, season_id: season.id, number, name: c.code });
+        if (write) await ask('POST', '/api/v1/camps', { region_id: region.id, season_id: season.id, number, name: c.code, plan });
       }
     }
   }
@@ -42,6 +53,6 @@ if (process.argv[1] === import.meta.filename) {
   const { HAJJ_API: api, HAJJ_USER: user, HAJJ_PASSWORD: password, HAJJ_TENANT: tenant = 'emaar' } = process.env, write = process.argv.includes('--write');
   if (!api || !user || !password) { console.error('Set HAJJ_API, HAJJ_USER and HAJJ_PASSWORD.'); process.exit(1); }
   const d = await loadPlaces(api, { tenant, token: await signIn(api, tenant, user, password) }, write);
-  console.log(`${d.season}: ${d.present} already there, ${d.regions.length} regions and ${d.camps.length} camps ${write ? 'added' : 'missing. Nothing was written; add -- --write'}.`);
-  if (!write) console.log([...d.regions, ...d.camps].join(' '));
+  console.log(`${d.season}: ${d.present} already there, ${d.regions.length} regions, ${d.camps.length} camps and the plans of ${d.plans.length} camps ${write ? 'added' : 'missing. Nothing was written; add -- --write'}.`);
+  if (!write) console.log([...d.regions, ...d.camps, ...d.plans.map((x) => `${x}:plan`)].join(' '));
 }
