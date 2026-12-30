@@ -147,6 +147,7 @@ body:has(.sc-scan){background:radial-gradient(120% 60% at 50% -6%,rgba(30,72,115
 .sc-scan .sq-after span>svg:has(circle){position:absolute;inset:0;transform:rotate(-90deg)}
 .sc-scan .sq-after button[hidden]{display:none}
 .sc-scan .sq-after[hidden]{visibility:hidden}
+
 /* how the stay is */
 .sc-scan .sq-ask{flex:none}
 .sc-scan .sq-faces{flex:none;display:flex;justify-content:space-between;margin:12px -6px 0}
@@ -163,5 +164,11 @@ body:has(.sc-scan){background:radial-gradient(120% 60% at 50% -6%,rgba(30,72,115
 .sc-scan .sq-rate small{display:block;margin-top:8px;font-size:16px;line-height:22px;color:var(--mut)}
 .sc-scan .sq-rate .sq-main{margin:18px 0 6px}
 .sc-scan .sq-tiles button[aria-pressed=true]{--c:#34D399}
+
+/* the bot check: out of sight until Cloudflare wants a tap */
+.sc-scan .sq-human{position:fixed;inset:auto 0 0;z-index:5;max-width:560px;margin:0 auto;padding:24px 22px max(26px,env(safe-area-inset-bottom));border-radius:28px 28px 0 0;background:#0E1728;box-shadow:0 -18px 60px rgba(0,0,0,.6);opacity:0;transform:translateY(100%);transition:transform .35s var(--ez),opacity .2s}
+.sc-scan .sq-human[data-ask]{opacity:1;transform:none}
+.sc-scan .sq-human p{display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:16px;font-size:21px;line-height:28px;font-weight:700;color:#F8FAFC}
+.sc-scan .sq-human p svg{color:#34D399}
 @keyframes scan-drain{to{stroke-dashoffset:1}}
-@media (prefers-reduced-motion:reduce){.sc-scan :is(main,li,.sq-disc),.sc-scan .sq-disc::before{animation:none!important}}
+@media (prefers-reduced-motion:reduce){.sc-scan :is(main,li,.sq-disc),.sc-scan .sq-disc::before{animation:none!important}.sc-scan .sq-human{transition:none}}

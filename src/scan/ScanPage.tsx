@@ -4,6 +4,7 @@ import { LocaleProvider, useLocale } from '../i18n/LocaleContext';
 import { BrandMark, GpmIcon, type IconName } from '../shell/icons';
 import { Camera } from './Camera';
 import { MAX_NOTE, MAX_PHOTOS, readScan, reason, sendReport, withdrawReport, type Media, type Place, type Report, type Scan } from './data';
+import { HumanCheck } from './human';
 import { KINDS, type ReadyIssue, type Text } from './ready';
 import { AskRating, Rate } from './Rate';
 import { useWords } from './words';
@@ -218,11 +219,16 @@ function Page({ token, kind }: { token: string; kind?: string }) {
   useEffect(() => { const home = () => setScore(0); window.addEventListener('popstate', home); return () => window.removeEventListener('popstate', home); }, []);
   if (!scan) return <Opening failed={failed} onRetry={() => setTurn(turn + 1)} />;
   if (scan === 'unknown') return <Unknown />;
-  if (score) return <Rate scan={scan} first={score} onDone={() => window.history.back()} />;
   // Asked where somebody stays: on the sticker of a tent or camp, not on that of a thing.
   const ask = !kind && !scan.kind && scan.rating && <AskRating place={scan.place} onPick={(n) => { window.history.pushState(null, ''); window.scrollTo(0, 0); setScore(n); }} />;
-  if (!kind) return scan.things.length ? <InTent scan={scan} ask={ask} /> : <Reporting scan={scan} kind={scan.kind} ask={ask} />;
-  return kind === OTHER || scan.things.includes(kind) ? <Reporting scan={scan} kind={kind === OTHER ? '' : kind} /> : <Unknown />;
+  if (!kind && scan.things.length && !ask) return <InTent scan={scan} />;
+  if (kind && kind !== OTHER && !scan.things.includes(kind)) return <Unknown />;
+  return (
+    <>
+      {score ? <Rate scan={scan} first={score} onDone={() => window.history.back()} /> : !kind && scan.things.length ? <InTent scan={scan} ask={ask} /> : <Reporting scan={scan} kind={kind === OTHER ? '' : kind ?? scan.kind} ask={ask} />}
+      {scan.siteKey && <HumanCheck siteKey={scan.siteKey} />}
+    </>
+  );
 }
 
 export function ScanPage({ token, kind }: { token: string; /** Picked on the page of a tent. */ kind?: string }) {

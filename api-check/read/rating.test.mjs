@@ -2,12 +2,13 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { after, before, test } from 'node:test';
+import { SCRIPT } from '../cloudflare.mjs';
 import { stack } from '../given.mjs';
 import { call, company } from '../people.mjs';
 import { openAs } from '../screen.mjs';
 const { chromium, devices } = createRequire(import.meta.url)('playwright');
 
-const { api, web, sql, other } = stack;
+const { api, guarded, web, sql, other } = stack;
 const send = (who, method, path, body) => call(api, method, `/api/v1/${path}`, { token: who.token, tenant: who.tenant, body });
 const ask = async (...args) => { const r = await send(...args); assert.ok(r.status < 300, `${args[2]} ${JSON.stringify(r.body)}`); return r.body; };
 const token = (label) => label.payload_url.split('/q/')[1], iso = (days) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
@@ -103,6 +104,15 @@ test('Dashboard 1 shows it, with the camps that need help first', async () => {
     await p.getByRole('button', { name: /English|الإنجليزية/ }).first().click(); await p.getByRole('button', { name: 'Mina', exact: true }).click(); await p.waitForFunction(() => document.querySelectorAll('.d1 .kpis section b')[4]?.textContent === '0%');
     await tile.click(); await p.getByText('No ratings yet').waitFor(); await shot('rate-window-empty', p); assert.deepEqual(ui.errors, []);
   } finally { await ui.close(); }
+});
+
+test('with the bot check on, a rating needs its token and the pilgrim notices nothing', async () => {
+  const before = (await kept()).length; await newPhone();
+  await page.addInitScript(() => { window.bots = {}; });
+  await page.route(`${api}/q/**`, (r) => r.continue({ url: r.request().url().replace(api, guarded) })); await page.route('https://challenges.cloudflare.com/**', (r) => r.fulfill({ contentType: 'text/javascript', body: SCRIPT }));
+  await scan(stickers.tent); await face('English').click(); await face('Bad').click(); await title('Thank you'); await face('Staff').click(); await until(['staff'], async () => (await kept()).at(-1)[1]);
+  assert.equal((await kept()).length, before + 1); assert.equal(await page.evaluate(() => window.shown.length), 1);
+  assert.equal((await call(guarded, 'POST', `/q/${stickers.tent}/session`, { body: { turnstile_token: '' } })).body.code, 'qms_turnstile_failed');
 });
 
 test('the page had no errors', () => assert.deepEqual(errors, []));

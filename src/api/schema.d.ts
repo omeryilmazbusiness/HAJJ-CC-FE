@@ -5256,6 +5256,8 @@ export interface components {
             upload_path?: string;
             /** @example /q/TOKEN/issues */
             submit_path?: string;
+            /** @description Present while the bot check is on: solve this Cloudflare Turnstile widget and send its token when opening the session. */
+            turnstile_site_key?: string;
         };
         PublicQRSession: {
             session_token: string;
