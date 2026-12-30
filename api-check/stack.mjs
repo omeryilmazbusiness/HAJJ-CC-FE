@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { bucket } from './bucket.mjs';
 import { office } from './office.mjs';
+import { weather } from './weather.mjs';
 
 const run = promisify(execFile), FE = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const BE = resolve(process.env.HAJJ_BE ?? join(FE, '../hajj-cc-be'));
@@ -39,9 +40,9 @@ export async function start() {
   const root = process.getuid?.() === 0, pg = (cmd, args) => (root ? run('runuser', ['-u', 'postgres', '--', join(bin, cmd), ...args], { cwd: '/' }) : run(join(bin, cmd), args));
   if (root) chownSync(dir, Number(execFileSync('id', ['-u', 'postgres'])), -1);
   const data = join(dir, 'data');
-  const store = await bucket(), desk = await office();
+  const store = await bucket(), desk = await office(), sky = await weather();
   const stop = async () => {
-    store.close(); desk.close();
+    store.close(); desk.close(); sky.close();
     for (const p of started) p.kill();
     await pg('pg_ctl', ['-D', data, '-m', 'immediate', 'stop']).catch(() => undefined);
     rmSync(dir, { recursive: true, force: true });
@@ -70,7 +71,7 @@ export async function start() {
     // cwd is the temporary folder: a .env of the backend must not decide anything here.
     const signIn = { PASSWORD_RESET_DELIVERY: 'email', GMAIL_URL: `${desk.url}/mail`, GMAIL_CLIENT_ID: 'check', GMAIL_CLIENT_SECRET: 'check', GMAIL_REFRESH_TOKEN: 'check', SECRETS_KEY: randomBytes(32).toString('hex'), SSO_ALLOW_INSECURE: 'true' };
     const apiLog = serve('api', join(dir, 'api'), [], { cwd: dir, env: {
-      PATH: process.env.PATH, APP_ENV: 'development', HTTP_ADDR: `127.0.0.1:${apiPort}`, DATABASE_URL, ...files, ...signIn,
+      PATH: process.env.PATH, APP_ENV: 'development', HTTP_ADDR: `127.0.0.1:${apiPort}`, DATABASE_URL, ...files, ...signIn, WEATHER_API_URL: sky.url, WEATHER_CONTACT: 'https://check.example',
       PLATFORM_API_KEY: platformKey, QR_PUBLIC_BASE_URL: web, AUTH_SIGNING_KEY: randomBytes(32).toString('hex'), CORS_ALLOWED_ORIGINS: web, RATE_LIMIT_AUTH_PER_MINUTE: '0', RATE_LIMIT_API_PER_MINUTE: '0', RATE_LIMIT_PUBLIC_REPORT_PER_MINUTE: '0', RATE_LIMIT_PUBLIC_IPQR_PER_MINUTE: '1000', RATE_LIMIT_PUBLIC_QR_GLOBAL_PER_MINUTE: '1000',
     } });
     serve('worker', join(dir, 'worker'), [], { cwd: dir, env: { PATH: process.env.PATH, APP_ENV: 'development', DATABASE_URL, WORKER_INTERVAL: '1s', ...files } });
