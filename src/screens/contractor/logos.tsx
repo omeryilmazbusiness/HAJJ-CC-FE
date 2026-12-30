@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react';
+import { renewLogos, useLogo } from '../../api/logos';
+import { Photo } from '../../components/Photo';
 import { CTR, GROUPS } from './roster';
 
-/** Placeholder company marks, keyed by contractor. Replace an entry with an <image> once the real logo file exists. */
+/** Placeholder marks of the sample companies. The real logo is added in the control panel and stands before them. */
 const MARKS: Record<string, [string, ReactNode]> = {
   as: ['#7DD3FC', <><path d="M32 8L6 54h12l14-26 14 26h12z" /><path d="M35 34l-9 13h6l-3 10 10-14h-6z" opacity=".55" /></>],
   ab: ['#38BDF8', <><path d="M8 24c10-12 20-12 28-4s14 6 20-2v10c-8 8-16 8-24 1s-15-6-24 5z" /><path d="M8 42c10-12 20-12 28-4s14 6 20-2v10c-8 8-16 8-24 1s-15-6-24 5z" opacity=".55" /></>],
@@ -25,9 +27,12 @@ export function CompanyLogo({ id }: { id: string }) {
 }
 
 const KEY = new Map(CTR.map((c) => [c.n[0], c.k]));
-/** The mark of a firm by its name; one without a mark gets its first letters. The backend keeps no logos. */
+/** The logo of a firm by its name; without one a sample company keeps its mark, and any other gets its first letters. */
 export function FirmLogo({ name }: { name: string }) {
-  const id = KEY.get(name), words = name.replace(/\bAl[- ]/g, '').split(/\s+/).filter(Boolean);
-  if (id) return <CompanyLogo id={id} />;
-  return <svg className="clg" viewBox="0 0 64 64" fill={GROUPS[0][2]} aria-hidden="true"><text x="32" y="43" textAnchor="middle" fontSize="30" fontWeight="600" fontFamily="inherit">{((words[0]?.[0] ?? '') + (words[1]?.[0] ?? '')).toUpperCase()}</text></svg>;
+  const src = useLogo(name), id = KEY.get(name), words = name.replace(/\bAl[- ]/g, '').split(/\s+/).filter(Boolean);
+  return (
+    <Photo src={src} onGone={renewLogos} className="clg">
+      {id ? <CompanyLogo id={id} /> : <svg className="clg" viewBox="0 0 64 64" fill={GROUPS[0][2]} aria-hidden="true"><text x="32" y="43" textAnchor="middle" fontSize="30" fontWeight="600" fontFamily="inherit">{((words[0]?.[0] ?? '') + (words[1]?.[0] ?? '')).toUpperCase()}</text></svg>}
+    </Photo>
+  );
 }
