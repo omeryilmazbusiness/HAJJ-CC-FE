@@ -1,17 +1,21 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Check, Eye, EyeOff, Lock } from 'lucide-react';
+import { authApi, type SsoProvider } from '../auth/apiClient';
+import { opened } from '../auth/returned';
 import { prime } from '../welcome/prime';
 import { useAuth } from '../auth/AuthContext';
 import { AuthApiError, type AuthErrorCode } from '../auth/types';
 import { BrandHud } from '../components/BrandHud';
 import { useLocale } from '../i18n/LocaleContext';
+import { ForgotPassword } from './ForgotPassword';
+import { SSO_BUTTON, ssoFault as ssoFaultText } from './recoveryWords';
 
 type FeedbackState =
   | { type: 'error'; code: AuthErrorCode | 'missing_credentials'; retryAfter?: number }
-  | { type: 'info'; kind: 'sso_unavailable' | 'forgot_password' };
+  | { type: 'sso'; code: string };
 
 export function LoginPage() {
-  const { login } = useAuth();
+  const { login, ssoFault } = useAuth();
   const { locale, isRtl, t, setLocale } = useLocale();
 
   const [identifier, setIdentifier] = useState('');
@@ -20,11 +24,39 @@ export function LoginPage() {
   const [keepSignedIn, setKeepSignedIn] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [cooldownSeconds, setCooldownSeconds] = useState(0);
-  const [feedback, setFeedback] = useState<FeedbackState | null>(null);
+  const [feedback, setFeedback] = useState<FeedbackState | null>(ssoFault ? { type: 'sso', code: ssoFault } : null);
+  const [forgot, setForgot] = useState(opened.forgot);
+  const [sso, setSso] = useState<SsoProvider | null>(null);
 
   useEffect(() => {
     document.title = t.pageTitle;
   }, [t.pageTitle]);
+
+  // Without an answer the page stays what it always was: a password works.
+  useEffect(() => {
+    let on = true;
+    authApi.options().then((o) => { if (on) setSso(o.sso_provider); }, () => undefined);
+    return () => { on = false; };
+  }, []);
+
+  const leaveForSso = async () => {
+    setSubmitting(true);
+    setFeedback(null);
+    try {
+      await authApi.leaveForSso(keepSignedIn);
+      // The page is on its way out; the button stays pressed until then.
+    } catch (err) {
+      const e = err instanceof AuthApiError ? err : null;
+      setFeedback(e && ['network_error', 'timeout', 'rate_limited'].includes(e.code) ? { type: 'error', code: e.code, retryAfter: e.retryAfterSeconds } : { type: 'sso', code: e?.serverCode ?? 'sso_failed' });
+      setSubmitting(false);
+    }
+  };
+  // Back from the provider's page with the button of the browser.
+  useEffect(() => {
+    const shown = (e: PageTransitionEvent) => { if (e.persisted) setSubmitting(false); };
+    window.addEventListener('pageshow', shown);
+    return () => window.removeEventListener('pageshow', shown);
+  }, []);
 
   useEffect(() => {
     if (cooldownSeconds <= 0) return;
@@ -76,11 +108,7 @@ export function LoginPage() {
 
   const feedbackMessage = (() => {
     if (!feedback) return null;
-    if (feedback.type === 'info') {
-      return feedback.kind === 'sso_unavailable'
-        ? t.errors.ssoUnavailable
-        : t.errors.forgotPasswordInfo;
-    }
+    if (feedback.type === 'sso') return ssoFaultText(feedback.code)[isRtl ? 1 : 0];
     switch (feedback.code) {
       case 'missing_credentials':
         return t.errors.missingCredentials;
@@ -147,6 +175,7 @@ export function LoginPage() {
         </div>
 
         <div className="auth-container">
+          {forgot ? <ForgotPassword start={identifier} onBack={() => setForgot(false)} /> : <>
           <div className="auth-header">
             <h2 className="auth-title">{t.signInTitle}</h2>
             <div className="auth-title-rule" aria-hidden="true" />
@@ -228,9 +257,7 @@ export function LoginPage() {
                 type="button"
                 className="forgot-link"
                 disabled={submitting}
-                onClick={() =>
-                  setFeedback({ type: 'info', kind: 'forgot_password' })
-                }
+                onClick={() => { setFeedback(null); setForgot(true); }}
               >
                 {t.forgotPassword}
               </button>
@@ -238,10 +265,8 @@ export function LoginPage() {
 
             {feedback && feedbackMessage && (
               <div
-                className={`auth-feedback${
-                  feedback.type === 'error' ? ' auth-feedback--error' : ''
-                }`}
-                role={feedback.type === 'error' ? 'alert' : 'status'}
+                className="auth-feedback auth-feedback--error"
+                role="alert"
                 aria-live="polite"
               >
                 {feedbackMessage}
@@ -256,7 +281,7 @@ export function LoginPage() {
               {submitting ? t.signingInButton : t.signInButton}
             </button>
 
-            <div className="auth-divider" aria-hidden="true">
+            {sso && <><div className="auth-divider" aria-hidden="true">
               <span>{t.dividerOr}</span>
             </div>
 
@@ -264,18 +289,23 @@ export function LoginPage() {
               type="button"
               className="sso-btn"
               disabled={submitting}
-              onClick={() =>
-                setFeedback({ type: 'info', kind: 'sso_unavailable' })
-              }
+              onClick={() => void leaveForSso()}
             >
-              <Lock size={15} strokeWidth={1.8} />
-              <span>{t.ssoButton}</span>
-            </button>
+              <ProviderMark of={sso} />
+              <span>{SSO_BUTTON[sso][isRtl ? 1 : 0]}</span>
+            </button></>}
           </form>
 
           <p className="auth-help">{t.helpText}</p>
+          </>}
         </div>
       </section>
     </main>
   );
+}
+
+function ProviderMark({ of }: { of: SsoProvider }) {
+  if (of === 'microsoft') return <svg width="17" height="17" viewBox="0 0 21 21" aria-hidden="true"><path fill="#F25022" d="M0 0h10v10H0z" /><path fill="#7FBA00" d="M11 0h10v10H11z" /><path fill="#00A4EF" d="M0 11h10v10H0z" /><path fill="#FFB900" d="M11 11h10v10H11z" /></svg>;
+  if (of === 'google') return <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" /><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" /><path fill="#FBBC05" d="M10.53 28.59a14.5 14.5 0 0 1 0-9.18l-7.98-6.19a24 24 0 0 0 0 21.56l7.98-6.19z" /><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" /></svg>;
+  return <Lock size={15} strokeWidth={1.8} />;
 }

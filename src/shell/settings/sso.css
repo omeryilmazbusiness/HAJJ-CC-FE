@@ -1,0 +1,5 @@
+header.gph .so-copy{display:flex;align-items:center;gap:12px;min-height:54px;font-size:14px;color:#F1F5F9}
+header.gph .so-copy code{flex:1;min-width:0;font:500 14px/20px ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere;user-select:all}
+header.gph .so-steps{margin:0;padding:8px 0 4px;list-style:none;counter-reset:n;display:grid;gap:8px;font-size:15px;line-height:22px;color:#CBD5E1}
+header.gph .so-steps li{display:grid;grid-template-columns:20px minmax(0,1fr);counter-increment:n}
+header.gph .so-steps li::before{content:counter(n);color:#7DD3FC;font-weight:600}
