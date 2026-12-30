@@ -31,7 +31,7 @@ export async function loadStore(): Promise<Store> {
   // Whoever was deleted is closed and works nowhere. People with a role of the head office stay without one here: they are not in the lists, but tasks may name them.
   const user: Rec[] = users.filter((u) => u.status !== 'disabled' || u.assignments.length).map((u) => {
     const work = u.assignments.find((a) => roleOf(a.role_name));
-    return { id: u.id, name: u.full_name, ar: KNOWN.user.get(u.full_name)?.ar ?? '', phone: u.phone ?? '', email: u.email ?? '', on: u.status === 'disabled' ? '0' : '1', role: work ? roleOf(work.role_name)! : '', ...place(work ?? {}) };
+    return { id: u.id, name: u.full_name, ar: KNOWN.user.get(u.full_name)?.ar ?? '', phone: u.phone ?? '', email: u.email ?? '', photo: u.photo_url ?? '', on: u.status === 'disabled' ? '0' : '1', role: work ? roleOf(work.role_name)! : '', ...place(work ?? {}) };
   }).sort((a, b) => a.name.localeCompare(b.name));
   const contractor: Rec[] = firms.map((c, i) => {
     const p = profiles[i], old = KNOWN.contractor.get(c.name);

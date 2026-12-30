@@ -316,6 +316,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/photo": {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set your profile photo
+         * @description Open to every signed-in user.
+         *     The body is the picture itself, not JSON: JPG, PNG or WebP, 64 pixels
+         *     or more on each side, 8 MB at most. Shrink it on the device first; more
+         *     than about 1000 pixels change nothing. The server turns it upright,
+         *     cuts the middle square and writes a new JPEG of at most 512 pixels, so
+         *     the place and the camera in the file are gone. The photo before it is
+         *     deleted. At most 10 in a row and 10 a minute.
+         */
+        put: operations["setMyPhoto"];
+        post?: never;
+        /**
+         * Remove your profile photo
+         * @description Open to every signed-in user. The file is deleted as well.
+         */
+        delete: operations["removeMyPhoto"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/support/messages": {
         parameters: {
             query?: never;
@@ -3658,6 +3695,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/users/{id}/photo": {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path: {
+                id: components["parameters"]["UserID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set the profile photo
+         * @description Requires `user.provision.child`, by the same rule as a change of the
+         *     profile: the user must be junior everywhere they work.
+         *     The body is the picture itself, not JSON: JPG, PNG or WebP, 64 pixels
+         *     or more on each side, 8 MB at most. Shrink it on the device first; more
+         *     than about 1000 pixels change nothing. The server turns it upright,
+         *     cuts the middle square and writes a new JPEG of at most 512 pixels, so
+         *     the place and the camera in the file are gone. The photo before it is
+         *     deleted. At most 10 in a row and 10 a minute.
+         */
+        put: operations["setUserPhoto"];
+        post?: never;
+        /**
+         * Remove the profile photo
+         * @description Requires `user.provision.child`, by the same rule as setting it. The
+         *     file is deleted as well.
+         */
+        delete: operations["removeUserPhoto"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users/{id}/disable": {
         parameters: {
             query?: never;
@@ -3926,6 +4004,11 @@ export interface components {
              */
             phone: string | null;
             full_name: string;
+            /**
+             * @description A short-lived address of the profile photo, a square JPEG; null
+             *     without one. Load the record again when it no longer answers.
+             */
+            photo_url: string | null;
             status: components["schemas"]["UserStatus"];
             password_change_required: boolean;
             /**
@@ -4732,6 +4815,10 @@ export interface components {
         CreateStaffUserRequest: components["schemas"]["StaffProfileRequest"] & {
             assignments?: components["schemas"]["AssignmentRequest"][];
         };
+        UserPhoto: {
+            /** @description A short-lived address of the new photo. */
+            photo_url: string | null;
+        };
         StaffUser: {
             /** Format: uuid */
             id: string;
@@ -4739,6 +4826,11 @@ export interface components {
             email: string | null;
             phone: string | null;
             full_name: string;
+            /**
+             * @description A short-lived address of the profile photo, a square JPEG; null
+             *     without one. Load the record again when it no longer answers.
+             */
+            photo_url: string | null;
             status: components["schemas"]["UserStatus"];
             password_change_required: boolean;
             /** Format: date-time */
@@ -6209,6 +6301,110 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["TenantSuspended"];
             404: components["responses"]["TenantNotFound"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    setMyPhoto: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "image/jpeg": string;
+                "image/png": string;
+                "image/webp": string;
+            };
+        };
+        responses: {
+            /** @description The photo is kept. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserPhoto"];
+                };
+            };
+            /** @description `photo_invalid`, `body_unreadable` or `tenant_required`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantSuspended"];
+            404: components["responses"]["TenantNotFound"];
+            /** @description `media_store_disabled`: the server runs without a storage. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `body_too_large`: more than 8 MB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    removeMyPhoto: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description There is no photo any more, or there was none. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["TenantRequired"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantSuspended"];
+            404: components["responses"]["TenantNotFound"];
+            /** @description `media_store_disabled`: the server runs without a storage. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             429: components["responses"]["RateLimited"];
         };
     };
@@ -14097,6 +14293,146 @@ export interface operations {
                 };
             };
             /** @description `user_identifier_taken`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    setUserPhoto: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path: {
+                id: components["parameters"]["UserID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "image/jpeg": string;
+                "image/png": string;
+                "image/webp": string;
+            };
+        };
+        responses: {
+            /** @description The photo is kept. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserPhoto"];
+                };
+            };
+            /** @description `photo_invalid`, `body_unreadable` or `tenant_required`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description `permission_denied` or `user_not_manageable`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `user_not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `media_store_disabled`: the server runs without a storage. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `body_too_large`: more than 8 MB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    removeUserPhoto: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path: {
+                id: components["parameters"]["UserID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description There is no photo any more, or there was none. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["TenantRequired"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description `permission_denied` or `user_not_manageable`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `user_not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `media_store_disabled`: the server runs without a storage. */
             409: {
                 headers: {
                     [name: string]: unknown;

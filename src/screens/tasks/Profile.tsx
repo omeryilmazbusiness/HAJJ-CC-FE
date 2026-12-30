@@ -75,7 +75,7 @@ export function ProfilePopup({ p, work, tasks, issues, onDone, onClose }: { p: P
   return (
     <Popup label={`Profile of ${p.name}`} col={RANK[p.g].col} onClose={leave} head={<b>Profile</b>}>
       <div className="psph">
-        <Face name={p.name} col={RANK[p.g].col} />
+        <Face name={p.name} photo={p.photo} col={RANK[p.g].col} />
         <div>
           <h2>{p.name}</h2>
           <span className="psro" style={{ color: RANK[p.g].col }}><Badge g={p.g} />{RANK[p.g].full}<Status col={p.on ? '#34D399' : '#F59E0B'}>{p.on ? 'Active' : 'Suspended'}</Status></span>

@@ -1,4 +1,5 @@
 /** How tasks and people look on both boards: colours, time, progress and the lists by type. */
+import { Photo } from '../../components/Photo';
 import type { Program } from '../../api/tasks';
 import type { Rank, Status, Task } from './data';
 
@@ -52,9 +53,9 @@ export function columns(tasks: readonly Task[], sorted: Record<string, boolean>,
 }
 
 /** Two letters of a name: nobody's picture is in the system. */
-export const Face = ({ name, col }: { name: string; col: string }) => {
+export const Face = ({ name, col, photo }: { name: string; col: string; photo?: string }) => {
   const w = name.replace(/\bAl-/g, '').split(' ').filter(Boolean);
-  return <span className="psf" aria-hidden="true" style={{ color: col }}>{((w[0]?.[0] ?? '') + (w.length > 1 ? w[w.length - 1][0] : '')).toUpperCase()}</span>;
+  return <span className="psf" aria-hidden="true" style={{ color: col }}><Photo src={photo}>{((w[0]?.[0] ?? '') + (w.length > 1 ? w[w.length - 1][0] : '')).toUpperCase()}</Photo></span>;
 };
 /** The insignia of a rank. */
 export function Badge({ g }: { g: Rank }) {

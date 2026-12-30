@@ -1,3 +1,5 @@
+import { useAuth } from '../auth/AuthContext';
+import { Photo } from '../components/Photo';
 import { daysTo } from '../welcome/words';
 import { HAJJ } from './hajj';
 import { Soft } from './Soft';
@@ -57,7 +59,7 @@ export function GpmHeader({
 }: ShellProps & { active: HeaderScreen }) {
   const [menu, setMenu] = useState<Menu | null>(null);
   const [panel, setPanel] = useState(false), [gear, setGear] = useState(false);
-  const { days: showDays, heat, photo } = useSettings();
+  const { days: showDays, heat } = useSettings(), { user, renewPhoto } = useAuth();
   const [, tick] = useState(0);
   // Each screen mounts its own header: start the loops at the page clock so they carry on across screens.
   const [phase] = useState(() => performance.now());
@@ -187,7 +189,7 @@ export function GpmHeader({
                 <circle cx="22" cy="22" r="18" stroke="rgba(176,210,236,.22)" />
                 <circle className="gh-arc" style={{ animationDelay: `-${phase % 8000}ms` }} cx="22" cy="22" r="20.5" stroke="#38BDF8" strokeWidth="1.2" strokeLinecap="round" strokeDasharray="26 103" />
               </svg>
-              {photo ? <img src={photo} alt="" /> : <span>{T('GP', 'م م')}</span>}
+              <Photo src={user?.photo_url} onGone={renewPhoto}><span>{T('GP', 'م م')}</span></Photo>
               <i />
             </span>
             <GpmIcon name="down" size={16} />

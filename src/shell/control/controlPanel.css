@@ -107,6 +107,12 @@ header.gph .cp-rx small{font-size:13px;line-height:18px;color:var(--mut)}
 header.gph .cp-re{font-size:14px;color:#CFDAE7;white-space:nowrap}
 header.gph .cp-list .off :is(.cp-ini,.cp-rx){opacity:.55}
 header.gph .cp-ini{display:flex;align-items:center;justify-content:center;flex:none;width:42px;height:42px;border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--c,#7DD3FC) 34%,transparent),color-mix(in srgb,var(--c,#7DD3FC) 8%,transparent) 74%);color:var(--c,#7DD3FC);font-size:14px;font-weight:600}
+header.gph .cp-ini img{width:100%;height:100%;border-radius:50%;object-fit:cover}
+header.gph .cp-photo{display:flex;align-items:center;gap:20px;padding:6px 0 10px}
+header.gph .cp-photo .cp-ini{width:72px;height:72px;font-size:22px}
+header.gph .cp .cp-photo button{min-height:40px;color:#7DD3FC;font-weight:600}
+header.gph .cp .cp-photo button:hover{color:#fff}
+header.gph .cp .cp-photo button:disabled{color:var(--mut)}
 header.gph .cp-logo{display:flex;flex:none;width:42px;justify-content:center}
 header.gph .cp-logo svg{width:32px;height:32px}
 header.gph .cp-dot{flex:none;width:9px;height:9px;margin-inline:3px;border-radius:50%;background:var(--c)}

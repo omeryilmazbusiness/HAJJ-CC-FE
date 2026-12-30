@@ -5,6 +5,7 @@ import { FLAG_URL } from '../../dashboard/assets';
 import { explain } from '../../api/problems';
 import { GpmIcon, type IconName } from '../icons';
 import { Soft } from '../Soft';
+import { Photo, PhotoButtons } from '../../components/Photo';
 import { RadarLoader } from '../../components/RadarLoader';
 import { BUILDERS, BUSES, CLASSES, GROUP_OPTS, LIMITS, NOTICES, PLAN_NUMBERS, PRIOS, ROLES, SECTORS, SIZES, STATES, TENT_KINDS, TYPES, byId, inside, pad, settle, type Kind, type Option, type Rec, type Sector, type Store, type Text } from './data';
 import { Readers } from './Readers';
@@ -226,7 +227,7 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
     if (kind === 'user' && deep < 2) { d.camp = ''; if (deep < 1) d.region = ''; }
     if (kind === 'user' && !leads) d.tent = '';
     if (old) {
-      const r = { ...d, ...(kind === 'tent' ? { name: pad(+d.name) } : {}), id: old.id } as Rec, put = (s: Store): Store => ({ ...s, [kind]: s[kind].map((x) => (x.id === r.id ? r : x)) });
+      const r = { ...d, ...(kind === 'tent' ? { name: pad(+d.name) } : {}), id: old.id, ...(kind === 'user' ? { photo: old.photo } : {}) } as Rec, put = (s: Store): Store => ({ ...s, [kind]: s[kind].map((x) => (x.id === r.id ? r : x)) });
       const said = () => out ? T('The announcement is published', 'نُشر الإعلان') : T(`${label(kind, r)} saved`, `تم حفظ ${label(kind, r)}`);
       const form = trailNow.current;
       if (Object.keys(r).some((k) => (r[k] ?? '') !== (old[k] ?? ''))) {
@@ -272,6 +273,12 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
     if (busy) return;
     setFault(null); setBusy(true);
     try { const password = await newPassword(id); if (trailNow.current !== form) return; clear(); setBack(false); setSecret(password); setTrail((x) => [...x, { at: 'added', kind: 'user', id, again: true }]); } catch (e) { setFault(explain(e, ['It did not work. Try again.', 'لم تنجح العملية. حاول مرة أخرى.'])); } finally { setBusy(false); }
+  };
+
+  // The photo of a person counts at once, without "Save"; the picture itself shows that it worked
+  const portrait = (r: Rec) => <span className="cp-ini"><Photo src={r.photo}>{name(r).split(' ').map((w) => w.replace(/^(Al-|ال)/, '')[0]).slice(0, 2).join(ar ? ' ' : '')}</Photo></span>;
+  const pictured = (id: string) => (photo: string) => {
+    kept.turn++; tellChanged(); kept.store = { ...kept.store, user: kept.store.user.map((u) => (u.id === id ? { ...u, photo } : u)) }; setStore(kept.store);
   };
 
   // Form pieces
@@ -322,8 +329,10 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
     <button key="in" type="button" className="cp-tile cp-into" onClick={() => { setFilter((x) => ({ ...x, ...f })); go({ at: 'list', kind: k }); }}><GpmIcon name={k === 'camp' ? 'mina' : 'camp'} size={20} /><span>{t(NAMES[k].many)}</span><b>{D(n)}</b><GpmIcon name="chevron" size={16} className="cp-turn" /></button>
   );
 
+  const person = kind === 'user' ? byId(store.user, view.id ?? '') : undefined;
   const FORM: Record<Kind, () => ReactNode> = {
     user: () => <>
+      {person && <div className="cp-tile cp-photo">{portrait(person)}<PhotoButtons key={person.id} ar={ar} id={person.id} has={!!person.photo} onDone={pictured(person.id)} onFault={(why) => setFault(why ? [why, why] : null)} /></div>}
       {Group(Input('name', ['Full name', 'الاسم الكامل']), Input('phone', ['Phone', 'الهاتف'], '+966', 'tel'), Input('email', ['Email', 'البريد'], T('Optional', 'اختياري'), 'email'))}
       <div className={`cp-tile cp-roles${lacks('role') ? ' bad' : ''}`} role="group" aria-label={T('Role', 'الدور')}>{ROLES.map((r) => <button key={r.k} type="button" aria-pressed={draft.role === r.k} style={tint(r.c)} onClick={() => set('role', r.k)}><span className="cp-disc"><Mark o={r} size={32} /></span>{t(r.n)}</button>)}{Need('role')}</div>
       {draft.role && Group(...Where(deep), leads && Pick('tent', ['Tent', 'الخيمة'], tentsIn(draft.camp), { off: !draft.camp }))}
@@ -374,7 +383,7 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
   const find = (l: Rec[], ...f: ((r: Rec) => string)[]) => { const q = query.trim().toLowerCase(); return q ? l.filter((r) => [r.name, r.ar, ...f.map((x) => x(r))].join(' ').toLowerCase().includes(q)) : l; };
   const sections = ({ by, l, k, each }: { by: Option[]; l: Rec[]; k: string; each: (r: Rec) => ReactNode }) => <>{by.map((o) => { const x = l.filter((r) => r[k] === o.k); return x.length > 0 && <section key={o.k} style={tint(o.c)}><h3>{t(o.n)}<span>{D(x.length)}</span></h3><ul>{x.map(each)}</ul></section>; })}</>;
   const rows = (): { n: number; body: ReactNode } => {
-    if (kind === 'user') { const l = find(staff, placeOf); return { n: l.length, body: sections({ by: ROLES, l: l, k: 'role', each: (r) => row({ k: 'user', r: r, lead: <span className="cp-ini">{name(r).split(' ').map((w) => w.replace(/^(Al-|ال)/, '')[0]).slice(0, 2).join(ar ? ' ' : '')}</span>, sub: r.role === 'gm' ? sectorName(r.sector) : placeOf(r), end: r.on === '0' ? T('Off', 'موقوف') : null }) }) }; }
+    if (kind === 'user') { const l = find(staff, placeOf); return { n: l.length, body: sections({ by: ROLES, l: l, k: 'role', each: (r) => row({ k: 'user', r: r, lead: portrait(r), sub: r.role === 'gm' ? sectorName(r.sector) : placeOf(r), end: r.on === '0' ? T('Off', 'موقوف') : null }) }) }; }
     if (kind === 'task') { const l = find(store.task, placeOf, (r) => name(byId(store.user, r.who))); return { n: l.length, body: sections({ by: TYPES, l: l, k: 'type', each: (r) => row({ k: 'task', r: r, lead: <i className="cp-dot" style={tint(opt(PRIOS, r.prio)?.c)} title={t(opt(PRIOS, r.prio)?.n ?? ['', ''])} />, sub: [name(byId(store.user, r.who)) || T('Nobody yet', 'لا أحد بعد'), r.camp ? campName(r.camp) : sectorName(r.sector)].join(' · '), end: t(opt(LIMITS, r.limit)?.n ?? ['', '']) }) }) }; }
     if (kind === 'contractor') { const l = find(store.contractor, (r) => r.work, (r) => r.contact); return { n: l.length, body: sections({ by: [...GROUP_OPTS, { k: '', n: ['No group yet', 'بلا مجموعة'], c: '#94A3B8' }], l: l, k: 'group', each: (r) => row({ k: 'contractor', r: r, lead: !hasLogo(r.logo) ? <span className="cp-ini">{r.name[0]}</span> : <span className="cp-logo"><CompanyLogo id={r.logo} /></span>, sub: (ar && r.workAr) || r.work, end: r.on === '0' ? T('Inactive', 'غير نشط') : null }) }) }; }
     if (kind === 'notice') { const l = find(store.notice, (r) => r.desc, noticeFor); return { n: l.length, body: sections({ by: NOTICES, l: l, k: 'state', each: (r) => row({ k: 'notice', r: { ...r, on: '' }, lead: <i className="cp-dot" style={tint(r.urgent === '1' ? '#FB7185' : opt(NOTICES, r.state)?.c)} title={t(opt(URGENT, r.urgent)?.n ?? ['', ''])} />, sub: noticeFor(r), end: day(r.on) }) }) }; }

@@ -10,15 +10,13 @@ export interface Settings {
   screen: HeaderScreen; sector: Sector; film: boolean; sound: boolean;
   /** Minutes without activity until the sign-out. */
   idle: number;
-  /** A small picture as a data URL. */
-  photo: string;
   /** Channels by event. */
   notify: Record<string, string[]>; quiet: boolean;
   /** The AI that was chosen, without its key. */
   ai?: Omit<Ai, 'key'>;
 }
 export const DEFAULTS: Settings = {
-  motion: 'full', days: true, heat: true, screen: 'main', sector: 'Arafat', film: true, sound: true, idle: 30, photo: '',
+  motion: 'full', days: true, heat: true, screen: 'main', sector: 'Arafat', film: true, sound: true, idle: 30,
   notify: { critical: ['app', 'sms'], blocked: ['app', 'mail'], review: ['app'], warning: ['app'], daily: ['mail'] }, quiet: true,
 };
 const KEY = 'hajj360_settings:';
@@ -27,7 +25,9 @@ const heard = new Set<() => void>();
 
 const read = (): Settings => {
   try {
-    return { ...DEFAULTS, ...JSON.parse(window.localStorage.getItem(KEY + who) ?? '{}') as Partial<Settings> };
+    // Until the end of 2026 the profile photo was kept here; now it belongs to the account.
+    const { photo: _, ...kept } = JSON.parse(window.localStorage.getItem(KEY + who) ?? '{}') as Partial<Settings> & { photo?: string };
+    return { ...DEFAULTS, ...kept };
   } catch { return DEFAULTS; }
 };
 const show = (next: Settings) => { now = next; document.documentElement.toggleAttribute('data-calm', next.motion === 'calm'); };
