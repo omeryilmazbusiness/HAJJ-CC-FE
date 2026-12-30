@@ -10,7 +10,7 @@ import { BrandMark, GpmIcon, type IconName } from '../../shell/icons';
 import { partFor, useCampParts } from '../site/contractors';
 import { words, type Text, type Words } from '../site/data';
 import { explain } from '../../api/problems';
-import { createCodes, linksOf, readCodes } from '../../api/qr';
+import { cancelCode, createCodes, linksOf, readCodes } from '../../api/qr';
 import { readSite } from '../../api/world';
 import { RadarLoader } from '../../components/RadarLoader';
 import { COUNT, build, CRITICAL, KINDS, PLACES, ROOTS, childrenOf, codeOf, criticalMissing, endOf, isCritical, kindOf, lineOf, made, madeOn, nameOf, noteOf, numberOf, parentOf, pathOf, tentAt, totals, within, type Only, type Totals } from './data';
@@ -190,11 +190,12 @@ function List({ scope, pick, t, filter, w, onScope, onPick, onCreate }: { scope:
   );
 }
 
-function Detail({ i, t, u, filter, w, onCreate, onPrint }: { u: Urgent; i: number; t: Totals; filter: Filter; w: Words; onCreate: (from: number, end: number, own?: boolean, critical?: boolean) => void; onPrint: (from: number, end: number, own?: boolean) => void }) {
+function Detail({ i, t, u, filter, w, onCreate, onPrint, onCancel }: { u: Urgent; i: number; t: Totals; filter: Filter; w: Words; onCancel: (i: number) => Promise<Text | undefined>; onCreate: (from: number, end: number, own?: boolean, critical?: boolean) => void; onPrint: (from: number, end: number, own?: boolean) => void }) {
   const code = codeOf(i), on = !!made[i], path = pathOf(i), k = KINDS[kindOf[i]], place = kindOf[i] < PLACES, inside = within(t, i + 1, endOf[i]), tent = place ? undefined : tentAt(i);
   const { parts } = useCampParts(tent && { id: tent.camp }), firm = tent && partFor(lineOf(i), tent, parts)?.contractor;
   useLinks(on ? [code] : []);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState(false), [sure, setSure] = useState(false), [ending, setEnding] = useState(false), [fault, setFault] = useState<Text>();
+  const end = async () => { setEnding(true); setFault(undefined); const no = await onCancel(i); setEnding(false); setFault(no); if (!no) setSure(false); };
   useEffect(() => { if (!copied) return; const id = window.setTimeout(() => setCopied(false), 1600); return () => window.clearTimeout(id); }, [copied]);
   const kind = filter.kind >= PLACES ? w.X(KINDS[filter.kind].many) : '', urgent = place ? urgentIn(u, i) : [], first = urgent.reduce((a, b) => a + b, 0);
   return (
@@ -205,6 +206,11 @@ function Detail({ i, t, u, filter, w, onCreate, onPrint }: { u: Urgent; i: numbe
       <button type="button" className="ycd" title={w.T('Copy code', 'نسخ الرمز')} onClick={() => { void navigator.clipboard?.writeText(code).catch(() => undefined); setCopied(true); }}><bdi dir="ltr">{code}</bdi><GpmIcon name={copied ? 'check' : 'copy'} size={18} /></button>
       <div className="yac">
         {on ? <button type="button" className="ybt" onClick={() => onPrint(i, i + 1, true)}>{w.T('Print label', 'طباعة الملصق')}</button> : <button type="button" className="ybt" onClick={() => onCreate(i, i + 1, true)}><GpmIcon name="plus" size={20} />{w.T('Create QR', 'إنشاء رمز QR')}</button>}
+        {on && !sure && <button type="button" className="yln no" onClick={() => setSure(true)}>{w.T('Cancel this code', 'إلغاء هذا الرمز')}</button>}
+        {on && sure && <div className="yso" role="group" aria-label={w.T('Confirm', 'تأكيد')}>
+          <p role={fault ? 'alert' : undefined}>{fault ? w.X(fault) : w.T('The printed sticker stops working. This cannot be undone, but you can create a new code afterwards.', 'سيتوقف الملصق المطبوع عن العمل. لا يمكن التراجع عن ذلك، ولكن يمكنك إنشاء رمز جديد بعدها.')}</p>
+          <button type="button" className="yln" disabled={ending} onClick={() => { setSure(false); setFault(undefined); }}>{w.T('Keep', 'إبقاء')}</button><button type="button" className="yln no" disabled={ending} onClick={() => void end()}>{ending ? w.T('One moment…', 'لحظة…') : w.T('Yes, cancel it', 'نعم، إلغاء')}</button>
+        </div>}
       </div>
       {path.length > 1 && <dl>
         {path.slice(0, -1).map((p, level) => <div key={p}><dt>{w.X(KINDS[level].name)}</dt><dd>{w.N(w.X(nameOf(p)).replace(/^(Camp|Tent|مخيم|خيمة) /, ''))}</dd></div>)}
@@ -365,6 +371,12 @@ function Codes(shell: ShellProps) {
       tell();
     } catch (e) { tell(explain(e) as Text); } finally { busy.current = false; setVersion((v) => v + 1); }
   };
+  const cancel = async (i: number): Promise<Text | undefined> => {
+    const code = codeOf(i);
+    try { await cancelCode(code); } catch (e) { return explain(e, ['It did not work. Try again.', 'لم تنجح العملية. حاول مرة أخرى.']) as Text; }
+    made[i] = 0; links.delete(code); setVersion((v) => v + 1);
+    setToast({ text: T(`${code} cancelled`, `أُلغي الرمز ${code}`) });
+  };
   const sum = within(t, 0, COUNT);
   const set = (f: Partial<Filter>) => setFilter({ ...filter, ...f });
   const big: [Only, string, number][] = [['all', T('QR codes needed', 'الرموز المطلوبة'), sum.all], ['made', T('Created', 'الموجودة'), sum.made], ['missing', T('Not created', 'غير الموجودة'), sum.missing]];
@@ -399,7 +411,7 @@ function Codes(shell: ShellProps) {
             {none ? <p className="yem">{T('No codes match this filter.', 'لا توجد رموز مطابقة.')} <button type="button" onClick={() => setFilter({ only: 'all', kind: -1, q: '' })}>{T('Clear the filter', 'مسح التصفية')}</button></p>
               : view === 'places' ? <Places pick={pick} t={t} u={u} filter={filter} w={w} onPick={setPick} onCreate={create} />
                 : <List scope={scope} pick={pick} t={t} filter={filter} w={w} onScope={setScope} onPick={setPick} onCreate={create} />}
-            <Detail i={pick} t={t} u={u} filter={filter} w={w} onCreate={create} onPrint={(from, end, own) => setPrint(listed(from, end, true, own))} />
+            <Detail key={pick} i={pick} t={t} u={u} filter={filter} w={w} onCreate={create} onCancel={cancel} onPrint={(from, end, own) => setPrint(listed(from, end, true, own))} />
           </div>
         </main>
         <Soft>{print && <PrintSheet codes={print} w={w} onClose={() => setPrint(null)} />}</Soft>

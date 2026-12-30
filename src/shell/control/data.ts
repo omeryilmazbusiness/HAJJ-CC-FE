@@ -6,7 +6,7 @@ import { CAMPS, CATALOGUE, COUNTRIES, KIND_ONE, KINDS, countryOf, type Kind as T
 /** English, Arabic */
 export type Text = readonly [string, string];
 export type Sector = 'Arafat' | 'Mina';
-export type Kind = 'user' | 'task' | 'region' | 'camp' | 'tent' | 'contractor';
+export type Kind = 'user' | 'task' | 'region' | 'camp' | 'tent' | 'contractor' | 'notice';
 export type Rec = { id: string } & Record<string, string>;
 export type Store = Record<Kind, Rec[]>;
 export interface Option { k: string; n: Text; c?: string; icon?: IconName; flag?: string; rank?: string; sub?: Text }
@@ -36,6 +36,9 @@ export const STATES: Option[] = [
 const GI: IconName[] = ['cooling', 'bedding', 'meal', 'imtithal'];
 export const GROUP_OPTS: Option[] = GROUPS.map(([en, ar, c], i) => ({ k: String(i), n: [en, ar], c, icon: GI[i] }));
 export const SIZES: Record<Sector, Option[]> = { Arafat: ['20 × 10 m', '10 × 10 m'].map((k) => ({ k, n: [k, k] })), Mina: [{ k: '8 × 8 m', n: ['8 × 8 m', '8 × 8 m'] }] };
+
+/** An announcement: a draft is only seen here, a published one by everybody it is for. */
+export const NOTICES: Option[] = [{ k: 'published', n: ['Published', 'منشورة'], c: '#34D399' }, { k: 'draft', n: ['Drafts', 'مسودات'], c: '#94A3B8' }, { k: 'over', n: ['Ended', 'منتهية'], c: '#64748B' }];
 
 const S: Sector[] = ['Arafat', 'Mina'];
 /** Country codes for the flags, in the order of COUNTRIES. */
@@ -82,7 +85,7 @@ const task: Rec[] = [
 const contractor: Rec[] = CTR.map((c) => ({ id: c.k, name: c.n[0], ar: c.n[1], group: String(c.g), work: c.spec[0], workAr: c.spec[1], contact: c.lead[0], phone: c.ph, email: '', lic: c.lic, on: '1' }));
 
 /** What the screens showed before there was a backend: `npm run samples:load` stores it, and it knows the Arabic names. */
-export const SAMPLES: Store = { user, task, region, camp, tent, contractor };
+export const SAMPLES: Store = { user, task, region, camp, tent, contractor, notice: [] };
 export const byId = (l: Rec[], id: string) => l.find((r) => r.id === id);
 /** How many records hang on this one; it can only be removed when there are none. */
 export const inside = (s: Store, kind: Kind, id: string) => (kind === 'region' ? s.camp.filter((c) => c.region === id).length : kind === 'camp' ? s.tent.filter((t) => t.camp === id).length : 0);
@@ -97,5 +100,5 @@ export function settle(s: Store): Store {
     const tent = tentAt.get(r.tent), camp = campAt.get(tent?.camp ?? r.camp), region = regions.get(camp?.region ?? r.region);
     return { ...r, sector: region?.sector ?? r.sector, region: region?.id ?? '', camp: camp?.id ?? '', ...(r.tent ? { tent: tent?.id ?? '' } : {}) };
   };
-  return { ...s, camp: camps, tent: tents, user: s.user.map(place), task: s.task.map((r) => ({ ...place(r), who: people.has(r.who) ? r.who : '' })) };
+  return { ...s, notice: s.notice.map(place), camp: camps, tent: tents, user: s.user.map(place), task: s.task.map((r) => ({ ...place(r), who: people.has(r.who) ? r.who : '' })) };
 }

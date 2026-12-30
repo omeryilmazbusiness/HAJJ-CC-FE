@@ -1,4 +1,5 @@
 /** Reads the records of the control panel from the backend. */
+import { dayOf, readAnnouncements } from '../../api/announcements';
 import { read, readAll } from '../../api/client';
 import { GROUP } from '../../api/contractors';
 import { SECTOR_CODE, useOf } from '../../api/places';
@@ -13,8 +14,8 @@ const KNOWN = { region: known('region'), user: known('user'), contractor: known(
 const keyOf = (o: object, v: string) => Object.entries(o).find((x) => x[1] === v)?.[0] ?? '';
 
 export async function loadStore(): Promise<Store> {
-  const [{ sectors, regions, camps, tents }, users, firms, tasks, limits] = await Promise.all([
-    readPlaces(), readAll('/api/v1/users'), readAll('/api/v1/contractors'), readAll('/api/v1/tasks'), readAll('/api/v1/sla-profiles'),
+  const [{ sectors, regions, camps, tents }, users, firms, tasks, limits, notices] = await Promise.all([
+    readPlaces(), readAll('/api/v1/users'), readAll('/api/v1/contractors'), readAll('/api/v1/tasks'), readAll('/api/v1/sla-profiles'), readAnnouncements(),
   ]);
   const profiles = await Promise.all(firms.map((c) => read('/api/v1/contractors/{id}/profile', undefined, { id: c.id })));
   const sectorOf = new Map(sectors.map((s) => [s.id, keyOf(SECTOR_CODE, s.code)])), hours = new Map(limits.map((p) => [p.id, String(p.breach_after_minutes / 60)]));
@@ -36,9 +37,13 @@ export async function loadStore(): Promise<Store> {
     const p = profiles[i], old = KNOWN.contractor.get(c.name);
     return { id: c.id, name: c.name, ar: old?.ar ?? '', logo: old?.id ?? '', group: keyOf(GROUP, p.trade_group), work: p.work, workAr: old?.work === p.work ? old.workAr : '', contact: p.contact_name, phone: p.contact_phone, email: p.contact_email, lic: p.licence_no, on: c.status === 'active' ? '1' : '0' };
   }).sort((a, b) => a.name.localeCompare(b.name));
-  // What is finished or cancelled is no longer managed here; announcements have a screen of their own.
+  // What is finished or cancelled is no longer managed here; announcements have a list of their own.
   const task: Rec[] = tasks.filter((x) => x.status !== 'done' && x.status !== 'cancelled' && keyOf(PROGRAM, x.program)).map((x) => ({
     id: x.id, name: x.title, desc: x.description, type: keyOf(PROGRAM, x.program), prio: keyOf(PRIORITY, x.priority), limit: hours.get(x.sla_profile_id ?? '') ?? '', ...place(x), who: x.assignee_id ?? '',
   }));
-  return settle({ region, camp, tent, user, contractor, task });
+  const notice: Rec[] = notices.map((x) => ({
+    id: x.id, name: x.title, desc: x.body, urgent: x.priority === 'urgent' ? '1' : '0', to: x.sector_id ? 'place' : 'all', ...place(x), until: dayOf(x.expires_at), on: dayOf(x.published_at ?? x.created_at),
+    state: x.status === 'draft' ? 'draft' : x.expires_at && Date.parse(x.expires_at) < Date.now() ? 'over' : 'published',
+  })).sort((a, b) => b.on.localeCompare(a.on));
+  return settle({ region, camp, tent, user, contractor, task, notice });
 }

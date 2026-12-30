@@ -1,4 +1,5 @@
 /** How the backend keeps the records of the control panel. */
+import { changeAnnouncement, createAnnouncement, dayOf, publishAnnouncement, takeDown, type Notice, type Reach } from '../../api/announcements';
 import { changeContractor, createContractor, removeContractor, type Firm } from '../../api/contractors';
 import { changeTent, createCamp, createRegion, createTents, removeCamp, removeRegion, removeTent, renameCamp, renameRegion, sectorId, type NewTent } from '../../api/places';
 import { cancelTask, changeTask, createTask, type Priority, type Program, type TaskText } from '../../api/tasks';
@@ -15,6 +16,13 @@ const workOf = async (r: Rec): Promise<Work> => ({ role: r.role as RoleKey, at: 
 function tentOf(r: Rec): NewTent { const [width, length] = r.size.split('×').map(Number.parseFloat); return { number: Number(r.name), name: r.name, use: r.kind as NewTent['use'], places: Number(r.cap), status: r.state as NewTent['status'], width, length }; }
 const firmOf = (r: Rec): Firm => ({ name: r.name, group: Number(r.group), work: r.work ?? '', licence: r.lic ?? '', contact: r.contact, phone: r.phone, email: r.email ?? '' });
 const taskOf = (r: Rec): TaskText => ({ title: r.name, description: r.desc?.trim() ?? '', priority: r.prio as Priority, program: r.type as Program, hours: Number(r.limit), who: r.who || undefined });
+const noticeOf = (r: Rec): Notice => ({ title: r.name, body: r.desc.trim(), urgent: r.urgent === '1', until: r.until ?? '' });
+async function reachOf(r: Rec): Promise<Reach> {
+  if (r.to !== 'place') return { scope_kind: 'company' };
+  const scope_kind = r.camp ? 'camp' as const : r.region ? 'region' as const : 'sector' as const;
+  return { scope_kind, sector_id: await sectorId(r.sector), ...(r.region && { region_id: r.region }), ...(r.camp && { camp_id: r.camp }) };
+}
+const today = () => dayOf(new Date().toISOString());
 const differ = (a: Rec, b: Rec, ...keys: string[]) => keys.some((k) => (a[k] ?? '') !== (b[k] ?? ''));
 
 /** Stores the records of one form, all or none, and returns what the backend decided, first of all their ids. Only tents come several at once. Beside the fields of the record, `password` is the first password of a new person: to be shown once, never kept in the store. */
@@ -30,6 +38,7 @@ export const CREATE: Record<Kind, (recs: Rec[]) => Promise<Rec[]>> = {
     const ids = await createTents(recs[0].camp, recs.map(tentOf));
     return recs.map((r) => ({ ...r, id: ids.get(Number(r.name)) ?? r.id }));
   },
+  notice: async ([r]) => [{ id: (await createAnnouncement(noticeOf(r), await reachOf(r), r.state === 'published')).id, on: today() }],
   contractor: async ([r]) => { const made = await createContractor(firmOf(r)); return [{ id: made.id, name: made.name }]; },
 };
 
@@ -39,6 +48,12 @@ export const UPDATE: Record<Kind, (r: Rec, old: Rec) => Promise<Partial<Rec>>> =
   camp: async (r) => ({ name: (await renameCamp(r.id, r.name)).name }),
   tent: async (r, old) => { await changeTent(r.id, old.kind as NewTent['use'], tentOf(r)); return {}; },
   task: async (r) => { await changeTask(r.id, taskOf(r)); return {}; },
+  // Changed first, then published: what has gone out can no longer be changed.
+  notice: async (r, old) => {
+    if (differ(r, old, 'name', 'desc', 'urgent', 'until')) await changeAnnouncement(r.id, noticeOf(r));
+    if (r.state === 'published' && old.state === 'draft') { await publishAnnouncement(r.id); return { on: today() }; }
+    return {};
+  },
   contractor: async (r) => ({ name: await changeContractor(r.id, firmOf(r), r.on !== '0') }),
   user: async (r, old) => changeUser({ id: r.id, name: old.name }, {
     ...(differ(r, old, 'name', 'phone', 'email') && { about: { name: r.name, phone: r.phone, email: r.email ?? '' } }),
@@ -47,6 +62,6 @@ export const UPDATE: Record<Kind, (r: Rec, old: Rec) => Promise<Partial<Rec>>> =
   }),
 };
 /** Takes a record away for good. A task is cancelled and an account closed, because other records still name them. */
-export const REMOVE: Record<Kind, (id: string) => Promise<void>> = { region: removeRegion, camp: removeCamp, tent: removeTent, task: cancelTask, contractor: removeContractor, user: removeUser };
+export const REMOVE: Record<Kind, (id: string) => Promise<void>> = { region: removeRegion, camp: removeCamp, tent: removeTent, task: cancelTask, contractor: removeContractor, user: removeUser, notice: takeDown };
 /** What stays as it was when the record was made: it is on the printed QR stickers, or work hangs on it. */
-export const FIXED: Partial<Record<Kind, readonly string[]>> = { region: ['sector', 'code'], camp: ['sector', 'region'], tent: ['sector', 'region', 'camp', 'name'], task: ['sector', 'region', 'camp', 'tent'] };
+export const FIXED: Partial<Record<Kind, readonly string[]>> = { region: ['sector', 'code'], camp: ['sector', 'region'], tent: ['sector', 'region', 'camp', 'name'], task: ['sector', 'region', 'camp', 'tent'], notice: ['to', 'sector', 'region', 'camp'] };

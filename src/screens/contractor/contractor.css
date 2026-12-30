@@ -166,4 +166,29 @@
 .sc-contractor .cda a{display:flex;align-items:center;gap:8px;font-size:14px;line-height:24px;font-weight:600;color:#38BDF8}
 .sc-contractor .cda a:hover{color:#BAE6FD}
 .sc-contractor .cpc a:focus-visible,.sc-contractor .cpc button:focus-visible{outline:1px solid rgba(56,189,248,.7);outline-offset:2px}
+.sc-contractor .ctb .cad{margin-inline-start:auto;color:#38BDF8}
+.sc-contractor .ctb .cad:hover{color:#BAE6FD}
+.sc-contractor .ctb .cad::after{content:none}
+.sc-contractor .cfm{margin-top:26px}
+.sc-contractor .cfm fieldset{display:grid;grid-template-columns:repeat(2,1fr);gap:18px 24px;margin:0;padding:0;border:0;min-width:0}
+.sc-contractor .cfm fieldset:disabled{opacity:.55}
+.sc-contractor .cfm .wide{grid-column:1/-1}
+.sc-contractor .cfm label{min-width:0}
+.sc-contractor .cfm label span{display:block;margin-bottom:6px;font-size:14px;line-height:18px;color:#A5B4C8}
+.sc-contractor .cfm :is(label input,select,textarea){display:block;width:100%;min-height:42px;padding:8px 12px;border:0;border-radius:10px;background:rgba(148,163,184,.12);color:#F1F5F9;font-family:inherit;font-size:16px;line-height:24px;font-weight:500;color-scheme:dark}
+.sc-contractor .cfm :is(input,select){height:42px}
+.sc-contractor .cfm textarea{resize:none}
+.sc-contractor .cfm :is(input,select,textarea)::placeholder{color:#7C8BA1}
+.sc-contractor .cfm :is(input,select,textarea):focus-visible{outline:2px solid #38BDF8}
+.sc-contractor .cfm option{background:#0E1526}
+.sc-contractor .cup{display:flex;align-items:center;gap:16px;padding:18px;border-radius:12px;background:rgba(148,163,184,.08);font-size:14px;line-height:20px;color:#A5B4C8;overflow-wrap:anywhere}
+.sc-contractor .cup button{flex:none;font-size:15px;font-weight:600;color:#38BDF8}
+.sc-contractor .cft{margin-top:18px;font-size:15px;line-height:22px;color:#FCA5A5}
+.sc-contractor .cac{display:flex;justify-content:flex-end;gap:12px;margin-top:22px}
+.sc-contractor .cac button{height:42px;padding:0 20px;border-radius:21px;font-size:15px;font-weight:600;color:#CBD5E1}
+.sc-contractor .cac button:hover{color:#F8FAFC}
+.sc-contractor .cac .red{color:#FCA5A5}
+.sc-contractor .cac .go{background:#38BDF8;color:#04121E}
+.sc-contractor .cac .go.red{background:#FB7185;color:#1F0509}
+.sc-contractor .cac button:disabled{opacity:.55}
 @media (prefers-reduced-motion:reduce){.sc-contractor .cgb{transition:none}.sc-contractor main *,.sc-contractor .cp *{animation:none!important}}

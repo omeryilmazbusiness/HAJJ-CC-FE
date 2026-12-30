@@ -47,8 +47,11 @@ async function things(id: string, list: readonly Wanted[]) {
   const send = (rows: readonly Wanted[]) => create('/api/v1/tents/{id}/assets/import', { assets: rows.map((x) => ({ kind: ASSET_KIND[local(x).split('-')[0] as keyof typeof ASSET_KIND], local_code: local(x), name: x.name })) }, at);
   try { await send(list); } catch (e) {
     if (!(e instanceof AuthApiError) || e.serverCode !== 'site_asset_exists') throw e;
-    const there = new Set((await read('/api/v1/tents/{id}/assets', undefined, at)).items.map((a) => a.local_code)), rest = list.filter((x) => !there.has(local(x)));
+    const there = new Map((await read('/api/v1/tents/{id}/assets', undefined, at)).items.map((a) => [a.local_code, a.id])), rest = list.filter((x) => !there.has(local(x)));
     if (rest.length) await send(rest);
+    // A thing whose code was cancelled is still there and gets a new one.
+    const known = list.filter((x) => there.has(local(x))), has = await linksOf(known.map((x) => x.code));
+    for (const x of known) if (!has.has(x.code)) await create('/api/v1/qr/labels', { purpose: 'asset', subject_id: there.get(local(x))! });
   }
 }
 
@@ -87,6 +90,11 @@ export async function linksOf(codes: readonly string[]): Promise<Map<string, str
   const parts = Array.from({ length: Math.ceil(codes.length / FOUND) }, (_, i) => codes.slice(i * FOUND, (i + 1) * FOUND));
   const found = await Promise.all(parts.map((code) => read('/api/v1/qr/labels', { code })));
   return new Map(found.flatMap((x) => x.items.map((l) => [l.place_code, l.payload_url] as const)));
+}
+
+/** The printed sticker stops working. The place or thing can get a new code afterwards. */
+export async function cancelCode(code: string): Promise<void> {
+  for (const { id } of (await read('/api/v1/qr/labels', { code: [code] })).items) await act('/api/v1/qr/labels/{id}/revoke', { id });
 }
 
 /** The things of a tent that have a code of their own, such as AC-01. */

@@ -6,7 +6,9 @@ import { explain } from '../../api/problems';
 import { GpmIcon, type IconName } from '../icons';
 import { Soft } from '../Soft';
 import { RadarLoader } from '../../components/RadarLoader';
-import { GROUP_OPTS, LIMITS, PRIOS, ROLES, SECTORS, SIZES, STATES, TENT_KINDS, TYPES, byId, inside, pad, settle, type Kind, type Option, type Rec, type Sector, type Store, type Text } from './data';
+import { GROUP_OPTS, LIMITS, NOTICES, PRIOS, ROLES, SECTORS, SIZES, STATES, TENT_KINDS, TYPES, byId, inside, pad, settle, type Kind, type Option, type Rec, type Sector, type Store, type Text } from './data';
+import { Readers } from './Readers';
+import { dayOf } from '../../api/announcements';
 import { loadStore } from './load';
 import { CREATE, FIXED, REMOVE, UPDATE } from './remote';
 import { onAsked, takeAsked, tellChanged } from './ask';
@@ -16,7 +18,7 @@ export interface View { at: 'home' | 'list' | 'form' | 'added'; kind: Kind; /** 
 type Draft = Record<string, string>;
 const HOME: View = { at: 'home', kind: 'user' };
 const tint = (c?: string) => ({ '--c': c }) as CSSProperties;
-const EMPTY: Store = { user: [], task: [], region: [], camp: [], tent: [], contractor: [] };
+const EMPTY: Store = { user: [], task: [], region: [], camp: [], tent: [], contractor: [], notice: [] };
 /** The place that the lists show: the same as before, or the first one that there is. */
 function placeIn(s: Store, f: Draft): Draft {
   const region = s.region.find((r) => r.id === f.region) ?? s.region.find((r) => r.sector === f.sector), camp = s.camp.find((c) => c.id === f.camp && c.region === region?.id) ?? s.camp.find((c) => c.region === region?.id);
@@ -30,7 +32,10 @@ const GONE: Record<Kind, Text> = {
   contractor: ['Its agreements and papers go with it. This cannot be undone.', 'ستُحذف معه عقوده ومستنداته. لا يمكن التراجع عن ذلك.'],
   user: ['This person can no longer sign in.', 'لن يتمكن هذا الشخص من تسجيل الدخول بعد ذلك.'],
   task: ['', ''],
+  notice: ['Nobody sees it any more. This cannot be undone.', 'لن يراه أحد بعد ذلك. لا يمكن التراجع عن ذلك.'],
 };
+const TO: Option[] = [{ k: 'all', n: ['Everyone', 'الجميع'] }, { k: 'place', n: ['One place', 'مكان واحد'] }];
+const URGENT: Option[] = [{ k: '0', n: ['Normal', 'عادية'] }, { k: '1', n: ['Urgent', 'عاجلة'], c: '#FB7185' }];
 /** Every screen mounts its own header, and this panel with it: what was changed or half filled in is kept here meanwhile. */
 const kept: { store: Store; trail: View[]; draft: Draft; filter: Draft; /** Read from the backend at least once. */ read: boolean; /** Counts what was stored here, so that an older answer does not undo it on the screen. */ turn: number } = { store: EMPTY, trail: [HOME], draft: {}, filter: { sector: 'Arafat', region: '', camp: '' }, read: false, turn: 0 };
 const enDigits = (s: string) => s.replace(/[٠-٩]/g, (x) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(x)));
@@ -43,6 +48,7 @@ const NAMES: Record<Kind, { one: Text; many: Text; add: Text }> = {
   camp: { one: ['Camp', 'المخيم'], many: ['Camps', 'المخيمات'], add: ['New camp', 'مخيم جديد'] },
   tent: { one: ['Tent', 'الخيمة'], many: ['Tents', 'الخيام'], add: ['New tent', 'خيمة جديدة'] },
   contractor: { one: ['Contractor', 'المقاول'], many: ['Contractors', 'المقاولون'], add: ['New contractor', 'مقاول جديد'] },
+  notice: { one: ['Announcement', 'الإعلان'], many: ['Announcements', 'الإعلانات'], add: ['New announcement', 'إعلان جديد'] },
 };
 const PLACES: { kind: 'region' | 'camp' | 'tent'; icon: IconName }[] = [{ kind: 'region', icon: 'region' }, { kind: 'camp', icon: 'mina' }, { kind: 'tent', icon: 'camp' }];
 
@@ -65,6 +71,8 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
   const [pick, setPick] = useState('');
   const [missing, setMissing] = useState(false);
   const [ask, setAsk] = useState(false);
+  /** An announcement goes out only after a second press. */
+  const [launch, setLaunch] = useState(false);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState(kept.filter);
   const [toast, setToast] = useState('');
@@ -110,7 +118,7 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
     } catch (e) { if (!kept.read) setState(explain(e, ['The data did not load. Try again.', 'لم يتم تحميل البيانات. حاول مرة أخرى.'])); }
   });
   useEffect(() => { if (open) void load.current(); }, [open]);
-  const clear = () => { setPick(''); setMissing(false); setAsk(false); setQuery(''); setFault(null); };
+  const clear = () => { setPick(''); setMissing(false); setAsk(false); setLaunch(false); setQuery(''); setFault(null); };
   const go = (v: View, d: Draft = {}) => { clear(); setBack(false); setToast(''); setDraft(v.id ? { ...byId(store[v.kind], v.id), ...d } : d); setTrail((x) => [...x, v]); };
   const leave = () => {
     clear(); setSecret(''); setBack(true);
@@ -120,10 +128,10 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
   };
   const add = (k: Kind, d: Draft = {}) => {
     const place = k === 'region' ? { sector: filter.sector } : k === 'camp' ? { sector: filter.sector, region: filter.region } : k === 'tent' ? tentIn(filter.camp) : {};
-    go({ at: 'form', kind: k }, { ...place, ...(k === 'task' ? { prio: 'Medium', limit: '24', key: crypto.randomUUID() } : {}), ...d });
+    go({ at: 'form', kind: k }, { ...place, ...(k === 'task' ? { prio: 'Medium', limit: '24', key: crypto.randomUUID() } : {}), ...(k === 'notice' ? { to: 'all', urgent: '0', state: 'draft' } : {}), ...d });
   };
   const stepBack = () => {
-    if (ask) setAsk(false); else if (pick) setPick(''); else if (trail.length > 1) leave(); else onClose();
+    if (ask) setAsk(false); else if (launch) setLaunch(false); else if (pick) setPick(''); else if (trail.length > 1) leave(); else onClose();
   };
   // On the document, because a pressed button that disappears takes the focus with it.
   const escape = useRef(stepBack);
@@ -151,6 +159,9 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
     return { sector: c.sector, region: c.region, camp: id, name: pad(Math.max(0, ...l.map((x) => +x.name)) + 1), kind: 'pilgrim', size: like?.size ?? SIZES[c.sector as Sector][0].k, cap: like?.cap ?? '', state: 'planned', count: '1' };
   }
 
+  const noticeFor = (r: Rec) => (r.to === 'place' ? placeOf(r) : T('Everyone', 'الجميع'));
+  const day = (iso: string) => (iso ? new Date(`${iso}T12:00:00Z`).toLocaleDateString(ar ? 'ar-u-nu-arab-ca-gregory' : 'en-GB', { day: 'numeric', month: 'short' }) : '');
+
   // Changing a value also clears what depended on it.
   const set = (k: string, v: string) => { setFault(null); setDraft((d) => {
     const n: Draft = { ...d, [k]: v };
@@ -167,6 +178,7 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
   const NEEDS: Record<Kind, string[]> = {
     user: ['name', 'phone', 'role', ...(draft.role ? ['sector', 'region', 'camp'].slice(0, deep + 1) : []), ...(leads ? ['tent'] : [])],
     task: ['name', 'type', 'sector'], region: ['name', 'code', 'sector'], camp: ['name', 'region'], tent: ['camp', 'name', 'kind'], contractor: ['name', 'group', 'contact', 'phone'],
+    notice: ['name', 'desc', ...(draft.to === 'place' ? ['sector'] : [])],
   };
   /** What is wrong with a value, once the person has tried to save. */
   const wrong = (k: string): Text | null => {
@@ -176,6 +188,7 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
     if (k === 'phone' && v.replace(/\D/g, '').length < 7) return ['This number is too short', 'هذا الرقم قصير جدًا'];
     if (kind === 'user' && k === 'phone' && !/^(\+|00)[1-9]/.test(v)) return ['Start with the country code, such as +966', 'ابدأ برمز الدولة، مثل ‎+966'];
     if (k === 'email' && !/^\S+@\S+\.\S+$/.test(v)) return ['This is not an email address', 'هذا ليس بريدًا إلكترونيًا'];
+    if (k === 'until' && v < dayOf(new Date().toISOString())) return ['This day is over', 'هذا اليوم انتهى'];
     if (k === 'code' && !/^[A-Z]{2}$/.test(v)) return ['Two letters, such as TR', 'حرفان لاتينيان مثل TR'];
     if (k === 'code' && others.some((r) => r.sector === draft.sector && r.code === v)) return ['This sector already has this country', 'هذه الدولة موجودة في هذا القطاع'];
     if (kind === 'camp' && k === 'name') {
@@ -195,11 +208,14 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
   const lacks = (k: string) => missing && !!wrong(k);
   const Need = (k: string) => lacks(k) && <p className="cp-need">{t(wrong(k)!)}</p>;
 
-  const save = async () => {
+  const bad = () => [...NEEDS[kind], 'email', ...(kind === 'notice' ? ['until'] : [])].some(wrong);
+  const save = async (more: Draft = {}) => {
     if (busy) return;
-    if ([...NEEDS[kind], 'email'].some(wrong)) { setMissing(true); return; }
+    if (bad()) { setMissing(true); return; }
     const old = byId(store[kind], view.id ?? '');
-    const d: Draft = { ...draft, name: draft.name.trim() };
+    const d: Draft = { ...draft, name: draft.name.trim(), ...more };
+    if (kind === 'notice' && d.to !== 'place') d.sector = d.region = d.camp = '';
+    const out = kind === 'notice' && d.state === 'published';
     // The Arabic text belongs to the old wording.
     if (d.name !== old?.name) d.ar = '';
     if (d.work !== old?.work) d.workAr = '';
@@ -208,7 +224,7 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
     if (kind === 'user' && !leads) d.tent = '';
     if (old) {
       const r = { ...d, ...(kind === 'tent' ? { name: pad(+d.name) } : {}), id: old.id } as Rec, put = (s: Store): Store => ({ ...s, [kind]: s[kind].map((x) => (x.id === r.id ? r : x)) });
-      const said = () => T(`${label(kind, r)} saved`, `تم حفظ ${label(kind, r)}`);
+      const said = () => out ? T('The announcement is published', 'نُشر الإعلان') : T(`${label(kind, r)} saved`, `تم حفظ ${label(kind, r)}`);
       const form = trailNow.current;
       if (Object.keys(r).some((k) => (r[k] ?? '') !== (old[k] ?? ''))) {
         setFault(null); setBusy(true);
@@ -222,7 +238,7 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
     }
     const n = many, stamp = Date.now();
     const recs = Array.from({ length: n }, (_, i) => ({ on: '1', ...d, ...(kind === 'tent' ? { name: pad(+d.name + i) } : {}), id: `new-${stamp}-${i}` }) as Rec);
-    const text = n > 1 ? T(`${n} tents added`, `تمت إضافة ${D(n)} خيمة`) : T(`${label(kind, recs[0])} added`, `تمت إضافة ${label(kind, recs[0])}`);
+    const text = kind === 'notice' ? (out ? T('The announcement is published', 'نُشر الإعلان') : T('The draft is saved', 'حُفظت المسودة')) : n > 1 ? T(`${n} tents added`, `تمت إضافة ${D(n)} خيمة`) : T(`${label(kind, recs[0])} added`, `تمت إضافة ${label(kind, recs[0])}`);
     const form = trailNow.current; let first = '';
     setFault(null); setBusy(true);
     try { (await CREATE[kind](recs)).forEach(({ password, ...made }, i) => { Object.assign(recs[i], made); first = password ?? ''; }); } catch (e) { setFault(explain(e)); return; } finally { setBusy(false); }
@@ -243,12 +259,14 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
     setFault(null); setBusy(true);
     try { await REMOVE[kind](r.id); } catch (e) { setFault(explain(e, ['It did not work. Try again.', 'لم تنجح العملية. حاول مرة أخرى.'])); return; } finally { setBusy(false); }
     kept.turn++; tellChanged(); kept.store = settle({ ...kept.store, [kind]: kept.store[kind].filter((x) => x.id !== r.id) }); setStore(kept.store);
-    setToast(T(`${label(kind, r)} ${kind === 'task' ? 'cancelled' : 'deleted'}`, `${kind === 'task' ? 'تم إلغاء' : 'تم حذف'} ${label(kind, r)}`));
+    setToast(kind === 'notice' ? T('The announcement is deleted', 'حُذف الإعلان') : T(`${label(kind, r)} ${kind === 'task' ? 'cancelled' : 'deleted'}`, `${kind === 'task' ? 'تم إلغاء' : 'تم حذف'} ${label(kind, r)}`));
     if (trailNow.current === form) leave();
   };
 
   // Form pieces
-  const held = (k: string) => !!view.id && !!FIXED[kind]?.includes(k);
+  /** An announcement that has gone out stays as it is. */
+  const sent = kind === 'notice' && !!view.id && draft.state !== 'draft';
+  const held = (k: string) => sent || (!!view.id && !!FIXED[kind]?.includes(k));
   const Line = (k: string, lb: Text, body: ReactNode, more?: ReactNode) => (
     <div key={k} className={`cp-line${lacks(k) ? ' bad' : ''}`}><div className="cp-lr"><span className="cp-lb">{t(lb)}</span>{body}</div>{more}{Need(k)}</div>
   );
@@ -256,6 +274,9 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
   const typed = (k: string, v: string) => (k === 'code' ? v.toUpperCase().slice(0, 2) : k === 'cap' ? enDigits(v).replace(/\D/g, '').slice(0, 4) : k === 'phone' || (k === 'name' && (kind === 'camp' || kind === 'tent')) ? enDigits(v) : v);
   const Input = (k: string, lb: Text, hint = '', type = 'text') => held(k) ? Line(k, lb, <span className="cp-fix">{D(draft[k])}</span>) : (
     <div key={k} className={`cp-line${lacks(k) ? ' bad' : ''}`}><label className="cp-lr"><span className="cp-lb">{t(lb)}</span><input type={type} inputMode={k === 'cap' ? 'numeric' : undefined} dir={type === 'tel' || type === 'email' ? 'ltr' : undefined} value={draft[k] ?? ''} placeholder={hint} aria-invalid={lacks(k)} onChange={(e) => set(k, typed(k, e.target.value))} /></label>{Need(k)}</div>
+  );
+  const Area = (k: string, lb: Text, hint: string, rows = 2) => held(k) ? Line(k, lb, <span className="cp-fix long">{draft[k]}</span>) : (
+    <div key={k} className={`cp-line${lacks(k) ? ' bad' : ''}`}><label className="cp-lr top"><span className="cp-lb">{t(lb)}</span><textarea rows={rows} style={rows > 2 ? { height: rows * 22 } : undefined} value={draft[k] ?? ''} placeholder={hint} aria-invalid={lacks(k)} onChange={(e) => set(k, e.target.value)} /></label>{Need(k)}</div>
   );
   const Choice = (k: string, l: Option[], val = draft[k], on = (v: string) => set(k, v)) => (
     <span className="cp-seg">{l.map((o) => <button key={o.k} type="button" aria-pressed={val === o.k} style={tint(o.c)} className={o.c ? 'tone' : ''} onClick={() => on(o.k)}>{t(o.n)}</button>)}</span>
@@ -296,7 +317,7 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
       {view.id && Group(Line('on', ['Access', 'الدخول'], Choice('on', [{ k: '1', n: ['Allowed', 'مسموح'] }, { k: '0', n: ['Off', 'موقوف'] }])))}
     </>,
     task: () => <>
-      {Group(Input('name', ['Task', 'المهمة'], T('What has to be done?', 'ما المطلوب؟')), <div key="d" className="cp-line"><label className="cp-lr top"><span className="cp-lb">{T('Details', 'التفاصيل')}</span><textarea rows={2} value={draft.desc ?? ''} placeholder={T('Optional', 'اختياري')} onChange={(e) => set('desc', e.target.value)} /></label></div>)}
+      {Group(Input('name', ['Task', 'المهمة'], T('What has to be done?', 'ما المطلوب؟')), Area('desc', ['Details', 'التفاصيل'], T('Optional', 'اختياري')))}
       <div className={`cp-tile cp-roles three${lacks('type') ? ' bad' : ''}`} role="group" aria-label={T('Type', 'النوع')}>{TYPES.map((r) => <button key={r.k} type="button" aria-pressed={draft.type === r.k} style={tint(r.c)} onClick={() => set('type', r.k)}><span className="cp-disc"><Mark o={r} size={32} /></span>{t(r.n)}</button>)}{Need('type')}</div>
       {Group(...Where(2, true))}
       {Group(Pick('who', ['Assign to', 'إسناد إلى'], people(), { empty: ['Nobody yet', 'لا أحد بعد'] }), Pick('prio', ['Priority', 'الأولوية'], PRIOS), Line('limit', ['Time limit', 'المهلة'], Choice('limit', LIMITS)))}
@@ -313,6 +334,12 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
       {Group(...Where(2))}
       {Group(Input('name', ['Number', 'الرقم']), !view.id && Line('count', ['How many', 'العدد'], <span className="cp-step"><button type="button" aria-label={T('Fewer', 'أقل')} disabled={many < 2} onClick={() => set('count', String(many - 1))}>−</button><b>{D(many)}</b><button type="button" aria-label={T('More', 'أكثر')} disabled={many > 98} onClick={() => set('count', String(many + 1))}>+</button>{many > 1 && +draft.name > 0 && <small>{D(`${pad(+draft.name)} – ${pad(+draft.name + many - 1)}`)}</small>}</span>))}
       {Group(Pick('kind', ['Use', 'الاستخدام'], TENT_KINDS), Line('size', ['Size', 'المقاس'], Choice('size', SIZES[(draft.sector || 'Arafat') as Sector])), Input('cap', ['Pilgrims', 'الحجاج'], '0'), Pick('state', ['Status', 'الحالة'], STATES))}
+    </>,
+    notice: () => <>
+      {Group(Input('name', ['Title', 'العنوان'], T('In a few words', 'بكلمات قليلة')), Area('desc', ['Text', 'النص'], T('What should people know?', 'ما الذي ينبغي أن يعرفه الناس؟'), 6))}
+      {Group(Line('to', ['For', 'إلى'], held('to') ? <span className="cp-fix">{noticeFor(draft as Rec)}</span> : Choice('to', TO)), ...(draft.to === 'place' && !held('to') ? Where(2, true).slice(0, 3) : []))}
+      {Group(Line('urgent', ['Priority', 'الأولوية'], held('urgent') ? <span className="cp-fix">{t(opt(URGENT, draft.urgent)?.n ?? ['', ''])}</span> : Choice('urgent', URGENT)), held('until') ? Line('until', ['Last day', 'آخر يوم'], <span className="cp-fix">{draft.until ? day(draft.until) : T('No end', 'بلا نهاية')}</span>) : Input('until', ['Last day', 'آخر يوم'], '', 'date'))}
+      {sent && <Readers key={view.id} id={view.id!} ar={ar} />}
     </>,
     contractor: () => <>
       {Group(Input('name', ['Company', 'الشركة']), Input('work', ['Work', 'العمل'], T('What they do', 'مجال العمل')), Input('lic', ['Licence', 'الترخيص'], 'LIC-SA'))}
@@ -334,6 +361,7 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
     if (kind === 'user') { const l = find(staff, placeOf); return { n: l.length, body: sections({ by: ROLES, l: l, k: 'role', each: (r) => row({ k: 'user', r: r, lead: <span className="cp-ini">{name(r).split(' ').map((w) => w.replace(/^(Al-|ال)/, '')[0]).slice(0, 2).join(ar ? ' ' : '')}</span>, sub: r.role === 'gm' ? sectorName(r.sector) : placeOf(r), end: r.on === '0' ? T('Off', 'موقوف') : null }) }) }; }
     if (kind === 'task') { const l = find(store.task, placeOf, (r) => name(byId(store.user, r.who))); return { n: l.length, body: sections({ by: TYPES, l: l, k: 'type', each: (r) => row({ k: 'task', r: r, lead: <i className="cp-dot" style={tint(opt(PRIOS, r.prio)?.c)} title={t(opt(PRIOS, r.prio)?.n ?? ['', ''])} />, sub: [name(byId(store.user, r.who)) || T('Nobody yet', 'لا أحد بعد'), r.camp ? campName(r.camp) : sectorName(r.sector)].join(' · '), end: t(opt(LIMITS, r.limit)?.n ?? ['', '']) }) }) }; }
     if (kind === 'contractor') { const l = find(store.contractor, (r) => r.work, (r) => r.contact); return { n: l.length, body: sections({ by: [...GROUP_OPTS, { k: '', n: ['No group yet', 'بلا مجموعة'], c: '#94A3B8' }], l: l, k: 'group', each: (r) => row({ k: 'contractor', r: r, lead: !hasLogo(r.logo) ? <span className="cp-ini">{r.name[0]}</span> : <span className="cp-logo"><CompanyLogo id={r.logo} /></span>, sub: (ar && r.workAr) || r.work, end: r.on === '0' ? T('Inactive', 'غير نشط') : null }) }) }; }
+    if (kind === 'notice') { const l = find(store.notice, (r) => r.desc, noticeFor); return { n: l.length, body: sections({ by: NOTICES, l: l, k: 'state', each: (r) => row({ k: 'notice', r: { ...r, on: '' }, lead: <i className="cp-dot" style={tint(r.urgent === '1' ? '#FB7185' : opt(NOTICES, r.state)?.c)} title={t(opt(URGENT, r.urgent)?.n ?? ['', ''])} />, sub: noticeFor(r), end: day(r.on) }) }) }; }
     if (kind === 'region') { const l = find(store.region.filter((r) => r.sector === filter.sector)); return { n: l.length, body: <ul>{l.map((r) => row({ k: 'region', r: r, lead: <Flag code={r.code} />, end: T(`${inside(store, 'region', r.id)} camps`, `${D(inside(store, 'region', r.id))} مخيم`) }))}</ul> }; }
     if (kind === 'camp') { const l = find(store.camp.filter((r) => r.region === filter.region)); return { n: l.length, body: <ul>{l.map((r) => row({ k: 'camp', r: r, lead: <span className="cp-ini"><GpmIcon name="mina" size={20} /></span>, end: T(`${inside(store, 'camp', r.id)} tents`, `${D(inside(store, 'camp', r.id))} خيمة`) }))}</ul> }; }
     const l = find(store.tent.filter((r) => r.camp === filter.camp), (r) => r.kind).sort((a, b) => +a.name - +b.name);
@@ -377,6 +405,7 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
           <button type="button" className="cp-new" onClick={() => add(p.kind)}><GpmIcon name="plus" size={18} />{t(NAMES[p.kind].add)}</button>
         </div>)}</section>
         {widget({ k: 'contractor', icon: 'contractor', quick: GROUP_OPTS, field: 'group' })}
+        <section className="cp-tile cp-one"><button type="button" className="cp-open" onClick={() => go({ at: 'list', kind: 'notice' })}><b>{D(store.notice.length)}</b><span><GpmIcon name="bell" size={20} />{t(NAMES.notice.many)}<GpmIcon name="chevron" size={15} className="cp-turn" /></span></button>{fresh({ k: 'notice' })}</section>
       </div>
     );
     if (view.at === 'list') {
@@ -400,14 +429,18 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
     </>; }
     const hold = view.id ? inside(store, kind, view.id) : 0, cur = byId(store[kind], view.id ?? '');
     return <>
-      {top({ title: cur ? label(kind, cur) : t(NAMES[kind].add), end: view.id && !ask ? <button type="button" className="cp-del" onClick={() => { setFault(null); setAsk(true); }}>{kind === 'task' ? T('Cancel task', 'إلغاء المهمة') : T('Delete', 'حذف')}</button> : undefined })}
+      {top({ title: cur ? label(kind, cur) : t(NAMES[kind].add), end: view.id && !ask && !launch ? <button type="button" className="cp-del" onClick={() => { setFault(null); setAsk(true); }}>{kind === 'task' ? T('Cancel task', 'إلغاء المهمة') : T('Delete', 'حذف')}</button> : undefined })}
       <form id="cp-form" noValidate className="cp-scroll" onSubmit={(e) => { e.preventDefault(); void save(); }}>{FORM[kind]()}</form>
       <div className="cp-foot">{ask && cur ? <div className="cp-ask" role="alertdialog" aria-label={T('Confirm', 'تأكيد')}>
         <p>{hold ? (kind === 'region' ? T(`${label(kind, cur)} still has ${hold} camps. Move or delete them first.`, `ما زال في ${label(kind, cur)} ${D(hold)} مخيم. انقلها أو احذفها أولًا.`) : T(`${label(kind, cur)} still has ${hold} tents. Move or delete them first.`, `ما زال في ${label(kind, cur)} ${D(hold)} خيمة. انقلها أو احذفها أولًا.`)) : kind === 'task' ? T('Cancel this task? The people on it will no longer see it.', 'إلغاء هذه المهمة؟ لن تظهر بعد ذلك للمكلفين بها.') : `${T(`Delete ${label(kind, cur)}?`, `حذف ${label(kind, cur)}؟`)} ${t(GONE[kind])}`}</p>
         {fault && <p className="cp-fault" role="alert">{t(fault)}</p>}
         <button type="button" className="cp-quiet" onClick={() => { setFault(null); setAsk(false); }}>{T('Keep', 'إبقاء')}</button>
         {hold ? <button type="button" className="cp-go" onClick={() => { setFilter((f) => ({ ...f, sector: cur.sector, region: kind === 'region' ? cur.id : cur.region, camp: kind === 'camp' ? cur.id : f.camp })); go({ at: 'list', kind: kind === 'region' ? 'camp' : 'tent' }); }}>{kind === 'region' ? T('Show camps', 'عرض المخيمات') : T('Show tents', 'عرض الخيام')}</button> : <button type="button" className="cp-go red" disabled={busy} aria-busy={busy} onClick={() => void remove()}>{busy ? T('One moment…', 'لحظة…') : kind === 'task' ? T('Cancel task', 'إلغاء المهمة') : T('Delete', 'حذف')}</button>}
-      </div> : <>{fault && <p className="cp-fault" role="alert">{t(fault)}</p>}<button type="submit" form="cp-form" className="cp-go" disabled={busy} aria-busy={busy}>{busy ? T('Saving…', 'جارٍ الحفظ…') : view.id ? T('Save', 'حفظ') : many > 1 ? T(`Add ${many} tents`, `إضافة ${D(many)} خيمة`) : T(`Add ${NAMES[kind].one[0].toLowerCase()}`, `إضافة ${NAMES[kind].one[1].replace(/^ال/, '')}`)}</button></>}</div>
+      </div> : <>{fault && <p className="cp-fault" role="alert">{t(fault)}</p>}{sent ? null : kind === 'notice' ? <div className="cp-ask">
+        {launch && <p>{T(`Publish for ${draft.to === 'place' ? placeOf(draft as Rec) : 'everyone'}? It can no longer be changed afterwards.`, `نشر الإعلان إلى ${draft.to === 'place' ? placeOf(draft as Rec) : 'الجميع'}؟ لا يمكن تغييره بعد ذلك.`)}</p>}
+        <button type="button" className="cp-quiet" disabled={busy} onClick={() => { if (launch) setLaunch(false); else void save(); }}>{launch ? T('Not yet', 'ليس بعد') : T('Save as draft', 'حفظ كمسودة')}</button>
+        <button type="button" className="cp-go" disabled={busy} aria-busy={busy} onClick={() => { if (launch) void save({ state: 'published' }); else if (bad()) setMissing(true); else { setFault(null); setLaunch(true); } }}>{busy ? T('One moment…', 'لحظة…') : T('Publish', 'نشر')}</button>
+      </div> : <button type="submit" form="cp-form" className="cp-go" disabled={busy} aria-busy={busy}>{busy ? T('Saving…', 'جارٍ الحفظ…') : view.id ? T('Save', 'حفظ') : many > 1 ? T(`Add ${many} tents`, `إضافة ${D(many)} خيمة`) : T(`Add ${NAMES[kind].one[0].toLowerCase()}`, `إضافة ${NAMES[kind].one[1].replace(/^ال/, '')}`)}</button>}</>}</div>
     </>;
   };
 

@@ -1,5 +1,6 @@
 /** Contractors in the backend: a name in the directory and a profile with the rest. */
-import { create, read, remove, update } from './client';
+import { change, create, read, remove, update } from './client';
+import { uploadPaper } from './files';
 import { unlessGone } from './problems';
 
 /** The four groups, in the order of the contractors screen. */
@@ -21,3 +22,17 @@ export async function changeContractor(id: string, c: Firm, active: boolean): Pr
 }
 
 export const removeContractor = (id: string) => unlessGone(remove('/api/v1/contractors/{id}', { id }));
+
+type Sent = Parameters<typeof create<'/api/v1/contractors/{id}/contracts'>>[1];
+/** Everything about an agreement but the season, which the form does not ask for. */
+export type Agreement = Required<Omit<Sent, 'season_id'>>;
+/** `old` is the agreement that is changed; without it a new one is made. */
+export const saveAgreement = async (id: string, a: Agreement, old?: { id: string; season_id: string | null }): Promise<void> => {
+  if (old) await change('/api/v1/contractors/{id}/contracts/{contractId}', { ...a, season_id: old.season_id }, { id, contractId: old.id });
+  else await create('/api/v1/contractors/{id}/contracts', a, { id });
+};
+export const removeAgreement = (id: string, contractId: string) => unlessGone(remove('/api/v1/contractors/{id}/contracts/{contractId}', { id, contractId }));
+
+export type PaperKind = Parameters<typeof create<'/api/v1/contractors/{id}/documents'>>[1]['kind'];
+export const addPaper = async (id: string, p: { kind: PaperKind; title: string; until: string }, file: File): Promise<void> => { await create('/api/v1/contractors/{id}/documents', { kind: p.kind, title: p.title, expires_on: p.until || null, ...await uploadPaper(file) }, { id }); };
+export const removePaper = (id: string, docId: string) => unlessGone(remove('/api/v1/contractors/{id}/documents/{docId}', { id, docId }));
