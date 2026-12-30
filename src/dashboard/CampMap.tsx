@@ -18,7 +18,7 @@ interface Stop extends Box { /** -1 is the whole sector. */ country: number; cam
 interface Cam { x: number; z: number; s: number }
 interface Road { cls: number; w: number; path: Path2D }
 interface Name { text: Pt; label: readonly [string, string]; a: number; cls: number; len: number }
-interface Layer { back: HTMLCanvasElement; bx: number; bz: number; bw: number; bh: number; roads: Road[]; near: Path2D; blocks: Path2D; names: Name[]; parcels: { camp: number; path: Path2D; mid: Pt; box: Box }[]; tents: Path2D[]; box: Box; stops: Stop[] }
+export interface Layer { back: HTMLCanvasElement; bx: number; bz: number; bw: number; bh: number; roads: Road[]; near: Path2D; blocks: Path2D; names: Name[]; parcels: { camp: number; path: Path2D; mid: Pt; box: Box }[]; tents: Path2D[]; box: Box; stops: Stop[] }
 
 const STAY = 6500, FLY = 1500, LINK = 420, RED = '#FB5C6C';
 const boxOf = (p: readonly Pt[]): Box => ({ x0: Math.min(...p.map((q) => q[0])), x1: Math.max(...p.map((q) => q[0])), z0: Math.min(...p.map((q) => q[1])), z1: Math.max(...p.map((q) => q[1])) });
@@ -62,7 +62,7 @@ function stopsOf(parcels: Layer['parcels'], whole: Box): Stop[] {
 
 const made: (Layer | undefined)[] = [];
 onTents(() => { made.length = 0; });
-function layer(sector: number): Layer {
+export function layer(sector: number): Layer {
   if (made[sector]) return made[sector]!;
   const w = areaWorld(sector), g = land(sector).grid, near = new Path2D(), blocks = new Path2D();
   const roads = [...w.roads].sort((a, b) => b[0] - a[0]).map(([cls, wd, b64]) => { const p = shorts(b64), path = new Path2D(); for (let i = 0; i < p.length; i += 3) path[i ? 'lineTo' : 'moveTo'](p[i] / 10, p[i + 1] / 10); return { cls, w: wd, path }; });
