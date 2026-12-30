@@ -4,6 +4,7 @@ import { LocaleProvider, useLocale } from '../i18n/LocaleContext';
 import { BrandMark, GpmIcon, type IconName } from '../shell/icons';
 import { Camera } from './Camera';
 import { MAX_NOTE, MAX_PHOTOS, readScan, reason, sendReport, withdrawReport, type Media, type Place, type Report, type Scan } from './data';
+import { HumanCheck } from './human';
 import { KINDS, type ReadyIssue, type Text } from './ready';
 import { useWords } from './words';
 import './scan.css';
@@ -213,8 +214,9 @@ function Page({ token, kind }: { token: string; kind?: string }) {
   }, [token, turn]);
   if (!scan) return <Opening failed={failed} onRetry={() => setTurn(turn + 1)} />;
   if (scan === 'unknown') return <Unknown />;
-  if (!kind) return scan.things.length ? <InTent scan={scan} /> : <Reporting scan={scan} kind={scan.kind} />;
-  return kind === OTHER || scan.things.includes(kind) ? <Reporting scan={scan} kind={kind === OTHER ? '' : kind} /> : <Unknown />;
+  if (!kind && scan.things.length) return <InTent scan={scan} />;
+  if (kind && kind !== OTHER && !scan.things.includes(kind)) return <Unknown />;
+  return <><Reporting scan={scan} kind={kind === OTHER ? '' : kind ?? scan.kind} />{scan.siteKey && <HumanCheck siteKey={scan.siteKey} />}</>;
 }
 
 export function ScanPage({ token, kind }: { token: string; /** Picked on the page of a tent. */ kind?: string }) {
