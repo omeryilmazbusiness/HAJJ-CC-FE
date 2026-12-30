@@ -1,6 +1,7 @@
 /** The settings behind the button in the header: a list, and what is chosen there opens beside it as a second tab. */
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
 import { API_BASE_URL } from '../../api/base';
+import { faceOf, removePhoto, sendPhoto } from '../../api/photo';
 import { IDLE_TIMEOUT_MINUTES, useAuth } from '../../auth/AuthContext';
 import { AuthApiError } from '../../auth/types';
 import { Photo, PhotoButtons } from '../../components/Photo';
@@ -15,6 +16,7 @@ import { Soft } from '../Soft';
 import { tellChanged } from '../control/ask';
 import type { HeaderScreen } from '../GpmHeader';
 import { CodeGuide } from './CodeGuide';
+import { SsoSetup } from './SsoSetup';
 import { Support } from './Support';
 import { season, useCompanyForm, wrongs } from './company';
 import { SeasonActs } from './SeasonActs';
@@ -23,13 +25,13 @@ import '../control/controlPanel.css';
 import './settings.css';
 
 type Text = readonly [string, string];
-export type Section = 'profile' | 'security' | 'display' | 'start' | 'notify' | 'company' | 'times' | 'ai' | 'support' | 'code' | 'about';
+export type Section = 'profile' | 'security' | 'display' | 'start' | 'notify' | 'company' | 'sso' | 'times' | 'ai' | 'support' | 'code' | 'about';
 interface Choice<K> { k: K; n: Text; sub?: string; c?: string }
 
 const LIST: { name: Text; items: { k: Section; icon: IconName; n: Text }[] }[] = [
   { name: ['Account', 'الحساب'], items: [{ k: 'profile', icon: 'person', n: ['Profile', 'الملف الشخصي'] }, { k: 'security', icon: 'imtithal', n: ['Password and sign-in', 'كلمة المرور والدخول'] }] },
   { name: ['Application', 'التطبيق'], items: [{ k: 'display', icon: 'screen', n: ['Language and display', 'اللغة والعرض'] }, { k: 'start', icon: 'start', n: ['After sign-in', 'بعد تسجيل الدخول'] }, { k: 'notify', icon: 'bell', n: ['Notifications', 'الإشعارات'] }] },
-  { name: ['Operation', 'التشغيل'], items: [{ k: 'company', icon: 'company', n: ['Company and season', 'الشركة والموسم'] }, { k: 'times', icon: 'sla', n: ['Response times', 'أوقات الاستجابة'] }, { k: 'ai', icon: 'spark', n: ['Artificial intelligence', 'الذكاء الاصطناعي'] }] },
+  { name: ['Operation', 'التشغيل'], items: [{ k: 'company', icon: 'company', n: ['Company and season', 'الشركة والموسم'] }, { k: 'sso', icon: 'key', n: ['Company sign-in', 'الدخول بحساب الشركة'] }, { k: 'times', icon: 'sla', n: ['Response times', 'أوقات الاستجابة'] }, { k: 'ai', icon: 'spark', n: ['Artificial intelligence', 'الذكاء الاصطناعي'] }] },
   { name: ['Help', 'المساعدة'], items: [{ k: 'support', icon: 'support', n: ['Support', 'الدعم'] }, { k: 'code', icon: 'code', n: ['Code guide', 'دليل الرموز'] }, { k: 'about', icon: 'info', n: ['About', 'حول التطبيق'] }] },
 ];
 const ALL = LIST.flatMap((g) => g.items);
@@ -106,6 +108,7 @@ export function SettingsPanel({ open, active, onClose, onWelcome, signingOut, on
     start: t(SCREENS.find((x) => x.k === s.screen)!.n),
     notify: T(`${Object.values(s.notify).filter((x) => x.length).length} of ${EVENTS.length} on`, `${D(Object.values(s.notify).filter((x) => x.length).length)} من ${D(EVENTS.length)} مفعّلة`),
     company: [(ar && setup.ar) || setup.en, T(`${setup.year} AH`, `${D(setup.year)} هـ`)].filter(Boolean).join(' · '),
+    sso: T('Microsoft, Google or another provider', 'Microsoft أو Google أو مزوّد آخر'),
     times: T(`Critical in ${setup.limits.Critical} h`, `الحرجة خلال ${D(setup.limits.Critical)} س`),
     ai: model,
     support: T('Write to us, day or night', 'راسلنا ليلًا أو نهارًا'),
@@ -116,7 +119,7 @@ export function SettingsPanel({ open, active, onClose, onWelcome, signingOut, on
   const PAGE: Record<Section, () => ReactNode> = {
     profile: () => <>
       <div className="st-who">{Face(92)}<div><h3>{name}</h3><p>{[...new Set(user?.roles.map((r) => r.role_name))].join(', ')}{user && ` · ${user.tenant.name}`}</p>
-        <span><PhotoButtons ar={ar} has={!!user?.photo_url} onFault={setBadPhoto} onDone={(url) => { showPhoto(url); tellChanged(); }} /></span></div></div>
+        <span><PhotoButtons ar={ar} has={!!user?.photo_url} onPick={async (f) => sendPhoto(await faceOf(f))} onDrop={() => removePhoto()} onFault={setBadPhoto} onDone={(url) => { showPhoto(url); tellChanged(); }} /></span></div></div>
       {badPhoto && <p className="cg-say bad" role="alert">{badPhoto}</p>}
       {Block(T('Contact', 'التواصل'), Fact(T('Email', 'البريد'), user?.email ?? T('Not entered', 'غير مدخل'), !!user?.email), Fact(T('Phone', 'الهاتف'), user?.phone ?? T('Not entered', 'غير مدخل'), !!user?.phone))}
       {Block(T('Access', 'الصلاحية'), Fact(T('Company', 'الشركة'), user?.tenant.name), Fact(T('Role', 'الدور'), user?.roles.map((r) => r.role_name).join(', ')), Fact(T('Status', 'الحالة'), user?.status === 'active' ? T('Active', 'نشط') : user?.status), Fact(T('Permissions', 'الأذونات'), user && D(user.permissions.length)))}
@@ -157,6 +160,7 @@ export function SettingsPanel({ open, active, onClose, onWelcome, signingOut, on
         (planned || over) && <SeasonActs key="season" T={T} year={setup.year} stage={over ? 'over' : started ? 'active' : 'planned'} form={setup} />)}
       {Kept(T('Kept for the whole company. The quick start uses the same details.', 'تُحفظ للشركة كلها، وتستخدم البداية السريعة البيانات نفسها.'))}
     </>,
+    sso: () => <SsoSetup ar={ar} />,
     times: () => <>
       {Block(T('An issue has to be solved within', 'يجب حل المشكلة خلال'), PRIOS.map((p) => Seg(t(p.n), [2, 6, 24, 48, 72].map(hours), setup.limits[p.k], (h) => set({ limits: { ...setup.limits, [p.k]: h } }), p.c)))}
       {Block(T('Warning', 'التنبيه'), Seg(T('Warn me after', 'نبّهني بعد'), [50, 75, 90].map((v) => ({ k: v, n: [`${v}%`, `${arDigits(String(v))}٪`] as Text })), setup.warn, (warn) => set({ warn })))}

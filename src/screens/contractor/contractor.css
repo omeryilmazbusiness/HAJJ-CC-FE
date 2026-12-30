@@ -71,6 +71,7 @@
 .sc-contractor .cav .arc{stroke:#38BDF8;stroke-opacity:.8;stroke-linecap:round;transform-origin:120px 120px;animation:contractor-rot 24s linear infinite}
 .sc-contractor .cav{background:radial-gradient(circle,rgba(125,211,252,.1),transparent 62%)}
 .sc-contractor .cav .clg{inset:54px;width:84px;height:84px;stroke:none;transition:transform .5s var(--ez)}
+.sc-contractor .cav img.clg{position:absolute;inset:38px;width:116px;height:116px}
 .sc-contractor .cav:hover .clg{transform:scale(1.04)}
 .sc-contractor .cgl{display:flex;align-items:center;gap:18px;font-size:14px;line-height:18px}
 .sc-contractor .cgl b{font-weight:600}

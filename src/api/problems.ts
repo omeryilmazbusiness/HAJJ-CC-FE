@@ -7,6 +7,10 @@ type Text = readonly [string, string];
 export class Refusal extends Error { constructor(readonly text: Text) { super(text[0]); } }
 
 const SAID: Record<string, Text> = {
+  sso_invalid: ['Some of these values are not right yet.', 'بعض هذه القيم غير صحيحة بعد.'],
+  sso_provider_unreachable: ['No provider answers for these details. Check the directory ID or the address.', 'لا يوجد مزوّد يستجيب لهذه البيانات. تحقق من معرّف الدليل أو العنوان.'],
+  sso_client_refused: ['The provider refused the client ID or the client secret. Copy both again.', 'رفض المزوّد معرّف العميل أو السر. انسخهما مجددًا.'],
+  sso_unavailable: ['Company sign-in is not switched on on this server yet.', 'الدخول بحساب الشركة غير مفعّل على هذا الخادم بعد.'],
   region_name_taken: ['This sector already has a region with this name.', 'توجد منطقة بهذا الاسم في هذا القطاع.'],
   region_code_taken: ['This sector already has this country.', 'هذه الدولة موجودة في هذا القطاع.'],
   region_invalid: ['The backend did not accept these values. Check the name and the country code.', 'لم تُقبل هذه القيم. تحقق من الاسم ورمز الدولة.'],
@@ -40,6 +44,7 @@ const SAID: Record<string, Text> = {
   contractor_document_invalid: ['The backend did not accept this document.', 'لم يُقبل هذا المستند.'],
   media_object_missing: ['The file did not arrive. Try again.', 'لم يصل الملف. حاول مرة أخرى.'],
   photo_invalid: ['This picture cannot be used. Try a JPG or PNG of at least 64 pixels on each side.', 'لا يمكن استخدام هذه الصورة. جرّب JPG أو PNG لا يقل كل جانب فيها عن ٦٤ بكسل.'],
+  logo_invalid: ['This logo cannot be used. Try a JPG or PNG of at least 64 pixels, with more than one colour.', 'لا يمكن استخدام هذا الشعار. جرّب JPG أو PNG لا يقل عن ٦٤ بكسل وفيه أكثر من لون.'],
   body_too_large: ['This file is too large.', 'حجم هذا الملف كبير جدًا.'],
   media_store_disabled: ['The storage for files is not set up.', 'لم يتم إعداد تخزين الملفات.'],
   announcement_invalid: ['The backend did not accept this announcement. Check the length of the text and the last day.', 'لم يُقبل هذا الإعلان. تحقق من طول النص واليوم الأخير.'],

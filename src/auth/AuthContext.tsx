@@ -11,7 +11,8 @@ import {
 import { authApi, refreshSessionTokens } from './apiClient';
 import { onSettings, settings } from '../shell/settings/store';
 import { tokenStore } from './tokenStore';
-import { type UserProfile } from './types';
+import { opened } from './returned';
+import { AuthApiError, type UserProfile } from './types';
 
 export type AuthPhase =
   | 'initializing'
@@ -24,6 +25,8 @@ interface AuthContextValue {
   user: UserProfile | null;
   /** The user has just signed in here; false when a session was restored, as after a reload. */
   signedIn: boolean;
+  /** Why the sign-in with the company account has not worked; empty otherwise. */
+  ssoFault: string;
   login: (params: {
     identifier: string;
     password: string;
@@ -51,10 +54,20 @@ export const IDLE_TIMEOUT_MINUTES = Math.max(
 const IDLE_TIMEOUT_MS = IDLE_TIMEOUT_MINUTES * 60 * 1000;
 const REFRESH_LEAD_MS = 60_000;
 
+/** The way back from the identity provider is gone once, however often React asks. */
+let finishing: ReturnType<typeof authApi.finishSso> | null = null;
+function finishSso(back: NonNullable<typeof opened.back>) {
+  if (back.cancelled) return Promise.reject(new AuthApiError('unknown_error', '', 0, { serverCode: 'sso_cancelled' }));
+  // Another browser has started it, or it took too long.
+  if (!back.leaving || !back.code) return Promise.reject(new AuthApiError('unknown_error', '', 0, { serverCode: 'sso_failed' }));
+  return (finishing ??= authApi.finishSso({ token: back.leaving.token, state: back.state, code: back.code, rememberDevice: back.leaving.remember }));
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [phase, setPhase] = useState<AuthPhase>('initializing');
   const [user, setUser] = useState<UserProfile | null>(null);
   const [signedIn, setSignedIn] = useState(false);
+  const [ssoFault, setSsoFault] = useState('');
   const refreshTimerRef = useRef<number | null>(null);
   const idleTimerRef = useRef<number | null>(null);
 
@@ -96,6 +109,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let active = true;
 
     async function restore() {
+      if (opened.back) {
+        try {
+          const { profile } = await finishSso(opened.back);
+          if (!active) return;
+          setUser(profile);
+          setSignedIn(true);
+          setPhase('authenticated');
+          scheduleSilentRefresh();
+        } catch (e) {
+          if (!active) return;
+          setSsoFault(e instanceof AuthApiError ? (e.serverCode ?? e.code) : 'sso_failed');
+          setPhase('unauthenticated');
+        }
+        return;
+      }
       if (!tokenStore.getRefreshToken()) {
         if (active) setPhase('unauthenticated');
         return;
@@ -247,6 +275,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       phase,
       user,
       signedIn,
+      ssoFault,
       login,
       completePasswordChange,
       logout,
@@ -254,7 +283,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       showPhoto,
       renewPhoto,
     }),
-    [phase, user, signedIn, login, completePasswordChange, logout, logoutAll, showPhoto, renewPhoto],
+    [phase, user, signedIn, ssoFault, login, completePasswordChange, logout, logoutAll, showPhoto, renewPhoto],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

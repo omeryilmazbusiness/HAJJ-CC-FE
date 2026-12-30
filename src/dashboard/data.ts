@@ -6,10 +6,12 @@ import { onChanged } from '../shell/control/ask';
 
 const progress = () => read('/api/v1/tasks/progress');
 export type Progress = Awaited<ReturnType<typeof progress>>;
-export interface Base { state: 'loading' | 'ready' | 'failed'; places: Places; progress: Progress; /** The published announcements, the newest first. */ news: readonly string[] }
+const rated = () => read('/api/v1/satisfaction');
+export type Rated = Awaited<ReturnType<typeof rated>>;
+export interface Base { state: 'loading' | 'ready' | 'failed'; places: Places; progress: Progress; /** The published announcements, the newest first. */ news: readonly string[]; /** What the pilgrims say; missing when it did not load. */ rated?: Rated }
 const EMPTY: Base = { state: 'loading', places: { sectors: [], regions: [], camps: [], tents: [] }, progress: { places: [], history: [], limits: [] }, news: [] };
 
-/** Announcements are an extra: without them the rest still stands. */
+/** Announcements and ratings are an extra: without them the rest still stands. */
 const news = () => read('/api/v1/announcements', { status: 'published', limit: 20 }).then(({ items }) => items.filter((a) => !a.expires_at || Date.parse(a.expires_at) > Date.now())
   .sort((a, b) => (b.published_at ?? '').localeCompare(a.published_at ?? '')).map((a) => a.title), () => undefined);
 
@@ -20,9 +22,9 @@ const tell = (next: Base) => { base = next; listeners.forEach((f) => f()); };
 async function ask() {
   const all = Date.now() - placed > FRESH;
   try {
-    const [p, places, titles] = await Promise.all([progress(), all ? readPlaces() : base.places, news()]);
+    const [p, places, titles, stars] = await Promise.all([progress(), all ? readPlaces() : base.places, news(), rated().catch(() => undefined)]);
     if (all) placed = Date.now();
-    tell({ state: 'ready', progress: p, places, news: titles ?? base.news });
+    tell({ state: 'ready', progress: p, places, news: titles ?? base.news, rated: stars ?? base.rated });
   } catch { if (base.state !== 'ready') tell({ ...base, state: 'failed' }); }
 }
 export const refresh = (): Promise<void> => (asking ??= ask().finally(() => { asking = undefined; }));

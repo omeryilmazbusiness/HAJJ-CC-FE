@@ -1,4 +1,5 @@
 import { API_BASE_URL } from '../api/base';
+import { remember } from './returned';
 import { tokenStore } from './tokenStore';
 import {
   AuthApiError,
@@ -262,7 +263,66 @@ export function sendSupportMessage(body: { id: string; topic: SupportTopic; mess
   return authenticatedRequest<void>('/api/v1/support/messages', { method: 'POST', body });
 }
 
+export type SsoProvider = 'microsoft' | 'google' | 'oidc';
+export interface SignInOptions { password_reset: boolean; sso_provider: SsoProvider | null }
+
+/** Keeps the tokens of a new session, unless its person may not use this app. */
+async function enter(tokens: TokensResponse, rememberDevice: boolean): Promise<{ tokens: TokensResponse; profile: UserProfile }> {
+  tokenStore.setSession({
+    accessToken: tokens.access_token,
+    accessExpiresAt: tokens.access_expires_at,
+    refreshToken: tokens.refresh_token,
+    passwordChangeRequired: tokens.password_change_required,
+    rememberDevice,
+  });
+
+  try {
+    const profile = await rawRequest<UserProfile>('/api/v1/me', {
+      method: 'GET',
+      accessToken: tokens.access_token,
+    });
+    assertAuthorizedGpmProfile(profile);
+    return { tokens, profile };
+  } catch (err) {
+    // Immediately revoke the server session if profile/tenant verification fails
+    await rawRequest<void>('/api/v1/auth/logout', {
+      method: 'POST',
+      accessToken: tokens.access_token,
+    }).catch(() => {});
+    tokenStore.clear(false);
+    throw err;
+  }
+}
+
 export const authApi = {
+  /** What the sign-in page can offer. */
+  options: () => rawRequest<SignInOptions>('/api/v1/auth/options', { method: 'GET' }),
+
+  forgotPassword: (identifier: string, locale: string) =>
+    rawRequest<void>('/api/v1/auth/password/forgot', { method: 'POST', body: { identifier, locale } }),
+
+  resetPassword: (token: string, newPassword: string, locale: string) =>
+    rawRequest<void>('/api/v1/auth/password/reset', { method: 'POST', body: { token, new_password: newPassword, locale } }),
+
+  /** Leaves for the identity provider of the company; App goes on when it sends the browser back. */
+  async leaveForSso(rememberDevice: boolean): Promise<void> {
+    const s = await rawRequest<{ authorization_url: string; state: string; token: string }>('/api/v1/auth/sso/start', {
+      method: 'POST',
+      body: { remember_device: rememberDevice },
+    });
+    if (!/^https?:$/.test(new URL(s.authorization_url).protocol)) throw new AuthApiError('unknown_error', 'Unusable address.', 0);
+    remember(s.state, s.token, rememberDevice);
+    window.location.assign(s.authorization_url);
+  },
+
+  async finishSso(params: { token: string; state: string; code: string; rememberDevice: boolean }) {
+    const tokens = await rawRequest<TokensResponse>('/api/v1/auth/sso/finish', {
+      method: 'POST',
+      body: { token: params.token, state: params.state, code: params.code, device_name: buildDeviceName() },
+    });
+    return enter(tokens, params.rememberDevice);
+  },
+
   async login(params: {
     identifier: string;
     password: string;
@@ -278,30 +338,7 @@ export const authApi = {
       },
     });
 
-    tokenStore.setSession({
-      accessToken: tokens.access_token,
-      accessExpiresAt: tokens.access_expires_at,
-      refreshToken: tokens.refresh_token,
-      passwordChangeRequired: tokens.password_change_required,
-      rememberDevice: params.rememberDevice,
-    });
-
-    try {
-      const profile = await rawRequest<UserProfile>('/api/v1/me', {
-        method: 'GET',
-        accessToken: tokens.access_token,
-      });
-      assertAuthorizedGpmProfile(profile);
-      return { tokens, profile };
-    } catch (err) {
-      // Immediately revoke the server session if profile/tenant verification fails
-      await rawRequest<void>('/api/v1/auth/logout', {
-        method: 'POST',
-        accessToken: tokens.access_token,
-      }).catch(() => {});
-      tokenStore.clear(false);
-      throw err;
-    }
+    return enter(tokens, params.rememberDevice);
   },
 
   async fetchProfile(): Promise<UserProfile> {

@@ -105,6 +105,12 @@ html[dir='rtl'] button {
   background: radial-gradient(circle, rgba(56, 189, 248, 0.09) 0%, rgba(56, 189, 248, 0.03) 45%, transparent 70%);
 }
 
+/* The logo of a firm, beside the drawn marks of the same class */
+img.clg {
+  border-radius: 22%;
+  object-fit: cover;
+}
+
 .hud-logo {
   position: absolute;
   inset: 0;
@@ -618,6 +624,26 @@ html[dir='rtl'] button {
   font-size: 12px;
   color: var(--text-dim);
   line-height: 1.6;
+}
+
+/* A forgotten password */
+.auth-form > .auth-header {
+  margin-bottom: 10px;
+}
+
+.auth-form > .forgot-link {
+  align-self: center;
+  min-height: 32px;
+}
+
+.auth-say {
+  font-size: 14px;
+  line-height: 1.6;
+  color: #cbd5e1;
+}
+
+.auth-say.dim {
+  color: #94a3b8;
 }
 
 /* Responsive Breakpoints */

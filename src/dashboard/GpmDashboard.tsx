@@ -9,9 +9,11 @@ import { useBoard } from '../screens/qms/issues';
 import { FILES, GpmHeader } from '../shell/GpmHeader';
 import { HAJJ } from '../shell/hajj';
 import { GpmIcon } from '../shell/icons';
+import { Soft } from '../shell/Soft';
 import { useCompany } from '../shell/settings/company';
 import { still } from '../shell/settings/store';
 import { useBase } from './data';
+import { Satisfaction } from './Satisfaction';
 import { buildView, type Ctl, type DashState, type View } from './viewModel';
 
 // The camp data is large: the page is up before the map.
@@ -71,6 +73,7 @@ export function GpmDashboard(shell: ShellProps & { mapStart?: number; still?: bo
   const { lang, onNavigate } = shell;
   const [state, setState] = useState<DashState>(() => ({ ...INITIAL, sector: shell.sector }));
   const stateRef = useRef<DashState>(state), ctlRef = useRef<Ctl | null>(null);
+  const [said, setSaid] = useState(false);
   const [pick, setPick] = useState<{ country: number; n: number }>();
   const patch = useCallback((p: Partial<DashState>) => { stateRef.current = { ...stateRef.current, ...p }; setState(stateRef.current); }, []);
 
@@ -118,7 +121,7 @@ export function GpmDashboard(shell: ShellProps & { mapStart?: number; still?: bo
         <main>
           <div className={`kpis ${v.tabCls}`} role="group" aria-label={t.kpiAria}>
             {v.kpis.map((k) => (
-              <section key={k.icon} style={css({ '--c': k.col })}><h3><GpmIcon name={k.icon} />{k.title}</h3>
+              <section key={k.icon} style={css({ '--c': k.col })}><h3>{k.more ? <button type="button" aria-haspopup="dialog" onClick={() => setSaid(true)}><GpmIcon name={k.icon} />{k.title}<GpmIcon name="chevron" size={14} className="mir" /></button> : <><GpmIcon name={k.icon} />{k.title}</>}</h3>
                 <div><b>{k.v}{k.u && <small>{k.u}</small>}</b>
                   {k.spark && <svg viewBox="-2 -2 134 46" preserveAspectRatio="none" aria-hidden="true"><path d={k.spark.area} fill="url(#kf)" /><polyline points={k.spark.line} /></svg>}
                   {k.ring && <svg className="kr mir" viewBox="0 0 54 54" aria-hidden="true"><circle cx="27" cy="27" r="22" />{!k.ring.startsWith('0.0 ') && <circle className="ka" cx="27" cy="27" r="22" transform="rotate(-90 27 27)" strokeDasharray={k.ring} />}</svg>}</div>
@@ -167,7 +170,7 @@ export function GpmDashboard(shell: ShellProps & { mapStart?: number; still?: bo
               <Head title={t.issues} col={isc?.col ?? '#38BDF8'} count={isc ? v.isCount : ''} pager={v.isPager} go={toQms} />
               {isc ? <div className="flt" key={`${state.isTick}${isc.id}`}><Fault f={isc} big={isc.no} t={t} /></div> : (
                 <div className="ilist" key="list">
-                  <div><ul className="tls fld" style={css({ '--i': 0 })}>{v.tiles.map((x) => <li key={x.icon}><GpmIcon name={x.icon} size={24} color={x.col} /><b>{board.state === 'ready' ? x.n : '–'}</b><span>{x.label}</span></li>)}</ul>
+                  <div><ul className="tls fld" style={css({ '--i': 0 })}>{v.tiles.map((x) => <li key={x.icon}><GpmIcon name={x.icon} size={24} color={x.col} /><b>{board.state === 'failed' ? '–' : x.n}</b><span>{x.label}</span></li>)}</ul>
                     {v.list.length ? <ul className="its">{v.list.map((x, i) => <li key={x.id} className="fld" style={css({ '--i': i + 1 })}><button type="button" onClick={v.isPager[i].on}><GpmIcon name={x.icon} color={x.col} size={24} /><span><b>{x.title}</b><small>{x.no} · {x.loc}</small></span><em>{x.age}</em></button></li>)}</ul> : note(board.state, t.noIssues)}</div>
                   <div className="cat fld" style={css({ '--i': 2 })}>{v.cats.length > 0 && <><h3>{t.catTitle}</h3><small className="cap">{t.catCap}</small>{v.cats.map((c) => <div key={c.name}><span>{c.name}<b style={{ color: c.col }}>{c.n}</b></span><Bar w={c.w} col={c.col} /></div>)}</>}</div>
                 </div>
@@ -188,10 +191,11 @@ export function GpmDashboard(shell: ShellProps & { mapStart?: number; still?: bo
             </section>
             <section aria-label={t.spTitle} onMouseEnter={() => { ctl.spHover = true; }} onMouseLeave={() => { ctl.spHover = false; ctl.nSp = Date.now() + 2500; }}>
               <Head title={t.spTitle} col={spc?.col ?? '#38BDF8'} count={v.spCount} pager={v.spPager} go={toQms} />
-              {spc ? <div className="flt" key={`${state.spTick}${spc.id}`}><Fault f={spc} big={spc.tent !== '–' ? spc.tent : spc.camp !== '–' ? spc.camp : spc.no} t={t} /></div> : note(board.state, t.noEsc)}
+              {spc ? <div className="flt" key={`${state.spTick}${spc.id}`}><Fault f={spc} big={spc.place} t={t} /></div> : note(board.state, t.noEsc)}
             </section>
           </div>
         </main>
+        <Soft>{said && <Satisfaction v={v.sat} onClose={() => setSaid(false)} />}</Soft>
         <div className="tks" role="status" aria-label={t.tickAria}><Ticker label={t.waiting} col="#38BDF8" items={v.waiting} runs={v.waits} /><Ticker label={t.announce} col="#F59E0B" items={v.news} runs={v.newsy} /></div>
       </div>
     </Stage>
