@@ -12,7 +12,6 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { bucket } from './bucket.mjs';
-import { cloudflare } from './cloudflare.mjs';
 import { office } from './office.mjs';
 
 const run = promisify(execFile), FE = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -40,17 +39,17 @@ export async function start() {
   const root = process.getuid?.() === 0, pg = (cmd, args) => (root ? run('runuser', ['-u', 'postgres', '--', join(bin, cmd), ...args], { cwd: '/' }) : run(join(bin, cmd), args));
   if (root) chownSync(dir, Number(execFileSync('id', ['-u', 'postgres'])), -1);
   const data = join(dir, 'data');
-  const store = await bucket(), bots = await cloudflare(), desk = await office();
+  const store = await bucket(), desk = await office();
   const stop = async () => {
-    store.close(); bots.close(); desk.close();
+    store.close(); desk.close();
     for (const p of started) p.kill();
     await pg('pg_ctl', ['-D', data, '-m', 'immediate', 'stop']).catch(() => undefined);
     rmSync(dir, { recursive: true, force: true });
   };
   const serve = (name, cmd, args, opts) => { const log = join(dir, `${name}.log`), fd = openSync(log, 'w'); started.push(spawn(cmd, args, { stdio: ['ignore', fd, fd], ...opts })); return log; };
   try {
-    const [dbPort, apiPort, guardedPort, webPort] = [await freePort(), await freePort(), await freePort(), await freePort()];
-    const api = `http://127.0.0.1:${apiPort}`, guarded = `http://127.0.0.1:${guardedPort}`, web = `http://127.0.0.1:${webPort}`;
+    const [dbPort, apiPort, webPort] = [await freePort(), await freePort(), await freePort()];
+    const api = `http://127.0.0.1:${apiPort}`, web = `http://127.0.0.1:${webPort}`;
     const owner = `postgres://hajjcc_owner@127.0.0.1:${dbPort}/hajjcc?sslmode=disable`, admin = `postgres://root_check@127.0.0.1:${dbPort}/hajjcc?sslmode=disable`, platformKey = randomBytes(32).toString('hex');
     const sql = async (text, db = admin) => (await run('psql', [db, '-XqAt', '-v', 'ON_ERROR_STOP=1', '-c', text])).stdout.trim();
     const database = async () => {
@@ -70,15 +69,13 @@ export async function start() {
     const DATABASE_URL = `postgres://hajjcc_api:hajjcc_api@127.0.0.1:${dbPort}/hajjcc?sslmode=disable`;
     // cwd is the temporary folder: a .env of the backend must not decide anything here.
     const signIn = { PASSWORD_RESET_DELIVERY: 'email', GMAIL_URL: `${desk.url}/mail`, GMAIL_CLIENT_ID: 'check', GMAIL_CLIENT_SECRET: 'check', GMAIL_REFRESH_TOKEN: 'check', SECRETS_KEY: randomBytes(32).toString('hex'), SSO_ALLOW_INSECURE: 'true' };
-    const backend = (name, port, more = {}) => serve(name, join(dir, 'api'), [], { cwd: dir, env: { ...more,
-      PATH: process.env.PATH, APP_ENV: 'development', HTTP_ADDR: `127.0.0.1:${port}`, DATABASE_URL, ...files, ...signIn,
+    const apiLog = serve('api', join(dir, 'api'), [], { cwd: dir, env: {
+      PATH: process.env.PATH, APP_ENV: 'development', HTTP_ADDR: `127.0.0.1:${apiPort}`, DATABASE_URL, ...files, ...signIn,
       PLATFORM_API_KEY: platformKey, QR_PUBLIC_BASE_URL: web, AUTH_SIGNING_KEY: randomBytes(32).toString('hex'), CORS_ALLOWED_ORIGINS: web, RATE_LIMIT_AUTH_PER_MINUTE: '0', RATE_LIMIT_API_PER_MINUTE: '0', RATE_LIMIT_PUBLIC_REPORT_PER_MINUTE: '0', RATE_LIMIT_PUBLIC_IPQR_PER_MINUTE: '1000', RATE_LIMIT_PUBLIC_QR_GLOBAL_PER_MINUTE: '1000',
     } });
-    // The second one asks for the bot check, as the live one does; both use the same database.
-    const apiLog = backend('api', apiPort), guardedLog = backend('guarded', guardedPort, { TURNSTILE_SITE_KEY: 'check', TURNSTILE_SECRET: 'check', TURNSTILE_VERIFY_URL: bots.url });
     serve('worker', join(dir, 'worker'), [], { cwd: dir, env: { PATH: process.env.PATH, APP_ENV: 'development', DATABASE_URL, WORKER_INTERVAL: '1s', ...files } });
     const webLog = serve('web', process.execPath, [join(FE, 'node_modules/vite/bin/vite.js'), 'preview', '--outDir', join(dir, 'web'), '--host', '127.0.0.1', '--port', String(webPort), '--strictPort'], { cwd: FE });
-    await Promise.all([answers(`${api}/readyz`, 'The backend', apiLog), answers(`${guarded}/readyz`, 'The backend with the bot check', guardedLog), answers(web, 'The web app', webLog)]);
-    return { api, guarded, desk: desk.url, web, db: admin, platformKey, sql, stop };
+    await Promise.all([answers(`${api}/readyz`, 'The backend', apiLog), answers(web, 'The web app', webLog)]);
+    return { api, desk: desk.url, web, db: admin, platformKey, sql, stop };
   } catch (e) { await stop(); throw e; }
 }
