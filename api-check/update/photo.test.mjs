@@ -55,6 +55,46 @@ test('the GPM gives somebody a photo, and it is there wherever people are listed
   assert.equal(await logged(id), 'user.photo_changed'); assert.ok((await get(c.junior, 'me')).photo_url);
 });
 
+test('the GPM may do so for every role', async () => {
+  const at = { ...gpm }, region = (await call(api, 'POST', '/api/v1/regions', { token: at.token, tenant: at.tenant, body: { sector_id: c.arafat, code: 'EGY', name: 'Egypt', country_code: 'EG' } })).body, season_id = (await get(gpm, 'seasons')).items[0].id;
+  const camp = (await call(api, 'POST', '/api/v1/camps', { token: at.token, tenant: at.tenant, body: { region_id: region.id, season_id, number: 1, name: 'One' } })).body;
+  const tent = (await call(api, 'POST', '/api/v1/tents', { token: at.token, tenant: at.tenant, body: { camp_id: camp.id, number: 1, name: '001', audience: 'private', category: 'pilgrim_accommodation', service_class: 'standard', quality_grade: 'B', status: 'planned', max_capacity: 10, dimensions: { width_m: 20, length_m: 10 } } })).body;
+  for (const [role, place] of [['Sector GM', c.arafat], ['Region Supervisor', region.id], ['Camp Manager', camp.id], ['Amir', tent.id]]) {
+    const who = await c.person(`Photo ${role}`, `${role.replace(' ', '.').toLowerCase()}@photos.example.com`, c.role(role), place), sent = await put(gpm, `users/${who.id}/photo`, face);
+    assert.equal(sent.status, 200, `${role} ${JSON.stringify(sent.body)}`); assert.ok((await get(who, 'me')).photo_url, role);
+  }
+});
+
+test('a new person and a new contractor get their picture right away', async () => {
+  const panel = page.locator('.cp'), fill = async (o) => { for (const [k, v] of Object.entries(o)) await panel.getByLabel(k, { exact: true }).fill(v); };
+  await page.click('.gh-brand'); await button('New user').click(); await fill({ 'Full name': 'Salem Haddad', Phone: '+966 50 555 0711' }); await panel.getByRole('button', { name: 'Sector GM' }).click(); await button('Mina').click();
+  await panel.locator('.cp-photo input[type=file]').setInputFiles(path('face.jpg')); await page.waitForFunction(() => document.querySelector('.cp-photo img')?.src.startsWith('blob:'));
+  await panel.locator('button[type=submit]').click(); await panel.locator('.cp-pass').waitFor(); assert.match(await sql(`SELECT photo_key FROM users WHERE full_name = 'Salem Haddad'`), /photo/); assert.equal(await page.getByRole('alert').count(), 0);
+  await button('Done').click(); await shown('.cp-row .cp-ini'); await button('Back').click();
+
+  // The storage fails once: the contractor is there all the same, and the panel says what is missing.
+  await button('New contractor').click(); await fill({ Company: 'Green Peak', Contact: 'Huda Salem', Phone: '0125550177' }); await panel.getByRole('group', { name: 'Group' }).getByRole('button', { name: 'Structures' }).click();
+  await panel.locator('.cp-photo input[type=file]').setInputFiles(path('logo.png')); await page.waitForFunction(() => document.querySelector('.cp-photo img')?.src.startsWith('blob:')); await shot('logo-new');
+  await page.route('**/logo', (r) => r.abort(), { times: 1 }); await panel.locator('button[type=submit]').click(); await page.locator('.cp-toast', { hasText: 'the logo is not saved' }).waitFor();
+  const { id } = JSON.parse(await sql(`SELECT row_to_json(x) FROM (SELECT id, logo_key FROM contractors WHERE name = 'Green Peak') x`));
+  await panel.locator('.cp-row', { hasText: 'Green Peak' }).click(); await panel.locator('.cp-photo input[type=file]').setInputFiles(path('logo.png')); await shown('.cp-photo'); await shot('logo-form');
+  assert.match(await sql(`SELECT logo_key FROM contractors WHERE id = '${id}'`), new RegExp(`/contractors/${id}/logo/`));
+  // Saving the form afterwards leaves the logo as it is.
+  await fill({ Work: 'Cooling' }); await panel.locator('button[type=submit]').click(); await page.locator('.cp-toast', { hasText: 'Green Peak saved' }).waitFor(); await shown('.cp-row .cp-logo'); await page.click('.gh-brand'); await panel.waitFor({ state: 'detached' });
+
+  await page.locator('.gh-nav').getByRole('link', { name: 'Contractors' }).click(); await shown('.cav'); await shot('logo-contractor');
+  assert.equal(await sql(`SELECT string_agg(action, ' ' ORDER BY occurred_at) FROM audit_log WHERE entity_id = '${id}' AND action LIKE '%logo%'`), 'contractor.logo_changed');
+});
+
+test('a logo of any kind is taken, and removed again', async () => {
+  const panel = page.locator('.cp'), input = panel.locator('.cp-photo input[type=file]'), key = () => sql(`SELECT logo_key FROM contractors WHERE name = 'Green Peak'`); await page.click('.gh-brand'); await panel.locator('.cp-open', { hasText: 'Contractors' }).click(); await panel.locator('.cp-row', { hasText: 'Green Peak' }).click();
+  const before = await key(); await input.setInputFiles({ name: 'mark.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24"><path fill="#fff" d="M12 2 22 22H2z"/></svg>') });
+  await page.waitForFunction((was) => { const s = document.querySelector('.cp-photo img')?.src; return s && !s.includes(was); }, before.split('/').at(-1)); await shown('.cp-photo'); await shot('logo-svg');
+  await input.setInputFiles({ name: 'empty.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"/>') }); await page.getByRole('alert').filter({ hasText: 'cannot be used' }).waitFor();
+  const link = (await get(gpm, 'contractors')).items[0].logo_url; await button('Remove logo').click(); await button('Add logo').waitFor(); assert.equal(await key(), ''); assert.equal((await fetch(link)).status, 404); await page.click('.gh-brand');
+  const no = await fetch(`${api}/api/v1/contractors/${(await get(gpm, 'contractors')).items[0].id}/logo`, { method: 'PUT', body: face, headers: { 'X-Tenant': c.junior.tenant, Authorization: `Bearer ${c.junior.token}` } }); assert.equal(no.status, 403);
+});
+
 test('the backend makes its own picture of what is sent', async () => {
   const sent = await put(c.junior, 'me/photo', face); assert.equal(sent.status, 200); assert.ok(face.includes('SECRET PLACE'));
   const photo = Buffer.from(await (await fetch(sent.body.photo_url)).arrayBuffer()); assert.ok(!photo.includes('SECRET') && !photo.includes('Exif'));

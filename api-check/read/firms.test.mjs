@@ -28,7 +28,7 @@ const rows = (name) => region(name).locator('.cw').evaluateAll((l) => l.map((x) 
 const metrics = () => page.locator('.cms > div').evaluateAll((l) => l.map((x) => [x.querySelector('.clb').textContent, x.querySelector('b').textContent]));
 
 test('without contractors the screen offers to add the first one', async () => {
-  await go('Contractors'); await page.getByRole('heading', { name: 'No contractors yet' }).waitFor(); await button('Add the first one').click(); await page.locator('.cp').getByLabel('Contractor name').or(page.locator('.cp input').first()).first().waitFor(); await page.keyboard.press('Escape'); await page.click('.gh-brand');
+  await go('Contractors'); await page.getByRole('heading', { name: 'No contractors yet' }).waitFor(); await button('Add the first one').click(); await page.locator('.cp').getByLabel('Contractor name').or(page.locator('.cp input:visible').first()).first().waitFor(); await page.keyboard.press('Escape'); await page.click('.gh-brand');
 });
 
 test('the list, the numbers and the places of a contractor', async () => {
@@ -77,17 +77,22 @@ test('search, filter and the list as a file', async () => {
   assert.equal(csv.length, 3); assert.match(csv[1], /^"Al Baddad";"Structures & HVAC";"HVAC \/ Cooling";"Critical issue";"Tariq Mansoor";"'\+966 12 555 0142"/); await button('All').click();
 });
 
+/** The logo of the first contractor is really drawn, the other one keeps its letters. */
+const logos = async (list) => { await page.waitForFunction((q) => { const [a, b] = [...document.querySelectorAll(`${q} .clg`)]; return a?.naturalWidth > 0 && b?.tagName === 'svg'; }, list); };
+
 test('a tent shows who holds its parts, and the handover as its state', async () => {
+  const { id } = (await ask(gpm, 'GET', 'contractors')).items.find((c) => c.name === 'Al Baddad'), logo = readFileSync(new URL('../files/logo.png', import.meta.url));
+  const sent = await fetch(`${api}/api/v1/contractors/${id}/logo`, { method: 'PUT', body: logo, headers: { 'X-Tenant': gpm.tenant, Authorization: `Bearer ${gpm.token}` } }); assert.equal(sent.status, 200); await page.reload(); await page.locator('.gh-nav').waitFor();
   await go('Tents'); const box = page.getByRole('dialog', { name: /Tent 18,/ });
   await page.locator('aside.right').getByRole('button', { name: /Not cooling/ }).click({ timeout: 20_000 }); await page.locator('aside.right .con[aria-pressed=true]').click(); await box.waitFor(); await box.getByRole('button', { name: /^Contractors/ }).click(); await box.locator('.firms section').first().waitFor();
   assert.deepEqual((await box.locator('.firms h4 > span').allTextContents()), ['Al BaddadHVAC / Cooling', 'Zamzam WaterPlumbing']);
-  assert.match(await box.locator('.firms section').first().textContent(), /Not cooling/); await shot('firm-tent'); await page.keyboard.press('Escape'); await box.waitFor({ state: 'detached' });
+  assert.match(await box.locator('.firms section').first().textContent(), /Not cooling/); await logos('.firms'); await shot('firm-tent'); await page.keyboard.press('Escape'); await box.waitFor({ state: 'detached' });
 });
 
 test('a camp on Dashboard 2 shows its contractors', async () => {
   await page.reload(); await page.locator('.gh-nav').waitFor();
   await page.locator('.gh-nav button').first().click(); await page.getByRole('menuitem', { name: /Dashboard 2/ }).click(); const list = page.locator('.cons'); await page.locator('button.cl').filter({ hasText: /^11\/62$/ }).first().dispatchEvent('click'); await list.locator('.crow').first().waitFor({ timeout: 20_000 });
-  assert.deepEqual(await list.locator('.crow').evaluateAll((l) => l.map((x) => [...x.querySelectorAll('span')].map((y) => y.textContent))), [['Al BaddadHVAC / Cooling', '2', '1'], ['Zamzam WaterPlumbing', '1', '1']]); await shot('firm-camp');
+  assert.deepEqual(await list.locator('.crow').evaluateAll((l) => l.map((x) => [...x.querySelectorAll('span')].map((y) => y.textContent))), [['Al BaddadHVAC / Cooling', '2', '1'], ['Zamzam WaterPlumbing', '1', '1']]); await logos('.cons'); assert.doesNotMatch(await page.locator('.one').first().textContent(), /[–—]/); await shot('firm-camp');
 });
 
 test('the backend itself refuses, and keeps companies apart', async () => {

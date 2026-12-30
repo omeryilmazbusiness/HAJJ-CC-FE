@@ -1,6 +1,7 @@
 /** The settings behind the button in the header: a list, and what is chosen there opens beside it as a second tab. */
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
 import { API_BASE_URL } from '../../api/base';
+import { faceOf, removePhoto, sendPhoto } from '../../api/photo';
 import { IDLE_TIMEOUT_MINUTES, useAuth } from '../../auth/AuthContext';
 import { AuthApiError } from '../../auth/types';
 import { Photo, PhotoButtons } from '../../components/Photo';
@@ -118,7 +119,7 @@ export function SettingsPanel({ open, active, onClose, onWelcome, signingOut, on
   const PAGE: Record<Section, () => ReactNode> = {
     profile: () => <>
       <div className="st-who">{Face(92)}<div><h3>{name}</h3><p>{[...new Set(user?.roles.map((r) => r.role_name))].join(', ')}{user && ` · ${user.tenant.name}`}</p>
-        <span><PhotoButtons ar={ar} has={!!user?.photo_url} onFault={setBadPhoto} onDone={(url) => { showPhoto(url); tellChanged(); }} /></span></div></div>
+        <span><PhotoButtons ar={ar} has={!!user?.photo_url} onPick={async (f) => sendPhoto(await faceOf(f))} onDrop={() => removePhoto()} onFault={setBadPhoto} onDone={(url) => { showPhoto(url); tellChanged(); }} /></span></div></div>
       {badPhoto && <p className="cg-say bad" role="alert">{badPhoto}</p>}
       {Block(T('Contact', 'التواصل'), Fact(T('Email', 'البريد'), user?.email ?? T('Not entered', 'غير مدخل'), !!user?.email), Fact(T('Phone', 'الهاتف'), user?.phone ?? T('Not entered', 'غير مدخل'), !!user?.phone))}
       {Block(T('Access', 'الصلاحية'), Fact(T('Company', 'الشركة'), user?.tenant.name), Fact(T('Role', 'الدور'), user?.roles.map((r) => r.role_name).join(', ')), Fact(T('Status', 'الحالة'), user?.status === 'active' ? T('Active', 'نشط') : user?.status), Fact(T('Permissions', 'الأذونات'), user && D(user.permissions.length)))}

@@ -11,6 +11,7 @@ import { BUILDERS, BUSES, CLASSES, GROUP_OPTS, LIMITS, NOTICES, PLAN_NUMBERS, PR
 import { Readers } from './Readers';
 import { dayOf } from '../../api/announcements';
 import { newPassword } from '../../api/users';
+import { faceOf, logoOf, removeLogo, removePhoto, sendLogo, sendPhoto } from '../../api/photo';
 import { loadStore } from './load';
 import { CREATE, FIXED, REMOVE, UPDATE } from './remote';
 import { onAsked, takeAsked, tellChanged } from './ask';
@@ -39,7 +40,7 @@ const GONE: Record<Kind, Text> = {
 const TO: Option[] = [{ k: 'all', n: ['Everyone', 'الجميع'] }, { k: 'place', n: ['One place', 'مكان واحد'] }];
 const URGENT: Option[] = [{ k: '0', n: ['Normal', 'عادية'] }, { k: '1', n: ['Urgent', 'عاجلة'], c: '#FB7185' }];
 /** Every screen mounts its own header, and this panel with it: what was changed or half filled in is kept here meanwhile. */
-const kept: { store: Store; trail: View[]; draft: Draft; filter: Draft; /** Read from the backend at least once. */ read: boolean; /** Counts what was stored here, so that an older answer does not undo it on the screen. */ turn: number } = { store: EMPTY, trail: [HOME], draft: {}, filter: { sector: 'Arafat', region: '', camp: '' }, read: false, turn: 0 };
+const kept: { store: Store; trail: View[]; draft: Draft; filter: Draft; /** Read from the backend at least once. */ read: boolean; /** Counts what was stored here, so that an older answer does not undo it on the screen. */ turn: number; /** The picture chosen in the form for a new record. */ picked?: Blob } = { store: EMPTY, trail: [HOME], draft: {}, filter: { sector: 'Arafat', region: '', camp: '' }, read: false, turn: 0 };
 const enDigits = (s: string) => s.replace(/[٠-٩]/g, (x) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(x)));
 const arDigits = (s: string) => s.replace(/,/g, '٬').replace(/\d/g, (x) => '٠١٢٣٤٥٦٧٨٩'[Number(x)]);
 
@@ -227,7 +228,7 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
     if (kind === 'user' && deep < 2) { d.camp = ''; if (deep < 1) d.region = ''; }
     if (kind === 'user' && !leads) d.tent = '';
     if (old) {
-      const r = { ...d, ...(kind === 'tent' ? { name: pad(+d.name) } : {}), id: old.id, ...(kind === 'user' ? { photo: old.photo } : {}) } as Rec, put = (s: Store): Store => ({ ...s, [kind]: s[kind].map((x) => (x.id === r.id ? r : x)) });
+      const r = { ...d, ...(kind === 'tent' ? { name: pad(+d.name) } : {}), id: old.id, ...(old.photo !== undefined ? { photo: old.photo } : {}) } as Rec, put = (s: Store): Store => ({ ...s, [kind]: s[kind].map((x) => (x.id === r.id ? r : x)) });
       const said = () => out ? T('The announcement is published', 'نُشر الإعلان') : T(`${label(kind, r)} saved`, `تم حفظ ${label(kind, r)}`);
       const form = trailNow.current;
       if (Object.keys(r).some((k) => (r[k] ?? '') !== (old[k] ?? ''))) {
@@ -245,10 +246,17 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
     const text = kind === 'notice' ? (out ? T('The announcement is published', 'نُشر الإعلان') : T('The draft is saved', 'حُفظت المسودة')) : n > 1 ? T(`${n} tents added`, `تمت إضافة ${D(n)} خيمة`) : T(`${label(kind, recs[0])} added`, `تمت إضافة ${label(kind, recs[0])}`);
     const form = trailNow.current; let first = '';
     setFault(null); setBusy(true);
+    let lost: Text | null = null;
     try { (await CREATE[kind](recs)).forEach(({ password, ...made }, i) => { Object.assign(recs[i], made); first = password ?? ''; }); } catch (e) { setFault(explain(e)); return; } finally { setBusy(false); }
+    // The record is there, so a picture that got lost is no reason to start again.
+    if (d.photo) {
+      const [r] = recs; r.photo = '';
+      setBusy(true);
+      try { if (kept.picked) r.photo = await (kind === 'contractor' ? sendLogo : sendPhoto)(kept.picked, r.id); } catch { lost = kind === 'contractor' ? ['The contractor is added, but the logo is not saved. Open the contractor and add it again.', 'أُضيف المقاول، لكن الشعار لم يُحفظ. افتح المقاول وأضفه مجددًا.'] : ['The person is added, but the photo is not saved. Open the person and add it again.', 'أُضيف الشخص، لكن الصورة لم تُحفظ. افتح بيانات الشخص وأضفها مجددًا.']; } finally { setBusy(false); URL.revokeObjectURL(d.photo); kept.picked = undefined; }
+    }
     // The panel may have been closed or used for something else meanwhile; the record is stored all the same.
     kept.turn++; tellChanged(); kept.store = settle({ ...kept.store, [kind]: [...recs, ...kept.store[kind]] });
-    setStore(kept.store); setToast(text);
+    setStore(kept.store); setToast(lost ? t(lost) : text);
     setSecret(first);
     if (trailNow.current !== form && !first) return;
     if (kind === 'region') setFilter({ sector: d.sector, region: recs[0].id, camp: '' });
@@ -256,6 +264,7 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
     if (kind === 'tent') setFilter({ sector: d.sector, region: d.region, camp: d.camp });
     clear(); setBack(false);
     setTrail(kind === 'user' ? [HOME, { at: 'list', kind }, { at: 'added', kind, id: recs[0].id }] : [HOME, { at: 'list', kind }]);
+    if (kind === 'user') setFault(lost);
   };
   const remove = async () => {
     const r = byId(store[kind], view.id ?? ''), form = trailNow.current;
@@ -275,10 +284,18 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
     try { const password = await newPassword(id); if (trailNow.current !== form) return; clear(); setBack(false); setSecret(password); setTrail((x) => [...x, { at: 'added', kind: 'user', id, again: true }]); } catch (e) { setFault(explain(e, ['It did not work. Try again.', 'لم تنجح العملية. حاول مرة أخرى.'])); } finally { setBusy(false); }
   };
 
-  // The photo of a person counts at once, without "Save"; the picture itself shows that it worked
-  const portrait = (r: Rec) => <span className="cp-ini"><Photo src={r.photo}>{name(r).split(' ').map((w) => w.replace(/^(Al-|ال)/, '')[0]).slice(0, 2).join(ar ? ' ' : '')}</Photo></span>;
-  const pictured = (id: string) => (photo: string) => {
-    kept.turn++; tellChanged(); kept.store = { ...kept.store, user: kept.store.user.map((u) => (u.id === id ? { ...u, photo } : u)) }; setStore(kept.store);
+  // The photo of a person and the logo of a contractor
+  const firmMark = (r: Rec) => <Photo src={r.photo}>{hasLogo(r.logo) ? <CompanyLogo id={r.logo} /> : <span className="cp-ini">{r.name?.[0]}</span>}</Photo>;
+  const portrait = (r: Rec) => kind === 'contractor' ? <span className="cp-logo">{firmMark(r)}</span> : <span className="cp-ini"><Photo src={r.photo}>{name(r).split(' ').map((w) => w.replace(/^(Al-|ال)/, '')[0]).slice(0, 2).join(ar ? ' ' : '')}</Photo></span>;
+  /** For a record that exists it counts at once, without "Save"; the picture itself shows that it worked. For a new one it waits until the record is there. */
+  const Picture = () => {
+    const cur = byId(store[kind], view.id ?? ''), firm = kind === 'contractor', shown = cur ?? ({ id: '', name: '', ...draft } as Rec);
+    const done = (photo: string) => {
+      if (!cur) { set('photo', photo); return; }
+      kept.turn++; tellChanged(); kept.store = { ...kept.store, [kind]: kept.store[kind].map((x) => (x.id === cur.id ? { ...x, photo } : x)) }; setStore(kept.store);
+    };
+    const pick = async (f: File) => { const small = await (firm ? logoOf : faceOf)(f); if (cur) return (firm ? sendLogo : sendPhoto)(small, cur.id); kept.picked = small; return URL.createObjectURL(small); };
+    return <div className={`cp-tile cp-photo${firm ? ' firm' : ''}`}>{!cur && !draft.photo ? <span className="cp-ini"><GpmIcon name={firm ? 'contractor' : 'people'} size={28} /></span> : portrait(shown)}<PhotoButtons key={cur?.id ?? 'new'} ar={ar} of={firm ? 'logo' : 'photo'} has={!!shown.photo} onPick={pick} onDrop={async () => { if (cur) await (firm ? removeLogo : removePhoto)(cur.id); }} onDone={done} onFault={(why) => setFault(why ? [why, why] : null)} /></div>;
   };
 
   // Form pieces
@@ -329,10 +346,9 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
     <button key="in" type="button" className="cp-tile cp-into" onClick={() => { setFilter((x) => ({ ...x, ...f })); go({ at: 'list', kind: k }); }}><GpmIcon name={k === 'camp' ? 'mina' : 'camp'} size={20} /><span>{t(NAMES[k].many)}</span><b>{D(n)}</b><GpmIcon name="chevron" size={16} className="cp-turn" /></button>
   );
 
-  const person = kind === 'user' ? byId(store.user, view.id ?? '') : undefined;
   const FORM: Record<Kind, () => ReactNode> = {
     user: () => <>
-      {person && <div className="cp-tile cp-photo">{portrait(person)}<PhotoButtons key={person.id} ar={ar} id={person.id} has={!!person.photo} onDone={pictured(person.id)} onFault={(why) => setFault(why ? [why, why] : null)} /></div>}
+      {Picture()}
       {Group(Input('name', ['Full name', 'الاسم الكامل']), Input('phone', ['Phone', 'الهاتف'], '+966', 'tel'), Input('email', ['Email', 'البريد'], T('Optional', 'اختياري'), 'email'))}
       <div className={`cp-tile cp-roles${lacks('role') ? ' bad' : ''}`} role="group" aria-label={T('Role', 'الدور')}>{ROLES.map((r) => <button key={r.k} type="button" aria-pressed={draft.role === r.k} style={tint(r.c)} onClick={() => set('role', r.k)}><span className="cp-disc"><Mark o={r} size={32} /></span>{t(r.n)}</button>)}{Need('role')}</div>
       {draft.role && Group(...Where(deep), leads && Pick('tent', ['Tent', 'الخيمة'], tentsIn(draft.camp), { off: !draft.camp }))}
@@ -367,6 +383,7 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
       {sent && <Readers key={view.id} id={view.id!} ar={ar} />}
     </>,
     contractor: () => <>
+      {Picture()}
       {Group(Input('name', ['Company', 'الشركة']), Input('work', ['Work', 'العمل'], T('What they do', 'مجال العمل')), Input('lic', ['Licence', 'الترخيص'], 'LIC-SA'))}
       <div className={`cp-tile cp-roles${lacks('group') ? ' bad' : ''}`} role="group" aria-label={T('Group', 'المجموعة')}>{GROUP_OPTS.map((r) => <button key={r.k} type="button" aria-pressed={draft.group === r.k} style={tint(r.c)} onClick={() => set('group', r.k)}><span className="cp-disc"><Mark o={r} size={32} /></span>{t(r.n)}</button>)}{Need('group')}</div>
       {Group(Input('contact', ['Contact', 'المسؤول'], T('Full name', 'الاسم الكامل')), Input('phone', ['Phone', 'الهاتف'], '+966', 'tel'), Input('email', ['Email', 'البريد'], T('Optional', 'اختياري'), 'email'))}
@@ -385,7 +402,7 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
   const rows = (): { n: number; body: ReactNode } => {
     if (kind === 'user') { const l = find(staff, placeOf); return { n: l.length, body: sections({ by: ROLES, l: l, k: 'role', each: (r) => row({ k: 'user', r: r, lead: portrait(r), sub: r.role === 'gm' ? sectorName(r.sector) : placeOf(r), end: r.on === '0' ? T('Off', 'موقوف') : null }) }) }; }
     if (kind === 'task') { const l = find(store.task, placeOf, (r) => name(byId(store.user, r.who))); return { n: l.length, body: sections({ by: TYPES, l: l, k: 'type', each: (r) => row({ k: 'task', r: r, lead: <i className="cp-dot" style={tint(opt(PRIOS, r.prio)?.c)} title={t(opt(PRIOS, r.prio)?.n ?? ['', ''])} />, sub: [name(byId(store.user, r.who)) || T('Nobody yet', 'لا أحد بعد'), r.camp ? campName(r.camp) : sectorName(r.sector)].join(' · '), end: t(opt(LIMITS, r.limit)?.n ?? ['', '']) }) }) }; }
-    if (kind === 'contractor') { const l = find(store.contractor, (r) => r.work, (r) => r.contact); return { n: l.length, body: sections({ by: [...GROUP_OPTS, { k: '', n: ['No group yet', 'بلا مجموعة'], c: '#94A3B8' }], l: l, k: 'group', each: (r) => row({ k: 'contractor', r: r, lead: !hasLogo(r.logo) ? <span className="cp-ini">{r.name[0]}</span> : <span className="cp-logo"><CompanyLogo id={r.logo} /></span>, sub: (ar && r.workAr) || r.work, end: r.on === '0' ? T('Inactive', 'غير نشط') : null }) }) }; }
+    if (kind === 'contractor') { const l = find(store.contractor, (r) => r.work, (r) => r.contact); return { n: l.length, body: sections({ by: [...GROUP_OPTS, { k: '', n: ['No group yet', 'بلا مجموعة'], c: '#94A3B8' }], l: l, k: 'group', each: (r) => row({ k: 'contractor', r: r, lead: portrait(r), sub: (ar && r.workAr) || r.work, end: r.on === '0' ? T('Inactive', 'غير نشط') : null }) }) }; }
     if (kind === 'notice') { const l = find(store.notice, (r) => r.desc, noticeFor); return { n: l.length, body: sections({ by: NOTICES, l: l, k: 'state', each: (r) => row({ k: 'notice', r: { ...r, on: '' }, lead: <i className="cp-dot" style={tint(r.urgent === '1' ? '#FB7185' : opt(NOTICES, r.state)?.c)} title={t(opt(URGENT, r.urgent)?.n ?? ['', ''])} />, sub: noticeFor(r), end: day(r.on) }) }) }; }
     if (kind === 'region') { const l = find(store.region.filter((r) => r.sector === filter.sector)); return { n: l.length, body: <ul>{l.map((r) => row({ k: 'region', r: r, lead: <Flag code={r.code} />, end: T(`${inside(store, 'region', r.id)} camps`, `${D(inside(store, 'region', r.id))} مخيم`) }))}</ul> }; }
     if (kind === 'camp') { const l = find(store.camp.filter((r) => r.region === filter.region)); return { n: l.length, body: <ul>{l.map((r) => row({ k: 'camp', r: r, lead: <span className="cp-ini"><GpmIcon name="mina" size={20} /></span>, end: T(`${inside(store, 'camp', r.id)} tents`, `${D(inside(store, 'camp', r.id))} خيمة`) }))}</ul> }; }
@@ -450,7 +467,7 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
       <div className="cp-added"><span className="cp-disc big" style={tint(role?.c)}>{role && <Mark o={role} size={38} />}</span><h3>{name(u)}</h3><p>{role && t(role.n)}{u && ` · ${u.role === 'gm' ? sectorName(u.sector) : placeOf(u)}`}</p>
         <div className="cp-tile cp-pass"><span>{view.again ? T('New password', 'كلمة المرور الجديدة') : T('First password', 'كلمة المرور الأولى')}</span><b dir="ltr">{secret}</b><button type="button" className="cp-round" aria-label={T('Copy the password', 'نسخ كلمة المرور')} onClick={() => void navigator.clipboard?.writeText(secret).catch(() => undefined)}><GpmIcon name="copy" size={20} /></button></div>
         <p>{T('Write it down now: it is shown only this once. It has to be changed at the next sign-in.', 'دوّنها الآن، فهي تظهر هذه المرة فقط. ويجب تغييرها عند الدخول التالي.')}</p></div>
-      <div className="cp-foot"><button type="button" className="cp-go" onClick={leave}>{T('Done', 'تم')}</button></div>
+      <div className="cp-foot">{fault && <p className="cp-fault" role="alert">{t(fault)}</p>}<button type="button" className="cp-go" onClick={leave}>{T('Done', 'تم')}</button></div>
     </>; }
     const hold = view.id ? inside(store, kind, view.id) : 0, cur = byId(store[kind], view.id ?? '');
     return <>
