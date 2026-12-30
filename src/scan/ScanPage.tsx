@@ -3,8 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { LocaleProvider, useLocale } from '../i18n/LocaleContext';
 import { BrandMark, GpmIcon, type IconName } from '../shell/icons';
 import { Camera } from './Camera';
-import { MAX_NOTE, MAX_PHOTOS, readScan, reason, sendReport, withdrawReport, type Media, type Place, type Report, type Scan } from './data';
-import { HumanCheck } from './human';
+import { MAX_NOTE, MAX_PHOTOS, prepareProof, readScan, reason, sendReport, withdrawReport, type Media, type Place, type Report, type Scan } from './data';
 import { KINDS, type ReadyIssue, type Text } from './ready';
 import { useWords } from './words';
 import './scan.css';
@@ -141,6 +140,7 @@ function Reporting({ scan, kind }: { scan: Scan; /** Empty when it is about the 
   // Everything after the buttons is one step in the history, so that the back key of the phone returns to them.
   useEffect(() => { const home = () => setView('home'); window.addEventListener('popstate', home); return () => window.removeEventListener('popstate', home); }, []);
   useEffect(() => { window.scrollTo(0, 0); }, [view]);
+  useEffect(() => { prepareProof(scan.token).catch(() => undefined); }, [scan.token]);
   const go = (next: View) => { if (view === 'home') window.history.pushState(null, ''); setView(next); };
   const home = () => window.history.back();
   const drop = (m: Media) => { URL.revokeObjectURL(m.url); setMedia((all) => all.filter((x) => x !== m)); };
@@ -214,9 +214,8 @@ function Page({ token, kind }: { token: string; kind?: string }) {
   }, [token, turn]);
   if (!scan) return <Opening failed={failed} onRetry={() => setTurn(turn + 1)} />;
   if (scan === 'unknown') return <Unknown />;
-  if (!kind && scan.things.length) return <InTent scan={scan} />;
-  if (kind && kind !== OTHER && !scan.things.includes(kind)) return <Unknown />;
-  return <><Reporting scan={scan} kind={kind === OTHER ? '' : kind ?? scan.kind} />{scan.siteKey && <HumanCheck siteKey={scan.siteKey} />}</>;
+  if (!kind) return scan.things.length ? <InTent scan={scan} /> : <Reporting scan={scan} kind={scan.kind} />;
+  return kind === OTHER || scan.things.includes(kind) ? <Reporting scan={scan} kind={kind === OTHER ? '' : kind} /> : <Unknown />;
 }
 
 export function ScanPage({ token, kind }: { token: string; /** Picked on the page of a tent. */ kind?: string }) {

@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { after, before, test } from 'node:test';
 import { stack } from '../given.mjs';
 import { call } from '../people.mjs';
+import { openSession } from '../proof.mjs';
 import { loadReady } from '../ready.mjs';
 import { openAs } from '../screen.mjs';
 const { chromium, devices } = createRequire(import.meta.url)('playwright');
@@ -128,7 +129,7 @@ test('the stickers of places, and those that are not in use', async () => {
 });
 
 test('the backend itself refuses what is wrong or not allowed', async () => {
-  const at = (path, method = 'POST', body = {}, sticker = stickers.ac) => call(api, method, `/q/${sticker}/${path}`, { body }), session = async () => (await at('session', 'POST', { turnstile_token: '' })).body.session_token;
+  const at = (path, method = 'POST', body = {}, sticker = stickers.ac) => call(api, method, `/q/${sticker}/${path}`, { body }), session = () => openSession(api, stickers.ac);
   const [ready] = (await ask('GET', 'qms/ready-issues?item=ac_unit')).items, foreign = '00000000-0000-7000-8000-000000000000', used = await session(), good = { ready_issue_id: ready.id };
   const made = await at('issues', 'POST', { session_token: used, ...good });
   assert.equal(made.status, 201);
