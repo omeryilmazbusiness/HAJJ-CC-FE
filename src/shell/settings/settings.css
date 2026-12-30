@@ -137,3 +137,4 @@ header.gph .cp-set .su-done p{padding:6px 0 14px;color:#CFDAE7}
 header.gph .cp-set .cp-ask{padding-top:14px}
 header.gph .st-sure{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:14px;font-size:15px;color:var(--mut)}
 header.gph .cp-set .st-sure input{width:96px;height:44px;border-bottom:1px solid rgba(251,113,133,.6);font-size:20px;font-weight:600;letter-spacing:.12em;text-align:center;color:#F8FAFC}
+.cp-set .st-note a{color:#7DD3FC;text-decoration:underline;text-underline-offset:2px}
