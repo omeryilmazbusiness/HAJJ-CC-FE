@@ -175,10 +175,10 @@ function Board({ look, onLook, ...shell }: ShellProps & { look: TentsView; onLoo
   const { state: known, firms } = useCampFirms(shown, sector, issues);
   const plan = planned(shown, sector);
   const facts: [string, string][] = [
-    [T('Pilgrims', 'الحجاج'), plan.pilgrims ? n(plan.pilgrims) : '–'],
-    [T('Official places', 'الأماكن الرسمية'), plan.official_places ? n(plan.official_places) : '–'],
+    [T('Pilgrims', 'الحجاج'), n(plan.pilgrims || 0)],
+    [T('Official places', 'الأماكن الرسمية'), n(plan.official_places || 0)],
     [T('Tents', 'الخيام'), n(area.tents_total)],
-    [T('Ground per pilgrim', 'الأرض لكل حاج'), area.m2_per_pilgrim_parcel ? `${n(area.m2_per_pilgrim_parcel, 2)} ${T('m²', 'م²')}` : '–'],
+    [T('Ground per pilgrim', 'الأرض لكل حاج'), `${area.m2_per_pilgrim_parcel ? n(area.m2_per_pilgrim_parcel, 2) : n(0)} ${T('m²', 'م²')}`],
   ];
 
   const pickTent = (t: number) => {
@@ -250,7 +250,7 @@ function Board({ look, onLook, ...shell }: ShellProps & { look: TentsView; onLoo
               <section aria-label={T('Pilgrims with a place', 'حجاج لهم مكان')}>
                 <h3 style={tint(SKY)}>{T('Pilgrims with a place', 'حجاج لهم مكان')}</h3>
                 <div className="full" style={tint(placedColor(placed))}>
-                  <strong>{placed < 0 ? '–' : <>{N(placed)}<small>{N('%')}</small></>}</strong>
+                  <strong>{N(Math.max(0, placed))}<small>{N('%')}</small></strong>
                   {area.shortfall > 0 && <em>{T(`${n(area.shortfall)} without a place`, `${n(area.shortfall)} بلا مكان`)}</em>}
                   <i className="bar" style={bar(placedColor(placed), Math.max(0, placed))} />
                 </div>

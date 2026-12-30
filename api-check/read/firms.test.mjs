@@ -92,7 +92,7 @@ test('a tent shows who holds its parts, and the handover as its state', async ()
 test('a camp on Dashboard 2 shows its contractors', async () => {
   await page.reload(); await page.locator('.gh-nav').waitFor();
   await page.locator('.gh-nav button').first().click(); await page.getByRole('menuitem', { name: /Dashboard 2/ }).click(); const list = page.locator('.cons'); await page.locator('button.cl').filter({ hasText: /^11\/62$/ }).first().dispatchEvent('click'); await list.locator('.crow').first().waitFor({ timeout: 20_000 });
-  assert.deepEqual(await list.locator('.crow').evaluateAll((l) => l.map((x) => [...x.querySelectorAll('span')].map((y) => y.textContent))), [['Al BaddadHVAC / Cooling', '2', '1'], ['Zamzam WaterPlumbing', '1', '1']]); await logos('.cons'); await shot('firm-camp');
+  assert.deepEqual(await list.locator('.crow').evaluateAll((l) => l.map((x) => [...x.querySelectorAll('span')].map((y) => y.textContent))), [['Al BaddadHVAC / Cooling', '2', '1'], ['Zamzam WaterPlumbing', '1', '1']]); await logos('.cons'); assert.doesNotMatch(await page.locator('.one').first().textContent(), /[–—]/); await shot('firm-camp');
 });
 
 test('the backend itself refuses, and keeps companies apart', async () => {
