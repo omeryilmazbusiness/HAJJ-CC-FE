@@ -14,6 +14,7 @@ import { newPassword } from '../../api/users';
 import { faceOf, logoOf, removeLogo, removePhoto, sendLogo, sendPhoto } from '../../api/photo';
 import { loadStore } from './load';
 import { CREATE, FIXED, REMOVE, UPDATE } from './remote';
+import { PlaceWindow, type PlaceAsk, type Stored } from '../../screens/place/PlaceWindow';
 import { onAsked, takeAsked, tellChanged } from './ask';
 import './controlPanel.css';
 
@@ -87,6 +88,8 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
   const [secret, setSecret] = useState('');
   const [back, setBack] = useState(false);
   const [state, setState] = useState<'ready' | 'loading' | Text>(kept.read ? 'ready' : 'loading');
+  /** The place editor over the screen. `then` makes a camp in the region that is stored first. */
+  const [desk, setDesk] = useState<(PlaceAsk & { then?: boolean }) | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const view = trail[trail.length - 1], { kind } = view;
   useEffect(() => { Object.assign(kept, { store, trail, draft, filter }); }, [store, trail, draft, filter]);
@@ -132,10 +135,25 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
     setTrail(next);
   };
   const add = (k: Kind, d: Draft = {}) => {
-    const place = k === 'region' ? { sector: filter.sector } : k === 'camp' ? { sector: filter.sector, region: filter.region } : k === 'tent' ? tentIn(filter.camp) : {};
+    if (k === 'region' || k === 'camp') { setToast(''); setDesk({ kind: k, sector: filter.sector, region: k === 'camp' ? filter.region : undefined }); return; }
+    const place = k === 'tent' ? tentIn(filter.camp) : {};
     go({ at: 'form', kind: k }, { ...place, ...(k === 'task' ? { prio: 'Medium', limit: '24', key: crypto.randomUUID() } : {}), ...(k === 'notice' ? { to: 'all', urgent: '0', state: 'draft' } : {}), ...d });
   };
+  /** The place editor has closed. What it stored is read again. */
+  const landed = async (stored?: Stored) => {
+    const from = desk; setDesk(null);
+    if (!stored || !from) return;
+    kept.turn++; tellChanged(); await load.current();
+    const r = byId(kept.store[from.kind], stored.id);
+    if (r) setFilter((f) => (from.kind === 'region' ? { ...f, sector: r.sector, region: r.id, camp: '' } : { ...f, sector: r.sector, region: r.region, camp: r.id }));
+    if (r && view.at === 'form' && view.kind === from.kind && view.id === r.id) setDraft((d) => ({ ...d, ...(from.kind === 'region' ? { name: r.name, at: r.at } : { placed: r.placed, src: r.src }) }));
+    setToast(t(stored.text));
+    if (from.then && r) { setDesk({ kind: 'camp', sector: r.sector, region: r.id }); return; }
+    if (!from.id) { clear(); setBack(false); setTrail([HOME, { at: 'list', kind: from.kind }]); }
+  };
   const stepBack = () => {
+    // The editor listens for itself.
+    if (desk) return;
     if (ask) setAsk(false); else if (launch) setLaunch(false); else if (pick) setPick(''); else if (trail.length > 1) leave(); else onClose();
   };
   // On the document, because a pressed button that disappears takes the focus with it.
@@ -247,7 +265,7 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
     const form = trailNow.current; let first = '';
     setFault(null); setBusy(true);
     let lost: Text | null = null;
-    try { (await CREATE[kind](recs)).forEach(({ password, ...made }, i) => { Object.assign(recs[i], made); first = password ?? ''; }); } catch (e) { setFault(explain(e)); return; } finally { setBusy(false); }
+    try { (await CREATE[kind as keyof typeof CREATE](recs)).forEach(({ password, ...made }, i) => { Object.assign(recs[i], made); first = password ?? ''; }); } catch (e) { setFault(explain(e)); return; } finally { setBusy(false); }
     // The record is there, so a picture that got lost is no reason to start again.
     if (d.photo) {
       const [r] = recs; r.photo = '';
@@ -259,12 +277,12 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
     setStore(kept.store); setToast(lost ? t(lost) : text);
     setSecret(first);
     if (trailNow.current !== form && !first) return;
-    if (kind === 'region') setFilter({ sector: d.sector, region: recs[0].id, camp: '' });
-    if (kind === 'camp') setFilter({ sector: d.sector, region: d.region, camp: recs[0].id });
     if (kind === 'tent') setFilter({ sector: d.sector, region: d.region, camp: d.camp });
     clear(); setBack(false);
     setTrail(kind === 'user' ? [HOME, { at: 'list', kind }, { at: 'added', kind, id: recs[0].id }] : [HOME, { at: 'list', kind }]);
     if (kind === 'user') setFault(lost);
+    // They are stored; now they get their place inside the camp.
+    if (kind === 'tent') setDesk({ kind: 'camp', id: d.camp, tent: recs[0].id });
   };
   const remove = async () => {
     const r = byId(store[kind], view.id ?? ''), form = trailNow.current;
@@ -346,6 +364,8 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
     <button key="in" type="button" className="cp-tile cp-into" onClick={() => { setFilter((x) => ({ ...x, ...f })); go({ at: 'list', kind: k }); }}><GpmIcon name={k === 'camp' ? 'mina' : 'camp'} size={20} /><span>{t(NAMES[k].many)}</span><b>{D(n)}</b><GpmIcon name="chevron" size={16} className="cp-turn" /></button>
   );
 
+  /** Opens the editor at the place of the record. */
+  const Ground = (ask: PlaceAsk, state: string, open = false) => <button key="at" type="button" className="cp-tile cp-into" onClick={() => { setToast(''); setDesk(ask); }}><GpmIcon name="region" size={20} /><span>{T('Place on the map', 'الموقع على الخريطة')}</span><small dir="ltr" className={open ? 'open' : ''}>{state}</small><GpmIcon name="chevron" size={16} className="cp-turn" /></button>;
   const FORM: Record<Kind, () => ReactNode> = {
     user: () => <>
       {Picture()}
@@ -363,18 +383,21 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
     </>,
     region: () => <>
       {Group(Input('name', ['Name', 'الاسم'], T('Country or area', 'الدولة أو المنطقة')), Input('code', ['Country code', 'رمز الدولة'], T('Two letters', 'حرفان')), SectorLine())}
+      {view.id && Ground({ kind: 'region', id: view.id }, draft.at ? D(draft.at) : T('Not set yet', 'لم يُحدد بعد'), !draft.at)}
       {view.id && Inside('camp', inside(store, 'region', view.id), { sector: draft.sector, region: view.id })}
     </>,
     camp: () => <>
       {Group(Input('name', ['Camp number', 'رقم المخيم'], '7/56'), ...Where(1))}
       {Group(Input('pilgrims', ['Pilgrims', 'الحجاج'], '0'), Input('official_places', ['Official places', 'الأماكن الرسمية'], '0'), Line('package_class', ['Class', 'الفئة'], Once('package_class', CLASSES)))}
       {Group(Input('ground_m2', ['Ground, m²', 'الأرض، م²'], '0'), Input('square', ['Square', 'المربع'], '48'), Line('built_by', ['Built by', 'التطوير'], Once('built_by', BUILDERS)), Line('transport', ['Transport', 'النقل'], Once('transport', BUSES)), Line('handover_paper', ['Handover paper', 'محضر التسليم'], Choice('handover_paper', PAPER, draft.handover_paper || '')))}
+      {view.id && Ground({ kind: 'camp', id: view.id }, draft.placed ? T('Boundary, gate, tents', 'الحدود والبوابة والخيام') : T('Not set yet', 'لم يُحدد بعد'), !draft.placed)}
       {view.id && Inside('tent', inside(store, 'camp', view.id), { sector: draft.sector, region: draft.region, camp: view.id })}
     </>,
     tent: () => <>
       {Group(...Where(2))}
       {Group(Input('name', ['Number', 'الرقم']), !view.id && Line('count', ['How many', 'العدد'], <span className="cp-step"><button type="button" aria-label={T('Fewer', 'أقل')} disabled={many < 2} onClick={() => set('count', String(many - 1))}>−</button><b>{D(many)}</b><button type="button" aria-label={T('More', 'أكثر')} disabled={many > 98} onClick={() => set('count', String(many + 1))}>+</button>{many > 1 && +draft.name > 0 && <small>{D(`${pad(+draft.name)} – ${pad(+draft.name + many - 1)}`)}</small>}</span>))}
       {Group(Pick('kind', ['Use', 'الاستخدام'], TENT_KINDS), Line('size', ['Size', 'المقاس'], Choice('size', SIZES[(draft.sector || 'Arafat') as Sector])), Input('cap', ['Pilgrims', 'الحجاج'], '0'), Pick('state', ['Status', 'الحالة'], STATES))}
+      {view.id && Ground({ kind: 'camp', id: draft.camp, tent: view.id }, '')}
     </>,
     notice: () => <>
       {Group(Input('name', ['Title', 'العنوان'], T('In a few words', 'بكلمات قليلة')), Area('desc', ['Text', 'النص'], T('What should people know?', 'ما الذي ينبغي أن يعرفه الناس؟'), 6))}
@@ -491,12 +514,13 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
   };
 
   return (
+    <>{desk && <PlaceWindow key={`${desk.kind}${desk.id ?? 'new'}`} lang={lang} ask={desk} regions={store.region} camps={store.camp} onClose={(s) => void landed(s)} onNewRegion={(sector) => setDesk({ kind: 'region', sector, then: true })} />}
     <Soft>{open && <>
       <i className="cp-shade" aria-hidden="true" />
       <div ref={box} className="cp" role="dialog" aria-label={T('Control panel', 'لوحة التحكم')} dir={ar ? 'rtl' : 'ltr'} tabIndex={-1}>
         <div key={`${trail.length}${view.at}${place && view.at === 'list' ? 'place' : kind}${view.id ?? ''}`} className={`cp-view${back ? ' back' : ''}`}>{body()}</div>
         <Soft>{toast && view.at !== 'added' && <div className="cp-toast" role="status"><GpmIcon name="check" size={18} /><span>{toast}</span></div>}</Soft>
       </div>
-    </>}</Soft>
+    </>}</Soft></>
   );
 }

@@ -19,8 +19,8 @@ export async function loadStore(): Promise<Store> {
   ]);
   const profiles = await Promise.all(firms.map((c) => read('/api/v1/contractors/{id}/profile', undefined, { id: c.id })));
   const sectorOf = new Map(sectors.map((s) => [s.id, keyOf(SECTOR_CODE, s.code)])), hours = new Map(limits.map((p) => [p.id, String(p.breach_after_minutes / 60)]));
-  const region: Rec[] = regions.map((r) => ({ id: r.id, sector: sectorOf.get(r.sector_id)!, code: r.country_code, name: r.name, ar: KNOWN.region.get(r.name)?.ar ?? '' })).sort((a, b) => a.name.localeCompare(b.name));
-  const camp: Rec[] = camps.map((c) => ({ id: c.id, sector: sectorOf.get(c.sector_id)!, region: c.region_id, name: c.name, ...planFields(c.plan) })).sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
+  const region: Rec[] = regions.map((r) => ({ id: r.id, sector: sectorOf.get(r.sector_id)!, code: r.country_code, name: r.name, ar: KNOWN.region.get(r.name)?.ar ?? '', at: r.center ? `${r.center.lat.toFixed(6)}, ${r.center.lng.toFixed(6)}` : '' })).sort((a, b) => a.name.localeCompare(b.name));
+  const camp: Rec[] = camps.map((c) => ({ id: c.id, sector: sectorOf.get(c.sector_id)!, region: c.region_id, name: c.name, placed: c.place ? '1' : '', src: c.place?.source ?? '', ...planFields(c.plan) })).sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
   const campAt = new Map(camp.map((c) => [c.id, c]));
   const tent: Rec[] = tents.map((x) => {
     const c = campAt.get(x.camp_id)!, kind = useOf(x);

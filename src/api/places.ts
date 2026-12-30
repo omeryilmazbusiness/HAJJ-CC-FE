@@ -20,11 +20,15 @@ export async function seasonId(): Promise<string> {
   return found.id;
 }
 
+/** Degrees. */
+export type GeoPoint = components['schemas']['GeoPoint'];
+/** The boundary of a camp, its gate, and where both come from. */
+export type CampPlace = components['schemas']['CampPlace'];
 /** `country` is the two-letter code that the person types; the place code has three letters, as on the stickers (ARF-IRQ). */
-export async function createRegion(r: { sector: string; name: string; country: string }) {
+export async function createRegion(r: { sector: string; name: string; country: string; center?: GeoPoint }) {
   const code = alpha3(r.country);
   if (!code) throw new Refusal([`There is no country with the code ${r.country}.`, `لا توجد دولة بالرمز ${r.country}.`]);
-  return create('/api/v1/regions', { sector_id: await sectorId(r.sector), code, name: r.name, country_code: r.country });
+  return create('/api/v1/regions', { sector_id: await sectorId(r.sector), code, name: r.name, country_code: r.country, ...(r.center && { center: r.center }) });
 }
 
 /** Only the name: the country is part of the code on every printed sticker of the region. */
@@ -33,20 +37,28 @@ export async function renameRegion(id: string, name: string) {
   return update('/api/v1/regions/{id}', { code, country_code, name }, { id });
 }
 
+/** Where a region lies. Its extent follows from its camps. */
+export const setCenter = (id: string, center: GeoPoint) => update('/api/v1/regions/{id}/center', center, { id });
+
 const digits = (number: string) => Number(number.replace('/', ''));
 /** What a camp is planned for in its sector: 0 and '' mean "not known". */
 export type CampPlan = components['schemas']['CampPlan'];
 /** A camp is known by a number such as 21/56. Its place code leaves the slash out, as on the stickers (C2156). */
-export async function createCamp(region_id: string, number: string, plan: CampPlan) {
-  return create('/api/v1/camps', { region_id, season_id: await seasonId(), number: digits(number), name: number, plan });
+export async function createCamp(region_id: string, number: string, plan: CampPlan, place?: CampPlace) {
+  return create('/api/v1/camps', { region_id, season_id: await seasonId(), number: digits(number), name: number, plan, ...(place && { place }) });
 }
 export const setPlan = (id: string, plan: CampPlan) => update('/api/v1/camps/{id}/plan', plan, { id });
 
 /** Only the way it is written, such as 2/156 for 21/56: the digits are on the stickers. */
 export const renameCamp = (id: string, name: string) => update('/api/v1/camps/{id}', { name }, { id });
 
+/** Where a tent stands: in degrees, and on the maps in metres with its turn. */
+export interface Standing { lat: number; lng: number; x: number; z: number; deg: number }
+/** Replaces the place of a camp and moves some of its tents, all or nothing. */
+export const setPlace = (id: string, place: CampPlace, moved: (Standing & { id: string })[]) => update('/api/v1/camps/{id}/place', { ...place, tents: moved.map((t) => ({ id: t.id, coordinates: { lat: t.lat, lng: t.lng }, position: [t.x, 0, t.z], rotation_y_deg: t.deg })) }, { id });
+
 type Tent = components['schemas']['TentAttributes'];
-export interface NewTent { number: number; name: string; use: 'pilgrim' | 'service' | 'kitchen' | 'dining' | 'wc'; places: number; status: Tent['status']; width: number; length: number }
+export interface NewTent { number: number; name: string; use: 'pilgrim' | 'service' | 'kitchen' | 'dining' | 'wc'; places: number; status: Tent['status']; width: number; length: number; at?: Standing }
 
 const tentsOf = (camp_id: string) => readAll('/api/v1/tents', { camp_id });
 
@@ -61,6 +73,7 @@ export const useOf = (x: { category: string; model_ref: string; seating_or_sleep
 /** What the form says of a tent. A pilgrim tent takes service class and grade from `like`; without it, it is standard with grade C. */
 const fields = (x: NewTent, like?: { service_class?: string | null; quality_grade?: string | null }): Tent => ({
   number: x.number, name: x.name, status: x.status, ...(x.width > 0 && { dimensions: { width_m: x.width, length_m: x.length, area_sqm: x.width * x.length } }),
+  ...(x.at && { coordinates: { lat: x.at.lat, lng: x.at.lng }, scene_3d: { position: [x.at.x, 0, x.at.z], rotation_y_deg: x.at.deg } }),
   ...((x.use === 'dining' || x.use === 'kitchen') && { structure: { seating_or_sleeping_type: SEATS[x.use] } }),
   ...(x.use === 'pilgrim'
     ? { audience: 'private', category: 'pilgrim_accommodation', service_class: (like?.service_class ?? 'standard') as Tent['service_class'], quality_grade: (like?.quality_grade ?? 'C') as Tent['quality_grade'], ...(x.places ? { max_capacity: x.places } : {}) }
@@ -78,6 +91,9 @@ export async function createTents(camp_id: string, tents: NewTent[]): Promise<Ma
   // They are stored. When only this answer is lost, the person must not be told to try again.
   return new Map((await tentsOf(camp_id).catch(() => [])).map((x) => [x.number, x.id]));
 }
+
+/** The numbers that are taken in a camp: after an answer that got lost, they say what has arrived. */
+export const numbersIn = async (camp_id: string) => new Set((await tentsOf(camp_id)).map((x) => x.number));
 
 /** Changes what the form holds. Everything else of the tent stays as it is, unless it belongs to the old use. */
 export async function changeTent(id: string, was: NewTent['use'], x: NewTent): Promise<void> {

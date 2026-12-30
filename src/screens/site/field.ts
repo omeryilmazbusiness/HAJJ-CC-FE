@@ -1,5 +1,5 @@
 /** The camps at their real place and size: terrain, roads, neighbours and every tent, in three looks. */
-import { CAMPS, COUNTRIES, KIND_ORDER, PARCELS, TENTS, areaOf, areaWorld, countryOf, shorts, type Parcel, type Template } from './data';
+import { CAMPS, COUNTRIES, KIND_ORDER, PARCELS, TENTS, areaOf, areaWorld, blocksOf, campsIn, countryOf, kitOf, nearOf, shorts, type Parcel, type Template } from './data';
 import { Glow, LINE_FN, LINE_FS, LINE_IN, Lines, Pace, lookAt, mul, perspective, program, strokes, type Mat, type Prog, type V3 } from './gl';
 import { Dissolve, Film, Shadow, glyphStrip, noise, ortho, painted } from './film';
 import { floorOf, land } from './land';
@@ -24,7 +24,9 @@ const KIND_REAL = ['#E9E6DF', '#2F7FC4', '#8A5A35', '#E0912F', '#4FA3A5', '#8A94
 const KIND_HOLO = ['#7FE3FF', '#6FA8FF', '#FFC27A', '#FFD66B', '#6FF2D8', '#6C8496'].flatMap(hex);
 
 const FAR = 14000;
-const TINTS = CAMPS.flatMap((_, i) => hex(COUNTRIES[countryOf(i)].color));
+/** Camps that the shaders can light one by one; the first place is for ground without a camp. */
+const MOST = 160;
+const tintsOf = () => { const l = CAMPS.slice(0, MOST - 1).flatMap((_, i) => hex(COUNTRIES[countryOf(i)].color)); return [...l, ...Array<number>((MOST - 1) * 3 - l.length).fill(.5)]; };
 
 interface Batch { vao: WebGLVertexArrayObject; n: number; count: number; inst?: WebGLBuffer; data?: Float32Array; kind: 'near' | 'far' | 'rest' | 'kit' | 'neighbour'; /** For the lanes: the camp they belong to. */ camp?: number }
 interface Scene { batches: Batch[]; earth: { vao: WebGLVertexArrayObject; n: number }; flat: { vao: WebGLVertexArrayObject; n: number }; lines: Lines; tents: number[] }
@@ -61,7 +63,7 @@ function split(t: number[], max: number): number[] {
 function ears(p: [number, number][]): number[] {
   const area = p.reduce((s, a, i) => { const b = p[(i + 1) % p.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0), v = area > 0 ? p.slice() : p.slice().reverse(), out: number[] = [];
   const cr = (a: number[], b: number[], c: number[]) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
-  let guard = 500;
+  let guard = 2000;
   while (v.length > 2 && guard--) { let cut = false; for (let i = 0; i < v.length; i++) { const a = v[(i + v.length - 1) % v.length], b = v[i], c = v[(i + 1) % v.length]; if (cr(a, b, c) <= 0 || v.some((q) => q !== a && q !== b && q !== c && cr(a, b, q) >= 0 && cr(b, c, q) >= 0 && cr(c, a, q) >= 0)) continue; out.push(...a, ...b, ...c); v.splice(i, 1); cut = true; break; } if (!cut) v.splice(0, 1); }
   return out;
 }
@@ -74,7 +76,7 @@ export class SiteMap {
   goal: Pose = { x: 0, z: 0, d: 3000, yaw: -.3, pitch: .8 };
   private gl: WebGL2RenderingContext; private film: Film; private glow: Glow; private shadow: Shadow;
   private solid: Record<'real' | 'holo', Prog>; private cast: Prog; private earth: Record<'real' | 'holo', Prog>; private flat: Record<'real' | 'holo', Prog>; private line: Prog; private sky: Prog; private wall: Prog; private none: WebGLVertexArrayObject;
-  private glyphs: WebGLTexture; private signs: WebGLTexture; private specks: WebGLTexture;
+  private glyphs: WebGLTexture; private signs: WebGLTexture; private tints = tintsOf(); private specks: WebGLTexture;
   private scenes: (Scene | undefined)[] = [];
   private hot = new Set<number>();
   private vp: Mat = new Float32Array(16); private raf = 0; private last = 0; private pace = new Pace(); private off: (() => void)[] = []; private seen = true; private steerBy = [0, 0];
@@ -87,8 +89,9 @@ export class SiteMap {
     this.gl = gl; this.look = opt.look;
     this.film = new Film(gl); this.glow = new Glow(gl, true); this.shadow = new Shadow(gl, 2048); this.mix = new Dissolve(gl); this.none = gl.createVertexArray()!;
     this.glyphs = glyphStrip(gl); this.specks = noise(gl);
-    this.signs = painted(gl, 2048, 640, (c) => CAMPS.forEach((k, i) => { const x = (i % 5) * 409.6 + 204.8, y = Math.floor(i / 5) * 80 + 41; c.font = '600 46px Inter,system-ui,sans-serif'; c.fillText(`${k.code}  ${COUNTRIES[countryOf(i)].name[0].split(',')[0]}`, x, y, 390); }));
-    const vs = `${INST}uniform mat4 VP;uniform float on[40],grow;GROW out vec3 vN,vL,vW,vM;flat out vec4 vI;flat out vec3 vK;
+    const rows = Math.max(8, Math.ceil(CAMPS.length / 5));
+    this.signs = painted(gl, 2048, rows * 80, (c) => CAMPS.forEach((k, i) => { const x = (i % 5) * 409.6 + 204.8, y = Math.floor(i / 5) * 80 + 41; c.font = '600 46px Inter,system-ui,sans-serif'; c.fillText(`${k.code}  ${COUNTRIES[countryOf(i)].name[0].split(',')[0]}`, x, y, 390); }));
+    const vs = `${INST}uniform mat4 VP;uniform float on[${MOST}],grow;GROW out vec3 vN,vL,vW,vM;flat out vec4 vI;flat out vec3 vK;
 void main(){vec3 q=p;q.y*=UP;vW=stand(q);vN=turn(n);vL=p;vM=n;vI=id;vK=vec3(k.x,on[int(sc.w+1.5)],sc.w);gl_Position=VP*vec4(vW,1.);}`;
     const DIG = `float label(){int m=int(vK.x+.5);if(vI.x<.5||m!=1)return 0.;float s=sign(vL.z);vec2 q;
   // The number stands on the two slopes over the long sides.
@@ -99,7 +102,7 @@ void main(){int m=int(vK.x+.5);vec3 N=normalize(vN),V=normalize(eye-vW);if(dot(N
   if(m==2){c=vI.y<.5?vec3(.62,.6,.55):kinds[kd];}
   if(vI.y>4.5&&vI.y<5.5&&(m<3))c=mix(c,vec3(.33,.36,.4),.75);
   if(vI.w>.5&&(m==0||m==1||m==2)){c=mix(c,vec3(.60,.012,.022),.93);e+=.08+.05*sin(T*3.);}
-  if(m==25){vec2 u=vec2((vL.x*sign(vM.z)+3.)/6.,(5.15-vL.y)/.9);float i=vI.x-1.;vec2 t=(vec2(mod(i,5.),floor(i/5.))+clamp(u,.01,.99))/vec2(5.,8.);c=mix(vec3(.01,.03,.06),vec3(.75,.93,1.),texture(signs,t).r);e=1.1;}
+  if(m==25){vec2 u=vec2((vL.x*sign(vM.z)+3.)/6.,(5.15-vL.y)/.9);float i=vI.x-1.;vec2 t=(vec2(mod(i,5.),floor(i/5.))+clamp(u,.01,.99))/vec2(5.,${rows}.);c=mix(vec3(.01,.03,.06),vec3(.75,.93,1.),texture(signs,t).r);e=1.1;}
   float d=label();vec3 ink=vI.y<.5?vec3(.05,.07,.1):kinds[kd]*.35;if(vI.w>.5)ink=vec3(1.);c=mix(c,ink,d*.95);if(m==1&&peak<.5&&vI.y<5.5&&vI.z>=0.){float sx=abs(fract(vL.x/5.+.5)-.5)*5.,pw=fwidth(vL.x);c*=1.-.22*smoothstep(.06+pw,.02,sx)*clamp(.12/pw,0.,1.);}if(m==0&&vI.z>=0.)c*=.9+.1*smoothstep(0.,.5,vL.y);
   float s=dot(N,SUN),lit=max(s,0.)*shade(vW,N);
   // Cloth lets part of the light through.
@@ -118,7 +121,7 @@ void main(){int m=int(vK.x+.5);vec3 N=normalize(vN),d=eye-vW,V=normalize(d);floa
   vec3 c=lit(t,N,V,tone,vW.y,near)*(plain>.5?.32:1.55)*(own?1.35:1.);
   if(own)c+=t*(plain>.5?.012:.035)*(1.+3.*g);
   if(!own&&vI.z<-1.5)c*=.55;
-  if(m==25){vec2 u=vec2((vL.x*sign(vM.z)+3.)/6.,(5.15-vL.y)/.9);float i=vI.x-1.;vec2 q=(vec2(mod(i,5.),floor(i/5.))+clamp(u,.01,.99))/vec2(5.,8.);c=vec3(.55,.93,1.)*texture(signs,q).r*1.3+vec3(.01,.04,.06);}
+  if(m==25){vec2 u=vec2((vL.x*sign(vM.z)+3.)/6.,(5.15-vL.y)/.9);float i=vI.x-1.;vec2 q=(vec2(mod(i,5.),floor(i/5.))+clamp(u,.01,.99))/vec2(5.,${rows}.);c=vec3(.55,.93,1.)*texture(signs,q).r*1.3+vec3(.01,.04,.06);}
   if(m==13)c+=vec3(1.,.8,.5)*.8;
   float n=label();c+=(hot?vec3(1.,.8,.82):vec3(.8,.97,1.))*n*(.75+.6*g)*smoothstep(480.,150.,D);
   if(own&&abs(vI.z-hov)<.5)c+=vec3(.12,.34,.4);
@@ -156,27 +159,27 @@ void main(){vec2 d=w.xz-C;float r=length(d),g=sweep(w.xz),on=max(wave(w.xz),rest
     };
     const fv = 'layout(location=0) in vec3 p;layout(location=1) in vec4 q;uniform mat4 VP;out vec3 w;out vec2 u;flat out vec2 k;void main(){w=p;u=q.xy;k=q.zw;gl_Position=VP*vec4(p,1.);}';
     this.flat = {
-      real: program(gl, fv, `in vec3 w;in vec2 u;flat in vec2 k;out vec4 o;uniform vec3 SUN;uniform float on[40];${PAINT}${SHADE}${AIR}
+      real: program(gl, fv, `in vec3 w;in vec2 u;flat in vec2 k;out vec4 o;uniform vec3 SUN;uniform float on[${MOST}];${PAINT}${SHADE}${AIR}
 void main(){vec3 c;float g=grain(w.xz*.9),f=1.;
   if(k.x>9.5){ // Ground of a camp: turf in the lanes.
-    c=mix(vec3(.075,.135,.06),vec3(.115,.185,.08),grain(w.xz*2.4))*(.85+.3*grain(w.xz*.12));if(on[int(k.y+1.5)]<.5)f=.5;}
+    c=mix(vec3(.075,.135,.06),vec3(.115,.185,.08),grain(w.xz*2.4))*(.85+.3*grain(w.xz*.12));if(on[min(int(k.y+1.5),${MOST - 1})]<.5)f=.5;}
   else if(k.x<2.5){c=mix(vec3(.082,.084,.09),vec3(.115,.115,.118),g);float a=abs(u.x)*k.y*.5,edge=k.y*.5-a,px=fwidth(u.x*k.y*.5);
     float mark=0.;if(k.x<1.5){mark=smoothstep(.12+px,.10,abs(edge-.45));float l=abs(mod(a+1.75,3.5)-1.75);mark=max(mark,smoothstep(.09+px,.07,l)*step(a,k.y*.5-1.2)*step(.5,fract(u.y/9.)));}
     c=mix(c,vec3(.62,.62,.6),mark*.75*clamp(.35/px,0.,1.));}
   else if(k.x<3.5)c=mix(vec3(.235,.225,.21),vec3(.29,.28,.26),g)*(1.-.12*step(.47,abs(fract(u.y/2.4)-.5)));
   else{c=vec3(.3,.31,.33);float a=abs(u.x)*k.y*.5;c=mix(c,vec3(.5),smoothstep(.2,.1,abs(abs(a-2.2)-.75)));}
   vec3 N=vec3(0,1,0);float s=max(SUN.y,0.)*shade(w,N);o=vec4(air(c*(vec3(1.34,1.10,.80)*s*1.3+vec3(.24,.30,.40)*.85)*f,w),1.);}`),
-      holo: program(gl, fv, `in vec3 w;in vec2 u;flat in vec2 k;out vec4 o;uniform vec3 eye;uniform float haze,on[40],plain;${SWEEP}
+      holo: program(gl, fv, `in vec3 w;in vec2 u;flat in vec2 k;out vec4 o;uniform vec3 eye;uniform float haze,on[${MOST}],plain;${SWEEP}
 void main(){float D=length(w-eye),v=max(wave(w.xz),rest*.5),g=sweep(w.xz),fog=exp(-max(D-haze*.6,0.)/(haze*1.6));vec3 c=vec3(0.);
-  if(k.x>9.5){float s=on[int(k.y+1.5)]>.5?1.:.3;c=vec3(.012,.075,.105)*(1.1+2.2*g)*s*(plain>.5?.8:1.3);}
+  if(k.x>9.5){float s=on[min(int(k.y+1.5),${MOST - 1})]>.5?1.:.3;c=vec3(.012,.075,.105)*(1.1+2.2*g)*s*(plain>.5?.8:1.3);}
   else{float x=abs(u.x),px=fwidth(u.x),e=smoothstep(1.-px*2.6,1.-px*1.2,x)*clamp(.22/px,.12,1.);float hot=k.x<.5?1.:k.x<1.5?.75:k.x<2.5?.42:k.x<3.5?.3:.9;
     c=vec3(.009,.042,.062)*(1.+g)+vec3(.12,.52,.82)*e*(.5+.8*g)*hot;if(k.x>3.5)c+=vec3(.35,.8,1.)*smoothstep(.1,0.,abs(x-.35))*.25;
     if(k.x<1.5)c+=vec3(.1,.4,.6)*smoothstep(px*1.5,0.,x)*step(.5,fract(u.y/16.))*.5*clamp(.1/px,0.,1.);}
   o=vec4((c*v+vec3(.16,.7,1.)*front(w.xz)*.12)*fog,1.);}`),
     };
-    this.line = program(gl, `${LINE_IN}${SWEEP}uniform float on[40],real,T,haze,arabic;uniform vec3 eye,tints[39];out vec4 vc;${LINE_FN}
+    this.line = program(gl, `${LINE_IN}${SWEEP}uniform float on[${MOST}],real,T,haze,arabic;uniform vec3 eye,tints[${MOST - 1}];out vec4 vc;${LINE_FN}
 void main(){vec3 p=a,q=b;vec2 c=(p.xz+q.xz)*.5;float w=mix(max(wave(c),rest*.55),1.,real),g=real>.5?0.:sweep(c),al=1.,wd=1.5,D=length(vec3(c.x,p.y,c.y)-eye);vec3 col=vec3(.3,.78,1.);
-  if(m.x<.5){int i=int(m.y+.5);bool s=on[int(m.y+1.5)]>.5;vec3 t=m.y<0.?vec3(.5):tints[i];col=real>.5?t:mix(vec3(.3,.82,1.),vec3(.7,.97,1.),.3);al=(s?1.:.28)*(real>.5?.62:.85+.6*g);wd=s?2.1:1.2;}
+  if(m.x<.5){int i=int(m.y+.5);bool s=on[min(int(m.y+1.5),${MOST - 1})]>.5;vec3 t=m.y<0.?vec3(.5):tints[min(i,${MOST - 2})];col=real>.5?t:mix(vec3(.3,.82,1.),vec3(.7,.97,1.),.3);al=(s?1.:.28)*(real>.5?.62:.85+.6*g);wd=s?2.1:1.2;}
   else if(m.x<1.5){col=vec3(.26,.72,.95);al=real>.5?0.:.55+.6*g;wd=1.2;}
   else {col=vec3(1.,.13,.2);float y=(gl_VertexID&1)==0?a.y-m.z:b.y-m.z;al=1.05*(1.-y/m.w);wd=2.2;}
   al=al*w+front(c)*(1.-real)*w;vc=vec4(col,al);line(p,q,wd);}`, LINE_FS);
@@ -212,12 +215,12 @@ void main(){vec3 p=a,q=b;vec2 c=(p.xz+q.xz)*.5;float w=mix(max(wave(c),rest*.55)
       batches.push(this.batch(mapTent(t), inst(), 'near'), this.batch(farTent(t.w, t.l, t.wall_h, topOf(t), !t.ridge_h), inst(), 'far'));
     });
     // Neighbours, as plain volumes: not part of the project.
-    const nb = shorts(w.near), other: number[] = [], tall: number[] = [];
+    const nb = nearOf(s), other: number[] = [], tall: number[] = [];
     for (let i = 0; i < nb.length; i += 6) { const [x, z, a, b, r, h] = [nb[i] / 10, nb[i + 1] / 10, nb[i + 2] / 10, nb[i + 3] / 10, nb[i + 4] / 1000, nb[i + 5] / 10]; (h > 5 ? tall : other).push(x, H(x, z) + .1, z, r, 0, 9, -2, 0, a, h > 5 ? h / 3 : 1, b, -1); }
     batches.push(this.batch(farTent(1, 1, 3, 3.7, true, { wall: MAT.neighbour, roof: MAT.neighbour }), other, 'neighbour'));
     if (tall.length) batches.push(this.batch(farTent(1, 1, 3, 3.02, true, { wall: MAT.building, roof: MAT.building }), tall, 'neighbour'));
     const m = new Mesh(MAT.building);
-    w.blocks.forEach((b) => { const p: [number, number][] = []; for (let i = 1; i < b.length; i += 2) p.push([b[i] / 10, b[i + 1] / 10]); if (p.length < 3) return; const cx = p.reduce((a, q) => a + q[0], 0) / p.length, cz = p.reduce((a, q) => a + q[1], 0) / p.length, y = H(cx, cz), h = y + (b[0] / 10 || 3.2); const e = ears(p); for (let i = 0; i < e.length; i += 6) m.tri([e[i], h, e[i + 1]], [e[i + 4], h, e[i + 5]], [e[i + 2], h, e[i + 3]], [0, 1, 0]); p.forEach((q, i) => { const r = p[(i + 1) % p.length], l = Math.hypot(r[0] - q[0], r[1] - q[1]) || 1; m.quad([q[0], y - 2, q[1]], [r[0], y - 2, r[1]], [r[0], h, r[1]], [q[0], h, q[1]], [(r[1] - q[1]) / l, 0, (q[0] - r[0]) / l]); }); });
+    blocksOf(s).forEach((b) => { const p: [number, number][] = []; for (let i = 1; i < b.length; i += 2) p.push([b[i] / 10, b[i + 1] / 10]); if (p.length < 3) return; const cx = p.reduce((a, q) => a + q[0], 0) / p.length, cz = p.reduce((a, q) => a + q[1], 0) / p.length, y = H(cx, cz), h = y + (b[0] / 10 || 3.2); const e = ears(p); for (let i = 0; i < e.length; i += 6) m.tri([e[i], h, e[i + 1]], [e[i + 4], h, e[i + 5]], [e[i + 2], h, e[i + 3]], [0, 1, 0]); p.forEach((q, i) => { const r = p[(i + 1) % p.length], l = Math.hypot(r[0] - q[0], r[1] - q[1]) || 1; m.quad([q[0], y - 2, q[1]], [r[0], y - 2, r[1]], [r[0], h, r[1]], [q[0], h, q[1]], [(r[1] - q[1]) / l, 0, (q[0] - r[0]) / l]); }); });
     const one = [0, 0, 0, 0, 0, 9, -2, 0, 1, 1, 1, -1];
     batches.push(this.batch(m.array, one, 'neighbour'));
     // Gates: one for each camp, on its first parcel.
@@ -233,8 +236,8 @@ void main(){vec3 p=a,q=b;vec2 c=(p.xz+q.xz)*.5;float w=mix(max(wave(c),rest*.55)
     // Shade, mist fans and lights in the lanes, laid out by the rules of the catalogue.
     const post = new Mesh(MAT.metal); post.tube([0, 0, 0], [0, 2.75, 0], .045, 7); post.tube([0, 2.55, 0], [.3, 2.55, 0], .03, 6); post.use(MAT.dark).tube([.3, 2.55, 0], [.44, 2.55, 0], .27, 12); post.use(MAT.white).box(-.07, .9, -.07, .14, .2, .14);
     const lamp = new Mesh(MAT.lamp); lamp.box(-.13, 2.86, -.13, .26, .05, .26, true);
-    CAMPS.forEach((c, i) => {
-      const k = w.kit[c.code], sh = new Mesh(MAT.shade), mist: number[] = [], led: number[] = []; if (!k) return;
+    CAMPS.forEach((_, i) => {
+      const k = kitOf(i, s), sh = new Mesh(MAT.shade), mist: number[] = [], led: number[] = []; if (!k) return;
       for (let j = 0; j < k.shade.length; j += 6) { const q = [0, 2, 4].map((o) => { const x = k.shade[j + o] / 10, z = k.shade[j + o + 1] / 10; return [x, H(x, z) + 2.95, z] as [number, number, number]; }); sh.tri(q[0], q[1], q[2], [0, 1, 0]); }
       for (let j = 0; j < k.mist.length; j += 2) { const x = k.mist[j] / 10, z = k.mist[j + 1] / 10; mist.push(x, H(x, z), z, x, 0, 9, -1, 0, 1, 1, 1, i); }
       for (let j = 0; j < k.led.length; j += 2) { const x = k.led[j] / 10, z = k.led[j + 1] / 10; led.push(x, H(x, z), z, 0, 0, 9, -1, 0, 1, 1, 1, i); }
@@ -253,7 +256,7 @@ void main(){vec3 p=a,q=b;vec2 c=(p.xz+q.xz)*.5;float w=mix(max(wave(c),rest*.55)
       for (let i = 0; i < n; i++) { const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1), dx = p[b * 3] - p[a * 3], dz = p[b * 3 + 1] - p[a * 3 + 1], l = Math.hypot(dx, dz) || 1, x = p[i * 3] / 10, z = p[i * 3 + 1] / 10, u = p[i * 3 + 2] / 10; if (i) run += Math.hypot(x - p[i * 3 - 3] / 10, z - p[i * 3 - 2] / 10); const ox = -dz / l * wd / 2, oz = dx / l * wd / 2, lift = .5 - cls * .07 + u; at.push([x + ox, Math.max(H(x + ox, z + oz), H(x, z) - .4) + lift, z + oz, x - ox, Math.max(H(x - ox, z - oz), H(x, z) - .4) + lift, z - oz, run]); }
       for (let i = 0; i + 1 < n; i++) { const a = at[i], b = at[i + 1], A = [a[0], a[1], a[2], 1, a[6], cls, wd], B = [a[3], a[4], a[5], -1, a[6], cls, wd], C = [b[0], b[1], b[2], 1, b[6], cls, wd], D = [b[3], b[4], b[5], -1, b[6], cls, wd]; f.push(...A, ...C, ...B, ...B, ...C, ...D); }
     });
-    PARCELS.forEach((p) => { if (p.sector !== s) return; const t = split(w.ground[p.id].map((q) => q / 10), 12); for (let i = 0; i < t.length; i += 2) f.push(t[i], H(t[i], t[i + 1]) + .55, t[i + 1], 0, 0, 10, p.camp); });
+    PARCELS.forEach((p) => { if (p.sector !== s) return; const t = split(p.entered ? ears(p.ring.filter((b, i, r) => { const a = r[(i + r.length - 1) % r.length], c = r[(i + 1) % r.length]; return Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) > .02 * Math.hypot(c[0] - a[0], c[1] - a[1]); })) : w.ground[p.id].map((q) => q / 10), 12); for (let i = 0; i < t.length; i += 2) f.push(t[i], H(t[i], t[i + 1]) + .55, t[i + 1], 0, 0, 10, p.camp); });
     const flat = { vao: this.vao(new Float32Array(f), [3, 4]), n: f.length / 7 }; gl.bindVertexArray(null);
     return (this.scenes[s] = { batches, earth: { vao: ev, n: ix.length }, flat, lines: new Lines(gl), tents });
   }
@@ -303,13 +306,13 @@ void main(){vec3 p=a,q=b;vec2 c=(p.xz+q.xz)*.5;float w=mix(max(wave(c),rest*.55)
   private aim() {
     const g = this.goal, s = this.sector;
     if (this.mode === 'target' && this.act >= 0) { const t = TENTS[this.act]; Object.assign(g, { x: t.x, z: t.z, d: t.w > 10 ? 88 : 60, pitch: .62, yaw: -.55 }); return; }
-    if (this.mode === 'street') { const c = this.camp >= 0 ? this.camp : (this.country >= 0 ? COUNTRIES[this.country].camps[0] : [17, 10][s]), q = gateOf(c, s)!; const n = [-Math.sin(q.rot), Math.cos(q.rot)]; Object.assign(g, { x: q.x - n[0] * 4, z: q.z - n[1] * 4, d: 25, pitch: .1, yaw: Math.atan2(n[0], n[1]) + .32 }); return; }
+    if (this.mode === 'street') { const c = this.camp >= 0 ? this.camp : (this.country >= 0 ? campsIn(s, this.country)[0] : campsIn(s).includes([17, 10][s]) ? [17, 10][s] : campsIn(s)[0]), q = gateOf(c, s) ?? { ...VIEW[s], rot: 0 }; const n = [-Math.sin(q.rot), Math.cos(q.rot)]; Object.assign(g, { x: q.x - n[0] * 4, z: q.z - n[1] * 4, d: 25, pitch: .1, yaw: Math.atan2(n[0], n[1]) + .32 }); return; }
     if (this.mode === 'hill') { const { from: [x, up, z], to: [tx, tz] } = HILL[s], H = land(s).at, e = H(x, z) + up, ty = H(tx, tz) + 2, dx = x - tx, dy = e - ty, dz = z - tz, d = Math.hypot(dx, dy, dz); Object.assign(g, { x: tx, z: tz, d, pitch: Math.asin(dy / d), yaw: Math.atan2(dx, dz) }); return; }
     Object.assign(g, this.frameAll(this.mode === 'top'));
   }
   /** The camera that shows everything selected: the sector, the camps of a country, or one camp. */
   private frameAll(top: boolean): Pose {
-    const s = this.sector, V = VIEW[s], H = land(s).at, camps = this.camp >= 0 ? [this.camp] : this.country >= 0 ? COUNTRIES[this.country].camps : null, fov = Math.tan(.31), wide = fov * this.w / this.h;
+    const s = this.sector, V = VIEW[s], H = land(s).at, camps = this.camp >= 0 ? [this.camp] : this.country >= 0 ? campsIn(s, this.country) : null, fov = Math.tan(.31), wide = fov * this.w / this.h;
     if (top && !camps) return { x: V.x, z: V.z, d: V.r * 3.9, pitch: 1.553, yaw: 0 };
     const spots = PARCELS.filter((p) => p.sector === s && (!camps || camps.includes(p.camp))).flatMap((p) => p.ring.filter((_, i) => i % 3 === 0).map(([x, z]): V3 => [x, H(x, z), z]));
     const pose: Pose = { x: V.x, z: V.z, d: V.r * 2, pitch: top ? 1.553 : camps ? .74 : .92, yaw: top ? 0 : s ? -.2 : -.35 }, sp = Math.sin(pose.pitch), cp = Math.cos(pose.pitch);
@@ -361,7 +364,8 @@ void main(){vec3 p=a,q=b;vec2 c=(p.xz+q.xz)*.5;float w=mix(max(wave(c),rest*.55)
     this.raf = requestAnimationFrame(this.tick);
     if (this.pace.skip(now)) return;
     const dt = this.pace.step((now - (this.last || now)) / 1000); this.last = now;
-    if (this.seen && !this.paused && !document.hidden) this.frame(dt);
+    // The place editor covers the whole screen.
+    if (this.seen && !this.paused && !document.hidden && !document.querySelector('.pl-window')) this.frame(dt);
   };
   /** Stops the clock; frames are then drawn by calling frame(). */
   hold() { cancelAnimationFrame(this.raf); }
@@ -413,7 +417,7 @@ void main(){vec3 p=a,q=b;vec2 c=(p.xz+q.xz)*.5;float w=mix(max(wave(c),rest*.55)
     const { gl, cv } = this, W = Math.max(2, Math.round(this.w * this.sharp)), H = Math.max(2, Math.round(this.h * this.sharp)), w = Math.round(W * this.pace.scale), h = Math.round(H * this.pace.scale);
     if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
     const real = this.look === 'real', key = real ? 'real' : 'holo', sc = this.scene(this.sector), C = VIEW[this.sector], haze = Math.max(700, Math.min(5200, span * 1.15)), nearOn = span < 1100;
-    const on = new Float32Array(40); on[0] = this.camp < 0 && this.country < 0 ? 1 : 0; CAMPS.forEach((_, i) => { on[i + 1] = this.chosen ? +this.chosen.has(i) : this.camp >= 0 ? +(i === this.camp) : this.country >= 0 ? +COUNTRIES[this.country].camps.includes(i) : 1; });
+    const on = new Float32Array(MOST); on[0] = this.camp < 0 && this.country < 0 ? 1 : 0; CAMPS.slice(0, MOST - 1).forEach((_, i) => { on[i + 1] = this.chosen ? +this.chosen.has(i) : this.camp >= 0 ? +(i === this.camp) : this.country >= 0 ? +COUNTRIES[this.country].camps.includes(i) : 1; });
     const e = Math.max(0, this.boot) / BOOT, reach = this.boot >= BOOT ? 9e4 : this.boot < 0 ? 0 : C.r * (.03 + e * e * 2.4), soft = this.calm % EVERY, pulse = this.opt.still || soft > RUN || this.calm < EVERY ? 9e4 : C.r * (.03 + (soft / RUN) ** 1.6 * 2.2);
     let SM: Mat = this.shadow.vp; const sun = (() => { const l = Math.hypot(...SUN); return SUN.map((v) => v / l) as V3; })();
     const show = (b: Batch) => b.count > 0 && (b.kind === 'near' ? nearOn : b.kind === 'far' ? !nearOn : b.kind === 'kit' ? this.kit && b.camp === this.camp && span < 900 : true);
@@ -452,7 +456,7 @@ void main(){vec3 p=a,q=b;vec2 c=(p.xz+q.xz)*.5;float w=mix(max(wave(c),rest*.55)
     if (real) { ground(); const t = Math.tan(fov / 2), a = this.w / this.h, u = use(this.sky); gl.uniform3f(u('fx'), V[0] * t * a, V[4] * t * a, V[8] * t * a); gl.uniform3f(u('fy'), V[1] * t, V[5] * t, V[9] * t); const s = this.shift * t * a; gl.uniform3f(u('fz'), -V[2] - V[0] * s, -V[6] - V[4] * s, -V[10] - V[8] * s); gl.bindVertexArray(this.none); gl.drawArrays(gl.TRIANGLES, 0, 3); }
     if (!real) this.glow.edges(this.near, FAR);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.depthMask(false);
-    const l = use(this.line); gl.uniform1f(l('real'), real ? 1 : 0); gl.uniform2f(l('px'), w / 2, h / 2); gl.uniform3fv(l('tints'), TINTS); sc.lines.draw();
+    const l = use(this.line); gl.uniform1f(l('real'), real ? 1 : 0); gl.uniform2f(l('px'), w / 2, h / 2); gl.uniform3fv(l('tints'), this.tints); sc.lines.draw();
     if (!real) for (const [at, q] of [[reach, 1], [pulse, .55]]) if (at > 1 && at < C.r * 2.4) { const o = use(this.wall); gl.uniform1f(o('at'), at); gl.uniform1f(o('power'), q * (1 - at / (C.r * 2.4))); gl.uniform1f(o('y0'), this.sector ? 30 : 18); gl.bindVertexArray(this.none); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 322); }
     gl.depthMask(true); gl.disable(gl.BLEND);
     if (real) this.film.end(this.t); else this.glow.end(this.t, this.lamp, this.charge);

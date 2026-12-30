@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { stack } from '../given.mjs';
 import { call, signIn } from '../people.mjs';
-import { newRecord, openAs } from '../screen.mjs';
+import { addCamp, addRegion, corners, degrees, leaveEditor, newRecord, openAs } from '../screen.mjs';
 import { verifyCreated } from '../verify.mjs';
 
 const { api, web, sql, main, other } = stack, { gpm, junior, admin, arafat } = main;
@@ -51,9 +51,9 @@ test('a Sector GM: stored, shown once, and able to sign in with the first passwo
 test('a Supervisor, a Camp Manager and an Amir, each on the right place', async () => {
   // Places that no other file makes, added on the screen so that the form can offer them.
   await button('Back').click();
-  await button('New region').click(); await fill({ Name: 'Ghana', 'Country code': 'GH' }); await button('Mina').click(); await send(); await toast('Ghana added');
-  await button('Camps').click(); await button('New camp').click(); await fill({ 'Camp number': '6/31' }); await send(); await toast('Camp 6/31 added');
-  await button('Tents').click(); await button('New tent').click(); await send(); await toast('Tent 001 added');
+  await button('New region').click(); await addRegion(ui.page, { sector: 'Mina', name: 'Ghana', code: 'GH', at: degrees('Mina', -220, -90) }); await toast('Ghana added');
+  await button('Camps').click(); await button('New camp').click(); await addCamp(ui.page, { region: 'Ghana', name: '6/31', ring: corners('Mina', -230, -100, -200, -70) }); await toast('Camp 6/31 added');
+  await button('Tents').click(); await button('New tent').click(); await send(); await leaveEditor(ui.page); await toast('Tent 001 added');
   const id = async (table, where) => sql(`SELECT id FROM ${table} WHERE ${where}`);
   places = { region: await id('regions', `name = 'Ghana'`), camp: await id('camps', `name = '6/31'`) }; places.tent = await id('tents', `camp_id = '${places.camp}'`);
   await button('Back').click();
