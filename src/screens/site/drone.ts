@@ -5,7 +5,7 @@
  * Every shot is one single movement at an even speed, either along a straight line or round a point. Nothing in it follows
  * the bumps of the ground, leans or shakes.
  */
-import { CAMPS, COUNTRIES, TENTS, areaWorld, shorts } from './data';
+import { CAMPS, COUNTRIES, PARCELS, TENTS, areaWorld, onTents, shorts } from './data';
 import type { V3 } from './gl';
 import { gateOf, type Pose } from './field';
 import { floorOf } from './land';
@@ -27,18 +27,19 @@ const glide = (k: number) => mix(k, (k < RAMP ? RAMP * area(k / RAMP) : k > 1 - 
 /** How far the drone turns round the whole map. */
 export const TURNED = .3;
 const memo = new Map<string, unknown>();
+onTents(() => memo.clear());
 /** Searches over the whole map are made once for each choice. */
 const once = <T,>(key: string, make: () => T): T => { if (!memo.has(key)) memo.set(key, make()); return memo.get(key) as T; };
 
-/** Middle of a camp in a sector. */
-export const middle = (camp: number, sector: number): P2 => { let a = 0, x = 0, z = 0; TENTS.forEach((t) => { if (t.camp === camp && t.sector === sector) { a++; x += t.x; z += t.z; } }); return [x / a, z / a]; };
+/** Middle of a camp in a sector: that of its tents, or of its ground while it has none. */
+export const middle = (camp: number, sector: number): P2 => { let a = 0, x = 0, z = 0; TENTS.forEach((t) => { if (t.camp === camp && t.sector === sector && !t.loose) { a++; x += t.x; z += t.z; } }); if (!a) PARCELS.forEach((p) => { if (p.camp === camp && p.sector === sector) p.ring.forEach((q) => { a++; x += q[0]; z += q[1]; }); }); return [x / a, z / a]; };
 
 /** Whether a shot stays clear of the ground and of every tent and building. */
 function clear(sector: number, H: Ground, s: Shot): boolean {
   const eyes = Array.from({ length: 61 }, (_, i) => s.at(i / 60).eye), xs = eyes.map((e) => e[0]), zs = eyes.map((e) => e[2]), [x0, x1, z0, z1] = [Math.min(...xs) - 25, Math.max(...xs) + 25, Math.min(...zs) - 25, Math.max(...zs) + 25];
   if (eyes.some(([x, y, z]) => y < H(x, z) + 1.6)) return false;
   const inTent = TENTS.some((t, i) => {
-    if (t.sector !== sector || t.x < x0 || t.x > x1 || t.z < z0 || t.z > z1) return false;
+    if (t.sector !== sector || t.loose || t.x < x0 || t.x > x1 || t.z < z0 || t.z > z1) return false;
     const c = Math.cos(t.rot), q = Math.sin(t.rot), y = floorOf(i) + (t.tpl ? topOf(t.tpl) : 4.5) + 1.5;
     return eyes.some(([x, h, z]) => h < y && Math.abs((x - t.x) * c + (z - t.z) * q) < t.w / 2 + .8 && Math.abs((z - t.z) * c - (x - t.x) * q) < t.l / 2 + .8);
   });
@@ -72,7 +73,7 @@ const roads = (sector: number) => once(`roads${sector}`, () => areaWorld(sector)
 const middleOf = ([a, b]: [P2, P2]): P2 => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
 /** The best straight stretches of road between the tents of the camps, the best first. */
 function streets(sector: number, camps: readonly number[], length: number): [P2, P2][] {
-  const found: { score: number; line: [P2, P2] }[] = [], tents = TENTS.filter((t) => t.sector === sector && camps.includes(t.camp));
+  const found: { score: number; line: [P2, P2] }[] = [], tents = TENTS.filter((t) => t.sector === sector && !t.loose && camps.includes(t.camp));
   const mids = camps.map((c) => middle(c, sector));
   for (const even of roads(sector)) {
     const n = Math.round(length / 10);
@@ -92,7 +93,7 @@ function streets(sector: number, camps: readonly number[], length: number): [P2,
 }
 /** Lanes inside the camps, with tents close on both sides: where they start and where they end. */
 function lanes(sector: number, camps: readonly number[], length: number, fits: (line: [P2, P2]) => boolean): [P2, P2][] {
-  const all = TENTS.filter((t) => t.sector === sector && camps.includes(t.camp)), every = Math.max(1, Math.round(all.length / 160)), found: { score: number; line: [P2, P2] }[] = [];
+  const all = TENTS.filter((t) => t.sector === sector && !t.loose && camps.includes(t.camp)), every = Math.max(1, Math.round(all.length / 160)), found: { score: number; line: [P2, P2] }[] = [];
   for (let i = 0; i < all.length; i += every) for (const turn of [0, 1, 2, 3]) for (const gap of [2.8, 1.9]) {
     const t = all[i], a = t.rot + turn * Math.PI / 2, f = [Math.cos(a), Math.sin(a)], n = [-f[1], f[0]], [out, back] = turn % 2 ? [t.w / 2, t.l / 2] : [t.l / 2, t.w / 2], from: P2 = [t.x + n[0] * (out + gap) - f[0] * back, t.z + n[1] * (out + gap) - f[1] * back], line: [P2, P2] = [from, [from[0] + f[0] * length, from[1] + f[1] * length]];
     let left = 0, right = 0;

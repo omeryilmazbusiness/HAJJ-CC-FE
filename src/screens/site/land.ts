@@ -1,5 +1,5 @@
 /** Height of the ground, from the survey grid of the sector. Metres above the lowest tent. */
-import { TENTS, areaWorld, shorts } from './data';
+import { TENTS, onTents, areaWorld, shorts } from './data';
 
 export interface Land { base: number; at: (x: number, z: number) => number; grid: { x: number; z: number; s: number; nx: number; nz: number; h: Float32Array } }
 const made: (Land | undefined)[] = [];
@@ -15,6 +15,7 @@ export function land(sector: number): Land {
   return (made[sector] = { base: d.base, at, grid: { ...d, h } });
 }
 let floors: Float32Array | null = null;
+onTents(() => { floors = null; });
 /** Height of the floor of a tent: level, and clear of the ground at its highest corner. */
 export function floorOf(i: number) {
   floors ??= Float32Array.from(TENTS, (t) => {

@@ -95,3 +95,13 @@ export async function changeTent(id: string, was: NewTent['use'], x: NewTent): P
 export const removeRegion = (id: string) => unlessGone(remove('/api/v1/regions/{id}', { id }));
 export const removeCamp = (id: string) => unlessGone(remove('/api/v1/camps/{id}', { id }));
 export const removeTent = (id: string) => unlessGone(remove('/api/v1/tents/{id}', { id }));
+
+/** Replaces the list of what stands in a tent. */
+export const setItems = (id: string, items: Record<string, number>) => update('/api/v1/tents/{id}/items', { items }, { id });
+/** Who holds which part of the tent, and how far the handover is. Everything else of the tent stays as it is. */
+export type Parts = NonNullable<Tent['components']>;
+export async function setParts(id: string, components: Parts): Promise<void> {
+  const { id: _i, sector_id: _s, region_id: _r, camp_id: _p, code: _c, in_scope: _o, created_at: _a, updated_at: _u, components: _was, ...rest } = await read('/api/v1/tents/{id}', undefined, { id });
+  // What the tent does not say comes back as null, and is left out of what is sent.
+  await update('/api/v1/tents/{id}', { ...Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== null)), components } as Tent, { id });
+}

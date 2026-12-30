@@ -1,5 +1,5 @@
 /** The welcome film: 35 seconds, worked out from the clock alone, so that every moment can be drawn again. */
-import { CAMPS, COUNTRIES, TENTS } from '../screens/site/data';
+import { CAMPS, CATALOGUE, COUNTRIES } from '../screens/site/data';
 import { shots, type DroneView, type Shot } from '../screens/site/drone';
 import { BOOT, VIEW, type Pose } from '../screens/site/field';
 import type { V3 } from '../screens/site/gl';
@@ -9,7 +9,7 @@ import { NOTHING, onGlobe, MAKKAH } from './orbit';
 
 /** Where each scene starts, in seconds. */
 export const CUT = { globe: 4.2, arafat: 12.2, mina: 17.8, roofs: 20.7, gate: 23.3, lane: 25.13, tent: 26.96, title: 28.8, end: 35 } as const;
-export const FACTS = { pilgrims: COUNTRIES.reduce((a, c) => a + c.pilgrims, 0), camps: CAMPS.length, arafat: TENTS.filter((t) => t.sector === 0 && t.camp >= 0).length, mina: TENTS.filter((t) => t.sector === 1 && t.camp >= 0).length };
+export const FACTS = { pilgrims: COUNTRIES.reduce((a, c) => a + c.pilgrims, 0), camps: CAMPS.length, arafat: CATALOGUE.filter((t) => t.sector === 0 && t.camp >= 0).length, mina: CATALOGUE.filter((t) => t.sector === 1 && t.camp >= 0).length };
 
 const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 export const mix = (a: number, b: number, k: number) => a + (b - a) * k;
@@ -28,7 +28,7 @@ export function reel(sector: number): Record<string, Shot> {
   return (reels[sector] ??= Object.fromEntries(shots(sector, [], 0, -1, -1, land(sector).at, whole).map((s) => [s.name, s])));
 }
 /** The tent of the film: a full pilgrim tent in Mina. */
-export const HERO = TENTS.findIndex((t) => t.sector === 1 && t.kind === 'pilgrim' && !!t.tpl && t.pilgrims > 0);
+export const HERO = CATALOGUE.findIndex((t) => t.sector === 1 && t.kind === 'pilgrim' && !!t.tpl && t.pilgrims > 0);
 
 export interface Hud { /** Heading in degrees and height in metres, while a drone is flying. */ yaw: number; alt: number; on: number }
 const hud = (v: DroneView, sector: number, on: number): Hud => ({ yaw: ((Math.atan2(v.look[0] - v.eye[0], -(v.look[2] - v.eye[2])) * 180) / Math.PI + 360) % 360, alt: v.eye[1] - land(sector).at(v.eye[0], v.eye[2]), on });

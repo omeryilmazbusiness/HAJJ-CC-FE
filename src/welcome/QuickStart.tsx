@@ -15,7 +15,7 @@ import { createUser, removeUser, type RoleKey } from '../api/users';
 import { refresh as refreshFirms, useFirms } from '../screens/contractor/firms';
 import { FirmLogo } from '../screens/contractor/logos';
 import { CTR, GROUPS } from '../screens/contractor/roster';
-import { CAMPS, COUNTRIES, TENTS, countryOf, type Words } from '../screens/site/data';
+import { CAMPS, CATALOGUE, COUNTRIES, TENTS, countryOf, type Words } from '../screens/site/data';
 import { middle } from '../screens/site/drone';
 import { VIEW, type SiteMap } from '../screens/site/field';
 import { PART } from '../screens/site/tents';
@@ -40,12 +40,12 @@ export const STEPS: { id: string; name: Text; must: boolean }[] = [
 ];
 const PRIO: { k: string; n: Text; c: string }[] = [{ k: 'Critical', n: ['Critical', 'حرجة'], c: '#FB7185' }, { k: 'High', n: ['High', 'عالية'], c: '#F59E0B' }, { k: 'Medium', n: ['Medium', 'متوسطة'], c: '#7DD3FC' }, { k: 'Low', n: ['Low', 'منخفضة'], c: '#A9BBCD' }];
 const HOURS = [2, 6, 24, 48, 72];
-const KITCHEN = TENTS.findIndex((t) => t.kind === 'kitchen' && !!t.tpl);
+const KITCHEN = CATALOGUE.findIndex((t) => t.kind === 'kitchen' && !!t.tpl);
 /** What each group of contractors delivers, shown on a tent: the tent and the thing in it. */
-const DELIVERS: { tent: number; part: string; c: string }[] = [{ tent: HERO, part: TENTS[HERO].eq.ac_split_24000btu ? 'ac_split_24000btu' : 'ac', c: '#38BDF8' }, { tent: HERO, part: TENTS[HERO].eq.bunk_beds ? 'bunk_beds' : 'sofa_beds', c: '#A78BFA' }, { tent: KITCHEN, part: 'cook', c: '#FBBF24' }, { tent: HERO, part: 'fire_extinguishers', c: '#34D399' }];
+const DELIVERS: { tent: number; part: string; c: string }[] = [{ tent: HERO, part: CATALOGUE[HERO].eq.ac_split_24000btu ? 'ac_split_24000btu' : 'ac', c: '#38BDF8' }, { tent: HERO, part: CATALOGUE[HERO].eq.bunk_beds ? 'bunk_beds' : 'sofa_beds', c: '#A78BFA' }, { tent: KITCHEN, part: 'cook', c: '#FBBF24' }, { tent: HERO, part: 'fire_extinguishers', c: '#34D399' }];
 const linear = (hex: string) => [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 255) ** 2.2);
 /** The tent on which a response time is explained. */
-const ALARM = TENTS.findIndex((t) => t.sector === 1 && t.number === 23 && t.camp >= 0 && CAMPS[t.camp].code === '10/62');
+const ALARM = CATALOGUE.findIndex((t) => t.sector === 1 && t.number === 23 && t.camp >= 0 && CAMPS[t.camp].code === '10/62');
 
 function Line({ id, label, err, ok, children }: { id?: string; label: string; err?: string; ok?: boolean; children: ReactNode }) {
   return <><div className="qs-line">{id ? <label htmlFor={id}>{label}</label> : <span className="lb">{label}</span>}{children}{ok && <GpmIcon name="check" size={22} className="ok" />}</div>{err && <p className="qs-err" role="alert">{err}</p>}</>;

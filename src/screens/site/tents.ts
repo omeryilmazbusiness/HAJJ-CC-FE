@@ -75,9 +75,12 @@ export function farTent(w: number, l: number, wall: number, top: number, peak: b
 /** Something that carries its name in the detail view: where the label points. */
 export interface Model { mesh: Float32Array; anchors: Map<string, P3>; /** How many of each were built. */ built: Map<string, number>; panels: P3[] }
 
+const MOST: Record<string, number> = { sockets_220v_usb: 200, led_panels_600: 60, smoke_detectors: 24, fire_extinguishers: 12, bins_50l: 12, bins_10l: 40, screen_65in: 4 };
 /** One tent with everything in it. */
 export function fullTent(tent: Tent): Model {
-  const t = tent.tpl!, eq = tent.eq, m = new Mesh(), W = t.w / 2, L = t.l / 2, H = t.wall_h, top = topOf(t), peak = !t.ridge_h, roof = roofAt(t.w, t.l, H, top, peak), mina = t.id[0] === 'M';
+  // A person can enter any number; the model draws as many as fit.
+  const eq: Record<string, number> = Object.fromEntries(Object.entries(tent.eq).map(([k, v]) => [k, Math.min(v, MOST[k] ?? v)]));
+  const t = tent.tpl!, m = new Mesh(), W = t.w / 2, L = t.l / 2, H = t.wall_h, top = topOf(t), peak = !t.ridge_h, roof = roofAt(t.w, t.l, H, top, peak), mina = t.id[0] === 'M';
   const anchors = new Map<string, P3>(), built = new Map<string, number>();
   const count = (key: string, n: number, at: P3) => { built.set(key, (built.get(key) ?? 0) + n); if (!anchors.has(key)) anchors.set(key, at); };
   // Plan position to model position.
@@ -222,8 +225,8 @@ export function fullTent(tent: Tent): Model {
   // Without a plan position a unit goes to the first place along the walls that is free.
   for (const [x, y, w, l] of free) { if (need(acKey) <= 0) break; if (!items.some((i) => i[0] !== 'prayer_rows' && !(mina && !['ac', 'fridge', 'shelf', 'mihrab'].includes(i[0])) && x < i[1] + i[3] - .07 && x + w > i[1] + .07 && y < i[2] + i[4] - .07 && y + l > i[2] + .07)) cooling(acKey, X(x), Z(y), w, l); }
   if (eq.shoe_shelf_pairs) { if (!items.some((i) => i[0] === 'shoes')) ds.forEach((d) => { const s = d.side === 's' ? -1 : 1, x = X(d.from) - .16, z = s > 0 ? -L + .12 : L - 1.32; rack(x, z, .13, 1.2); rack(X(d.to) + .03, z, .13, 1.2); anchors.set('shoe_shelf_pairs', [x, 1.4, z + .6]); }); built.set('shoe_shelf_pairs', eq.shoe_shelf_pairs); }
-  if (eq.sockets_220v_usb) { const n = eq.sockets_220v_usb; for (let k = 0; k < n; k++) { const h = heads[k % heads.length], up = k >= heads.length, y = t.sleeping === 'bunk' ? (up ? 1.62 : .72) : .3 + (up ? .12 : 0); const j = n < heads.length ? heads[Math.floor((k * heads.length) / n)] : h; m.use(MAT.white, PART.sockets_220v_usb).box(j[0] - .06 + (up && t.sleeping !== 'bunk' ? .1 : 0), y, j[2] - .012, .12, .08, .024, true); m.use(MAT.dark).box(j[0] - .03, y + .025, j[2] - .016, .06, .03, .032); count('sockets_220v_usb', 1, [j[0], y, j[2]]); } }
-  const led = eq.led_panels_600 ?? 0, rows = 2, cols = led / rows, panels: P3[] = [];
+  if (eq.sockets_220v_usb && heads.length) { const n = eq.sockets_220v_usb; for (let k = 0; k < n; k++) { const h = heads[k % heads.length], up = k >= heads.length, y = t.sleeping === 'bunk' ? (up ? 1.62 : .72) : .3 + (up ? .12 : 0); const j = n < heads.length ? heads[Math.floor((k * heads.length) / n)] : h; m.use(MAT.white, PART.sockets_220v_usb).box(j[0] - .06 + (up && t.sleeping !== 'bunk' ? .1 : 0), y, j[2] - .012, .12, .08, .024, true); m.use(MAT.dark).box(j[0] - .03, y + .025, j[2] - .016, .06, .03, .032); count('sockets_220v_usb', 1, [j[0], y, j[2]]); } }
+  const led = eq.led_panels_600 ?? 0, rows = 2, cols = Math.ceil(led / rows), panels: P3[] = [];
   for (let a = 0; a < cols; a++) for (let b = 0; b < rows; b++) {
     const x = -W + (a + .5) * t.w / cols, z = (b ? 1 : -1) * L / 2, y = H - .12, r = roof(x, z);
     m.use(MAT.white, PART.led_panels_600).box(x - .31, y + .01, z - .31, .62, .04, .62); m.use(MAT.lamp).quad([x - .29, y, z - .29], [x + .29, y, z - .29], [x + .29, y, z + .29], [x - .29, y, z + .29], [0, -1, 0]);

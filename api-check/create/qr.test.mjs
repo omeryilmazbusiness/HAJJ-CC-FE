@@ -18,6 +18,9 @@ before(async () => {
   const camp = (await call(api, 'GET', '/api/v1/camps?limit=200', as(gpm))).body.items.find((c) => c.number === 2156 && c.name === '21/56');
   const row = (number) => ({ number, name: `0${number}`, audience: 'private', category: 'pilgrim_accommodation', service_class: 'standard', quality_grade: 'B', status: 'planned' });
   assert.equal((await post(`camps/${camp.id}/tents/import`, { tents: [row(12), row(34), row(35), { ...row(900), name: '900' }] })).status, 201);
+  // What stands in them, as in the catalogue.
+  const items = { ac_package_60000btu: 5, sockets_220v_usb: 14, led_panels_600: 20, smoke_detectors: 4, fire_extinguishers: 2, mosquito_traps: 1, screen_65in: 1, speakers: 2, water_dispenser: 1, electric_fans: 1, sofa_beds: 72 };
+  assert.equal((await call(api, 'PUT', `/api/v1/camps/${camp.id}/tents/items`, { ...as(gpm), body: { tents: [12, 34, 35, 900].map((number) => ({ number, items })) } })).status, 200);
   tent = (await call(api, 'GET', `/api/v1/tents?camp_id=${camp.id}`, as(gpm))).body.items.find((t) => t.number === 12).id;
   ui = await openAs(web, gpm);
   await ui.page.locator('.gh-nav').getByRole('link', { name: 'QR codes' }).click();

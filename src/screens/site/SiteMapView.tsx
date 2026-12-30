@@ -32,7 +32,7 @@ export function useSiteView(issues: IssueMap, sector: number, start: { country?:
   /** The tent that the drone is filming, or -1. */
   const [filmed, setFilmed] = useState(-1);
   /** Tents with an open issue in the sector, and those in the country or camp in view. */
-  const contacts = useMemo(() => [...issues.keys()].filter((t) => TENTS[t].sector === sector), [issues, sector]);
+  const contacts = useMemo(() => [...issues.keys()].filter((t) => TENTS[t].sector === sector && !TENTS[t].loose), [issues, sector]);
   const tour = useMemo(() => contacts.filter((t) => (camp >= 0 ? TENTS[t].camp === camp : country < 0 || countryOf(TENTS[t].camp) === country)), [contacts, camp, country]);
   const spot = mode === 'auto' ? filmed : mode === 'target' ? (tour.includes(target) ? target : tour[0] ?? -1) : -1;
   return {

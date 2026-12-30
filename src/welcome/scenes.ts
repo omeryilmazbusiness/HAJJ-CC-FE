@@ -1,6 +1,6 @@
 /** The three pictures behind the welcome: space, the camp map and one tent. Only the one in view is drawn. */
 import { VIEW, SiteMap, type Pose } from '../screens/site/field';
-import { CAMPS, COUNTRIES, TENTS, type Tent } from '../screens/site/data';
+import { CAMPS, CATALOGUE, COUNTRIES, TENTS, type Tent } from '../screens/site/data';
 import { TentScene } from '../screens/site/inside';
 import { Orbit, NOTHING, onGlobe, type Cam, type Look3 } from './orbit';
 import { STRIKE, END } from './core';
@@ -91,5 +91,5 @@ export class Scenes {
   }
   destroy() { this.orbit.destroy(); this.map.destroy(); this.tent.destroy(); }
 }
-export const countriesIn = (sector: number) => COUNTRIES.map((c) => c.camps.filter((i) => CAMPS[i] && TENTS.some((t) => t.camp === i && t.sector === sector)));
+export const countriesIn = (sector: number) => COUNTRIES.map((c) => c.camps.filter((i) => CAMPS[i] && CATALOGUE.some((t) => t.camp === i && t.sector === sector)));
 export { VIEW };

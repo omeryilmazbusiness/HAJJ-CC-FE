@@ -11,7 +11,7 @@ import { partFor, useCampParts } from '../site/contractors';
 import { words, type Text, type Words } from '../site/data';
 import { explain } from '../../api/problems';
 import { createCodes, linksOf, readCodes } from '../../api/qr';
-import { readPlaces } from '../../api/world';
+import { readSite } from '../../api/world';
 import { RadarLoader } from '../../components/RadarLoader';
 import { COUNT, build, CRITICAL, KINDS, PLACES, ROOTS, childrenOf, codeOf, criticalMissing, endOf, isCritical, kindOf, lineOf, made, madeOn, nameOf, noteOf, numberOf, parentOf, pathOf, tentAt, totals, within, type Only, type Totals } from './data';
 import { SIZE, qrPath } from './encode';
@@ -289,7 +289,7 @@ export function QrScreen(shell: ShellProps) {
   useEffect(() => {
     let on = true;
     setState('loading');
-    Promise.all([readPlaces(), readCodes()]).then(([places, codes]) => { if (on) { links.clear(); build(places, codes); setState(COUNT ? 'ready' : ['There are no places yet. Add a region, a camp and a tent in the control panel first.', 'لا توجد أماكن بعد. أضف منطقة ومخيمًا وخيمة في لوحة التحكم أولًا.']); } })
+    Promise.all([readSite(), readCodes()]).then(([places, codes]) => { if (on) { links.clear(); build(places, codes); setState(COUNT ? 'ready' : ['There are no places yet. Add a region, a camp and a tent in the control panel first.', 'لا توجد أماكن بعد. أضف منطقة ومخيمًا وخيمة في لوحة التحكم أولًا.']); } })
       .catch((e) => { if (on) setState(explain(e, ['The data did not load. Try again.', 'لم يتم تحميل البيانات. حاول مرة أخرى.']) as Text); });
     return () => { on = false; };
   }, [turn]);

@@ -1,12 +1,14 @@
 /** The light of the AI over the camp map: a core that gathers power, strikes and then stays linked to every camp. */
 import { middle } from '../screens/site/drone';
-import { TENTS, CAMPS } from '../screens/site/data';
+import { CAMPS, CATALOGUE } from '../screens/site/data';
 import { VIEW, type SiteMap } from '../screens/site/field';
 
 /** Seconds from the key to the strike, and to the end of the flight. */
 export const STRIKE = 1.25, END = 6.4;
 const clamp = (x: number) => Math.max(0, Math.min(1, x)), ease = (x: number) => { const k = clamp(x); return k * k * (3 - 2 * k); };
-const ends = VIEW.map((_, s) => CAMPS.map((_, i) => i).filter((c) => TENTS.some((t) => t.camp === c && t.sector === s)).map((c) => middle(c, s)));
+let known: [number, number][][] | undefined;
+/** The middles of the camps. Asked for while the welcome is open, when the maps show the catalogue. */
+const ends = () => (known ??= VIEW.map((_, s) => CAMPS.map((_, i) => i).filter((c) => CATALOGUE.some((t) => t.camp === c && t.sector === s)).map((c) => middle(c, s))));
 
 export class Core {
   private g: CanvasRenderingContext2D;
@@ -20,7 +22,7 @@ export class Core {
     const u = t - STRIKE, size = Math.max(26, Math.min(150, Math.hypot(side[0] - c[0], side[1] - c[1]))), before = clamp(t / STRIKE), after = clamp(u / .35), beat = still ? 0 : Math.exp(-((t % 2.4) * 2.2)) * .25, hot = u < 0 ? before * before * .8 : .62 + 1.5 * Math.exp(-u * 2.1) + beat + kick;
     const glow = (x: number, y: number, r: number, a: number, rgb: string) => { const f = g.createRadialGradient(x, y, 0, x, y, r); f.addColorStop(0, `rgba(${rgb},${Math.min(1, a)})`); f.addColorStop(.35, `rgba(${rgb},${Math.min(1, a) * .28})`); f.addColorStop(1, `rgba(${rgb},0)`); g.fillStyle = f; g.fillRect(x - r, y - r, r * 2, r * 2); };
     // The links: light runs in from the camps before the strike and out to them afterwards.
-    ends[m.sector].forEach(([x, z], i) => {
+    ends()[m.sector].forEach(([x, z], i) => {
       const far = Math.hypot(x - C.x, z - C.z) / R, grown = u < 0 ? 0 : ease((u - far * .9) / .8), y1 = m.ground(x, z) + 4, spot = (k: number) => m.project(C.x + (x - C.x) * k, high + (y1 - high) * k + Math.sin(k * Math.PI) * R * (.05 + far * .1), C.z + (z - C.z) * k), wide = still ? 0 : .55 + .45 * Math.sin(t * 1.7 + i * 2.4);
       if (u < 0) { for (let q = 0; q < 3; q++) { const k = 1 - ease(before * 1.5 - q * .17 - (i % 5) * .05), p = spot(k); if (p && k > 0 && k < 1) glow(p[0], p[1], 14, .9, '150,220,255'); } return; }
       if (grown <= 0) return; g.beginPath(); let on = false; for (let j = 0; j <= 14; j++) { const p = spot(j / 14 * grown); if (!p) { on = false; continue; } if (on) g.lineTo(p[0], p[1]); else g.moveTo(p[0], p[1]); on = true; }

@@ -1,5 +1,6 @@
 /** The contractors: who they are, where they work, and their contracts and papers. */
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
+import { PART_NAME } from '../site/contractors';
 import './contractor.css';
 import { Stage } from '../../dc/Stage';
 import type { ShellProps } from '../../dc/types';
@@ -18,10 +19,6 @@ type Text = readonly [string, string];
 type Locale = ReturnType<typeof makeLocale>;
 const CYAN = '#38BDF8', AMBER = '#F59E0B', ROSE = '#FB7185', GREEN = '#34D399', GRAY = '#94A3B8';
 const DAY = 86_400_000, SOON = 30;
-const PART: Record<string, Text> = {
-  tent_structure_and_insulation: ['Tent structure', 'هيكل الخيمة'], hvac: ['Cooling', 'التبريد'], electrical_and_lighting: ['Electricity and lighting', 'الكهرباء والإضاءة'], water_and_sanitation: ['Water and sanitation', 'المياه والصرف الصحي'],
-  cleaning_and_catering_support: ['Cleaning and catering', 'النظافة والتموين'], furniture_and_fitout: ['Furniture', 'الأثاث والتجهيز'], fire_and_safety: ['Fire safety', 'السلامة من الحريق'], other: ['Other work', 'أعمال أخرى'],
-};
 const PAPER: Record<Details['papers'][number]['kind'], Text> = {
   commercial_registration: ['Commercial registration', 'السجل التجاري'], insurance: ['Insurance', 'التأمين'], license: ['Licence', 'الترخيص'], contract_pdf: ['Contract', 'العقد'], safety_cert: ['Safety certificate', 'شهادة السلامة'], other: ['Other paper', 'مستند آخر'],
 };
@@ -95,7 +92,7 @@ function overview(w: Words, d: Details, issues: readonly Issue[]): List[] {
         pop: { kind: W('Camp', 'مخيم'), col: AMBER, title, state, facts: [{ name: W('Sector', 'القطاع'), value: c.sector }, { name: W('Region', 'المنطقة'), value: c.region }, { name: W('Tents', 'الخيام'), value: n(c.tents) }, { name: W('Handed over', 'تم التسليم'), value: `${n(c.approved)} / ${n(c.parts)}` }] } };
     }) },
     { t: W('Work', 'الأعمال'), c: CYAN, rows: d.parts.map((p) => {
-      const all = p.pending + p.in_progress + p.approved + p.rejected, state = share(p.approved, all), title = w.T(PART[p.component] ?? [p.component, p.component]);
+      const all = p.pending + p.in_progress + p.approved + p.rejected, state = share(p.approved, all), title = w.T(PART_NAME[p.component] ?? [p.component, p.component]);
       return { key: p.component, title, state, end: `${n(all)} ${W(all === 1 ? 'tent' : 'tents', 'خيمة')}`,
         pop: { kind: W('Work', 'الأعمال'), col: CYAN, title, state, facts: [{ name: W('Not started', 'لم يبدأ'), value: n(p.pending) }, { name: W('In progress', 'قيد التنفيذ'), value: n(p.in_progress) }, { name: W('Handed over', 'تم التسليم'), value: n(p.approved) }, { name: W('Sent back', 'أُعيدت'), value: n(p.rejected) }] } };
     }) },

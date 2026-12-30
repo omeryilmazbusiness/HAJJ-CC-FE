@@ -24,7 +24,7 @@ export interface ContractorFaults {
   critical: number;
 }
 
-export const faultsOf = (issues: IssueMap, now: number, /** Hours in which an issue has to be solved. */ hours: Record<string, number>): Fault[] => [...issues].flatMap(([tent, first]) => allOf(first).map((issue) => (
+export const faultsOf = (issues: IssueMap, now: number, /** Hours in which an issue has to be solved. */ hours: Record<string, number>): Fault[] => [...issues].filter(([tent]) => TENTS[tent].camp >= 0 && !TENTS[tent].loose).flatMap(([tent, first]) => allOf(first).map((issue) => (
   { tent, camp: TENTS[tent].camp, issue, elapsed: Math.max(0, Math.floor((now - issue.reported) / MINUTE)), limit: hours[LIMIT[issue.priority]] * 60 })));
 
 /** Contractors with open faults, the most faults first, then the most critical ones. */

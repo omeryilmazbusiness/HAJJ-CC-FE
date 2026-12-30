@@ -1,6 +1,6 @@
 /**
  * npm run samples:load: what the screens show as sample data, added to a backend where it is missing: contractors with their
- * agreements and papers, tents and people; with --work also announcements. The data comes from the modules of the screens
+ * agreements and papers, tents with what stands in them, and people; with --work also announcements. The data comes from the modules of the screens
  * themselves. The regions and camps have to be there first (places:load). Nothing that exists is changed or removed, and
  * every record made is written to a list as it is made, so that they can be told apart later.
  *
@@ -36,7 +36,7 @@ async function screens() {
     const site = await load('screens/site/data.ts'), { firmsOf } = await vite.ssrLoadModule('/api-check/firms/trade.ts'), { CTR, GROUPS } = await load('screens/contractor/roster.ts');
     const { buildCompany } = await vite.ssrLoadModule('/api-check/firms/company.ts'), { toPdf } = await vite.ssrLoadModule('/api-check/firms/pdf.ts'), { SAMPLES } = await load('shell/control/data.ts');
     return {
-      tents: site.TENTS.filter((t) => t.camp >= 0).map((t) => ({ ...t, code: site.CAMPS[t.camp].code, grade: 'ABC'[site.CAMPS[t.camp].class - 1], eq: Object.fromEntries(site.rowsOf(t).map((r) => [r.key, r.count])), firms: firmsOf(site.rowsOf(t).map((r) => r.key)).map((f) => f.k) })),
+      tents: site.TENTS.filter((t) => t.camp >= 0).map((t) => ({ ...t, code: site.CAMPS[t.camp].code, grade: 'ABC'[site.CAMPS[t.camp].class - 1], eq: Object.fromEntries(site.rowsOf(t).map((r) => [r.key, r.count])), dispensers: DISPENSERS[t.kind] ?? 0, firms: firmsOf(site.rowsOf(t).map((r) => r.key)).map((f) => f.k) })),
       contractors: await Promise.all(CTR.map(async (c, i) => {
         const group = GROUPS[c.g][0], { docs, company } = buildCompany(c, i, { grp: group, ar: false, T: (en) => en, N: (x) => x[0], D: String });
         return { ...c, group, about: company.about, services: company.services, facts: Object.fromEntries(company.facts), papers: await Promise.all(Object.values(docs).map(async (d) => ({ ...d.model, id: d.id, pdf: Buffer.from(await toPdf(d.model).arrayBuffer()) }))) };
@@ -46,6 +46,8 @@ async function screens() {
   } finally { await vite.close(); }
 }
 
+/** Water dispensers in one tent of each kind. ASSUMED: the catalogue knows none. The QR codes that exist were made with these numbers. */
+const DISPENSERS = { pilgrim: 1, dining: 1, service: 1 };
 /** "31 Aug 2027" to "2027-08-31". */
 const isoDay = (text) => { const t = Date.parse(`${text} UTC`); return Number.isNaN(t) ? null : new Date(t).toISOString().slice(0, 10); };
 
@@ -157,6 +159,14 @@ export async function loadSamples(api, session, write, say = () => undefined, { 
     tentsIn.set(key, there);
     if (tentsIn.size % 10 === 0) say(`tents of ${tentsIn.size} camps`);
   }
+  /* what stands in them; a tent that has a list already is left alone */
+  const site = await ask('GET', 'tents/site'), stocked = new Set(site.tents.filter((t) => Object.keys(site.sets[t.set]).length).map((t) => t.id));
+  for (const [key, list] of groups) {
+    const camp = campOf(list[0].sector, list[0].code), ids = new Map(tentsIn.get(key).map((t) => [t.number, t.id])), bare = list.filter((t) => !stocked.has(ids.get(t.number))), n = (tally['lists of things'] ??= { there: 0, made: 0 });
+    n.there += list.length - bare.length; n.made += bare.length;
+    if (write && bare.length) await ask('PUT', `camps/${camp.id}/tents/items`, { tents: bare.map((t) => ({ number: t.number, items: { ...t.eq, ...(t.dispensers && { water_dispenser: t.dispensers }) } })) });
+  }
+  say('things in the tents');
   const tentOf = (s, code, number) => tentsIn.get(`${s}:${code}`)?.find((t) => t.number === number);
 
   /* people */

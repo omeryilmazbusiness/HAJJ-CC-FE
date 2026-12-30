@@ -1,6 +1,7 @@
 /**
- * The real camps of Hajj 2027 for the tent map: every value comes from catalogue.json (the camp and tent catalogue) or
- * world.json (terrain, roads and neighbours at the same coordinates).
+ * The real camps of Hajj 2027 for the tent map. The ground, the camps with their official figures and the plans of the tents come
+ * from catalogue.json and world.json (terrain, roads and neighbours at the same coordinates). The tents themselves and what
+ * stands in them come from the backend (live.ts); the catalogue only holds the ones that the opening film shows.
  */
 import type { Sector } from '../../dc/types';
 import { LINE, isOpen, type Issue } from '../qms/issues';
@@ -15,7 +16,9 @@ export interface Template { id: string; kind: Kind; w: number; l: number; wall_h
 export interface Area { tents_total: number; tents: Partial<Record<Kind, number>>; area_m2: number; tent_area_m2: number; open_area_m2: number; m2_per_pilgrim_tent: number; m2_per_pilgrim_parcel: number; capacity: number; placed: number; shortfall: number; equipment_totals: Record<string, number>; camp_level: Record<string, number>; corridor_rules: { shade_min_pct: number; mist_fan_max_spacing_m: number; ip55_outlet_max_spacing_m: number; led_max_spacing_m: number; grass_mm: number; wifi: boolean } }
 export interface Camp { camp_no: number; code: string; country: string; nationalities: { country: string; pilgrims: number }[]; pilgrims: number; official_capacity: number; class: number; square: string; transport: string; developer: string; handover_doc_found: { mina: boolean; arafat: boolean }; mina: Area; arafat: Area }
 export interface Parcel { id: string; camp: number; sector: number; area: number; L: number; S: number; ring: [number, number][]; holes: [number, number][][]; gate: { x: number; y: number; angle: number }; name: string }
-export interface Tent { id: string; sector: number; /** Index into CAMPS, or -1 for the parcel without an owner. */ camp: number; x: number; z: number; w: number; l: number; rot: number; kind: Kind; tpl: Template | null; pilgrims: number; eq: Record<string, number>; number: number }
+export interface Tent { id: string; sector: number; /** Index into CAMPS, or -1 for the parcel without an owner. */ camp: number; x: number; z: number; w: number; l: number; rot: number; kind: Kind; tpl: Template | null; pilgrims: number; eq: Record<string, number>; number: number;
+  /** Only for a tent of the backend. */ live?: { id: string; campId: string; /** As the camp is written there. */ camp: string; region: string; status: string };
+  /** It has no place on the map: added by hand, so nobody has surveyed it. */ loose?: boolean }
 
 export const SECTORS: readonly Sector[] = ['Arafat', 'Mina'];
 export const SECTOR_NAMES: readonly Text[] = [['Arafat', 'عرفات'], ['Mina', 'منى']];
@@ -27,8 +30,37 @@ export const TEMPLATES = CAT.TPL as unknown as Record<string, Template>;
 // The catalogue gives no roof for the Arafat toilet blocks; they get the ridge of the other Arafat tents.
 Object.values(TEMPLATES).forEach((t) => { if (t.id[0] === 'A') t.ridge_h ??= 4.5; });
 export const PARCELS: Parcel[] = (CAT.P as any[]).map((p) => ({ id: p.id, camp: campIndex.get(p.k) ?? -1, sector: p.r === 'mina' ? 1 : 0, area: p.a, L: p.L, S: p.S, ring: p.p, holes: p.h, gate: p.g, name: p.k }));
-export const TENTS: Tent[] = (CAT.T as any[]).map(([id, r, k, x, z, w, l, rot, kind, tpl, n, e]) => ({ id, sector: r === 'm' ? 1 : 0, camp: campIndex.get(k) ?? -1, x, z, w, l, rot, kind, tpl: tpl ? TEMPLATES[tpl] : null, pilgrims: n, eq: (CAT.E as any[])[e], number: +id.slice(-3) }));
-export const areaOf = (camp: number, sector: number) => CAMPS[camp][KEYS[sector]];
+export const CATALOGUE: readonly Tent[] = (CAT.T as any[]).map(([id, r, k, x, z, w, l, rot, kind, tpl, n, e]) => ({ id, sector: r === 'm' ? 1 : 0, camp: campIndex.get(k) ?? -1, x, z, w, l, rot, kind, tpl: tpl ? TEMPLATES[tpl] : null, pilgrims: n, eq: (CAT.E as any[])[e], number: +id.slice(-3) }));
+/** The tents that the maps show: those of the catalogue until live.ts has read the backend. Only live.ts changes it. */
+export let TENTS: Tent[] = [...CATALOGUE];
+const digitsOf = (code: string) => Number(code.replace(/\D/g, ''));
+/** The camp of the catalogue by its number in the backend, where 21/56 is 2156; -1 when it is not in there. */
+export const campBy = (number: number) => CAMPS.findIndex((c) => digitsOf(c.code) === number);
+const spot = (sector: number, camp: number, number: number) => `${sector}|${camp}|${number}`;
+const SURVEYED = new Map(CATALOGUE.map((t) => [spot(t.sector, t.camp, t.number), t]));
+/** The same tent in the catalogue. */
+export const surveyed = (sector: number, camp: number, number: number) => (camp < 0 ? undefined : SURVEYED.get(spot(sector, camp, number)));
+const stale = new Set<() => void>();
+/** Runs when the maps get other tents: for what was worked out from them. */
+export const onTents = (f: () => void) => { stale.add(f); };
+let areas: Area[][] | undefined;
+/** The figures of a camp that follow from its tents; the ground and the rules stay those of the catalogue. */
+function areaFrom(camp: number, sector: number, own: readonly Tent[]): Area {
+  const base = CAMPS[camp][KEYS[sector]], tents: Area['tents'] = {}, m2 = (l: readonly Tent[]) => l.reduce((a, t) => a + t.w * t.l, 0), sleep = own.filter((t) => t.kind === 'pilgrim');
+  own.forEach((t) => { tents[t.kind] = (tents[t.kind] ?? 0) + 1; });
+  const placed = sleep.reduce((a, t) => a + t.pilgrims, 0), { pilgrims } = CAMPS[camp];
+  return { ...base, tents, tents_total: own.length, placed, shortfall: Math.max(0, pilgrims - placed), tent_area_m2: m2(own), open_area_m2: Math.max(0, base.area_m2 - m2(own)), m2_per_pilgrim_tent: m2(sleep) / pilgrims };
+}
+/** Puts other tents on the maps; without a list, those of the catalogue. */
+export function showTents(list?: Tent[]) {
+  TENTS = list ?? [...CATALOGUE];
+  areas = list && SECTORS.map((_, s) => { const own = new Map<number, Tent[]>(); list.forEach((t) => { if (t.sector === s) own.set(t.camp, [...own.get(t.camp) ?? [], t]); }); return CAMPS.map((_c, i) => areaFrom(i, s, own.get(i) ?? [])); });
+  at = findable();
+  stale.forEach((f) => f());
+}
+/** Other things stand in one tent. Nothing on the maps moves. */
+export const refit = (i: number, eq: Record<string, number>) => { TENTS[i] = { ...TENTS[i], eq }; };
+export const areaOf = (camp: number, sector: number) => areas?.[sector][camp] ?? CAMPS[camp][KEYS[sector]];
 export const handover = (camp: number, sector: number) => CAMPS[camp].handover_doc_found[KEYS[sector]];
 /** Whether a quantity is taken from a document (true) or assumed, and the clause it comes from. */
 export const SOURCE = CAT.SRC as unknown as Record<string, [boolean, string]>;
@@ -108,8 +140,11 @@ export const THINGS: Record<string, { name: Text; rule?: Text }> = {
   ramp: { name: ['Ramp', 'منحدر'] }, hvac: { name: ['Air handling unit', 'وحدة معالجة الهواء'] }, ac: { name: ['Air conditioner', 'مكيف'] },
   gates: { name: ['Main gate', 'البوابة الرئيسية'] }, entrance_led_sign: { name: ['LED sign at the entrance', 'لوحة LED عند المدخل'] }, entrance_mist_fans: { name: ['Mist fans at the entrance', 'مراوح رذاذ عند المدخل'] }, entrance_screen_65in: { name: ['65 inch screen at the entrance', 'شاشة ٦٥ بوصة عند المدخل'] },
   glass_door_fridges_1400l: { name: ['Glass door fridges, 1,400 L', 'ثلاجات بباب زجاجي ١٬٤٠٠ لتر'] }, ice_cream_freezers_800l: { name: ['Ice cream freezers, 800 L', 'مجمدات مثلجات ٨٠٠ لتر'] }, water_heaters_50l: { name: ['Water heaters, 50 L', 'سخانات مياه ٥٠ لترًا'] },
+  water_dispenser: { name: ['Water dispensers', 'برادات المياه'] },
   plumbers: { name: ['Plumber, 24 hours', 'سبّاك، ٢٤ ساعة'] }, ac_technicians: { name: ['AC technician, 24 hours', 'فني تكييف، ٢٤ ساعة'] }, electricians: { name: ['Electrician, 24 hours', 'كهربائي، ٢٤ ساعة'] },
 };
+/** The backend takes any word for a thing; one that is not known here is shown as it is. */
+export const thing = (key: string): { name: Text; rule?: Text } => THINGS[key] ?? { name: [key.replaceAll('_', ' '), key.replaceAll('_', ' ')] };
 /** Item on the plan to the line of the equipment list that counts it. */
 export const lineOf = (type: string, t: Tent): string => {
   const map: Record<string, string> = { sofa: 'sofa_beds', bunk: 'bunk_beds', shoes: 'shoe_shelf_pairs', screen: 'screen_65in', speaker: 'speakers', desk: 'desks', med_bed: 'med_beds', stretcher: 'stretchers', wheelchair: 'wheelchairs', wc: 'wc_cabins', wc_access: 'wc_accessible', shower: 'showers', basin: 'basins', table: 'seats', bench: 'seats' };
@@ -117,9 +152,14 @@ export const lineOf = (type: string, t: Tent): string => {
   if (type === 'fridge') return t.kind === 'service' ? 'fridge_first_aid' : 'fridge';
   return map[type] ?? type;
 };
-export interface Row { key: string; count: number; /** From a document, assumed, or only drawn on the plan. */ src: 'doc' | 'assumed' | 'plan'; rule?: Text }
+export interface Row { key: string; count: number; /** From a document, assumed, only drawn on the plan, or entered by a person. */ src: 'doc' | 'assumed' | 'plan' | 'own'; rule?: Text }
 /** Everything in the tent, in the order of the catalogue, then what only the plan shows. */
 export function rowsOf(t: Tent): Row[] {
+  if (t.live) {
+    // The backend holds the whole list. Where a number is still that of the catalogue, so is its source.
+    const twin = surveyed(t.sector, t.camp, t.number), was = new Map(twin?.kind === t.kind ? rowsOf(twin).map((r) => [r.key, r]) : []), order = Object.keys(SOURCE), rank = (k: string) => { const i = order.indexOf(k); return i < 0 ? order.length : i; };
+    return Object.entries(t.eq).sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b)).map(([key, count]) => { const old = was.get(key); return { key, count, src: old?.count === count ? old.src : 'own', rule: thing(key).rule }; });
+  }
   if (!t.tpl) return [];
   const rows: Row[] = [];
   const drawn = new Map<string, number>();
@@ -146,8 +186,9 @@ export const PLACES: { id: string; kinds: string; name: Text; icon: string; colo
 ];
 
 /* ---------- QMS issues ---------- */
-const at = new Map(TENTS.map((t, i) => [`${t.sector}|${CAMPS[t.camp]?.code}|${t.number}`, i]));
-/** The tent on the maps that the issue is in, or -1 when the catalogue does not have it. */
+const findable = () => new Map(TENTS.map((t, i) => [`${t.sector}|${t.live?.camp ?? CAMPS[t.camp]?.code}|${t.number}`, i]));
+let at = findable();
+/** The tent on the maps that the issue is in, or -1 when it is not there. */
 export const tentOf = (x: Issue) => at.get(`${SECTORS.indexOf(x.zone as Sector)}|${x.camp}|${x.tent}`) ?? -1;
 /** For each tent with open issues the most urgent one, which holds the rest in `others`. */
 export type IssueMap = ReadonlyMap<number, Issue>;
@@ -174,7 +215,7 @@ export const words = (lang: 'en' | 'ar') => {
     ar, T, N, X, n,
     camp: (c: number) => (c < 0 ? T('No camp name', 'بلا اسم مخيم') : `${T('Camp', 'مخيم')} ${N(CAMPS[c].code)}`),
     tent: (i: number) => `${T('Tent', 'خيمة')} ${N(TENTS[i].number)}`,
-    place: (i: number) => { const c = TENTS[i].camp; return c < 0 ? T('Parcel without a camp name', 'قطعة بلا اسم مخيم') : `${X(COUNTRIES[countryOf(c)].name)}${T(', camp ', '، مخيم ')}${N(CAMPS[c].code)}`; },
+    place: (i: number) => { const { camp: c, live } = TENTS[i]; return c < 0 ? (live ? `${live.region}${T(', camp ', '، مخيم ')}${N(live.camp)}` : T('Parcel without a camp name', 'قطعة بلا اسم مخيم')) : `${X(COUNTRIES[countryOf(c)].name)}${T(', camp ', '، مخيم ')}${N(CAMPS[c].code)}`; },
   };
 };
 export type Words = ReturnType<typeof words>;

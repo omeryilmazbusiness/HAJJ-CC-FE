@@ -957,6 +957,88 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/camps/{id}/tents/items": {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path: {
+                id: components["parameters"]["NodeID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Say what stands in the tents of a camp
+         * @description Requires `topology.manage`. Replaces the list of every tent that is
+         *     named, by its number. All-or-nothing: one bad tent changes nothing.
+         */
+        put: operations["setCampTentItems"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tents/{id}/items": {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path: {
+                id: components["parameters"]["NodeID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Say what stands in a tent
+         * @description Requires `topology.manage`. Replaces the whole list. The single things
+         *     with a QR sticker are not touched; see `assets/remove`.
+         */
+        put: operations["setTentItems"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tents/site": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List all tents with their place on the map and what stands in them
+         * @description Every tent the caller may see, in one answer without pages, by camp and
+         *     number. Many tents hold the same things, so each different list comes
+         *     once in `sets`, and a tent names it by its index.
+         */
+        get: operations["listTentsOnSite"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tents/brief": {
         parameters: {
             query?: never;
@@ -2064,6 +2146,28 @@ export interface paths {
          * @description Idempotent. Scan later returns `revoked=true` (`qr_label_revoked` is reserved for conflict paths).
          */
         post: operations["revokeQRLabel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tents/{id}/assets/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take things out of a tent
+         * @description Requires `qr.manage` or `topology.manage`. Deletes the things with these
+         *     codes; their stickers stop working. Codes that nothing in the tent
+         *     carries are passed over.
+         */
+        post: operations["removeTentSiteAssets"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4305,6 +4409,35 @@ export interface components {
             length_m: number;
             model_ref: string;
             seating_or_sleeping_type: string;
+        };
+        /** @description What stands in a tent, each kind of thing with how much of it, such as `sofa_beds` or `carpet_m2`. At most 100 kinds. */
+        TentItems: {
+            [key: string]: number;
+        };
+        TentOnSite: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            camp_id: string;
+            number: number;
+            name: string;
+            /** @enum {string} */
+            category: "pilgrim_accommodation" | "food" | "prayer" | "toilet" | "clinic" | "other";
+            /** @enum {string} */
+            status: "planned" | "ready" | "operational" | "maintenance" | "closed";
+            /** @description 0 when it is not known. */
+            max_capacity: number;
+            /** @description 0 when it is not known. */
+            width_m: number;
+            /** @description 0 when it is not known. */
+            length_m: number;
+            model_ref: string;
+            seating_or_sleeping_type: string;
+            /** @description x, height and z in metres on the 3D map of the sector; null without a place on it. */
+            position: number[] | null;
+            rotation_y_deg: number;
+            /** @description Index into `sets`. */
+            set: number;
         };
         TentPage: {
             items: components["schemas"]["Tent"][];
@@ -7884,6 +8017,193 @@ export interface operations {
             429: components["responses"]["RateLimited"];
         };
     };
+    setCampTentItems: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path: {
+                id: components["parameters"]["NodeID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    tents: {
+                        number: number;
+                        items: components["schemas"]["TentItems"];
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description How many tents got a new list. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        changed: number;
+                    };
+                };
+            };
+            /** @description `tent_items_invalid` or a malformed request. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description `permission_denied` or `out_of_scope`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `camp_not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `season_closed`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    setTentItems: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path: {
+                id: components["parameters"]["NodeID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    items: components["schemas"]["TentItems"];
+                };
+            };
+        };
+        responses: {
+            /** @description The list as it is stored. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["TentItems"];
+                    };
+                };
+            };
+            /** @description `tent_items_invalid` or a malformed request. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description `permission_denied` or `out_of_scope`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `tent_not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `season_closed`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    listTentsOnSite: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description All tents. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        sets: components["schemas"]["TentItems"][];
+                        tents: components["schemas"]["TentOnSite"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["TenantNotFound"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
     listTentsBrief: {
         parameters: {
             query?: never;
@@ -10213,6 +10533,64 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             /** @description `qr_label_not_found` or unknown tenant. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    removeTentSiteAssets: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    local_codes: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description How many things were removed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        removed: number;
+                    };
+                };
+            };
+            /** @description `site_asset_invalid` or a malformed request. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            /** @description `tent_not_found`. */
             404: {
                 headers: {
                     [name: string]: unknown;

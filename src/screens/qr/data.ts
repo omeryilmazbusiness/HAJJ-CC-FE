@@ -1,13 +1,12 @@
 /**
  * Every QR code that the camps need: one for each sector, region, camp and tent, and one for each thing in a tent that can
- * break down. The places and the codes that exist come from the backend; how many things a tent needs comes from the Hajj 2027
- * catalogue, which knows no water dispensers: DISPENSERS holds the assumed number.
+ * break down. The places, what stands in the tents and the codes that exist come from the backend.
  */
 import type { IconName } from '../../shell/icons';
 import { useOf } from '../../api/places';
-import type { Places } from '../../api/world';
+import type { Site } from '../../api/world';
 import { REGION_CODES, SECTOR_CODES } from '../../shell/settings/code';
-import { CAMPS, COUNTRIES, KIND_ONE, SECTOR_NAMES, TENTS, rowsOf, type Kind as TentKind, type Tent, type Text } from '../site/data';
+import { COUNTRIES, KIND_ONE, SECTOR_NAMES, type Kind as TentKind, type Text } from '../site/data';
 
 export interface Kind { code: string; name: Text; many: Text; icon: IconName; /** Lines of the equipment list. */ keys: readonly string[] }
 const K = (code: string, en: string, ar: string, icon: IconName, keys: string, enMany = `${en}s`, arMany = ar): Kind => ({ code, name: [en, ar], many: [enMany, arMany], icon, keys: keys.split(' ').filter(Boolean) });
@@ -34,25 +33,26 @@ export const PLACES = 4;
 /** What the pilgrims cannot do without in the heat: cooling and drinking water. It comes first everywhere. */
 export const CRITICAL: readonly number[] = [4, 5];
 export const isCritical = (kind: number) => kind === 4 || kind === 5;
-/** Water dispensers in one tent of each kind. ASSUMED until the real numbers are known; everything else follows from here. */
-const DISPENSERS: Partial<Record<TentKind, number>> = { pilgrim: 1, dining: 1, service: 1 };
 const BY_LINE = new Map(KINDS.flatMap((k, i) => k.keys.map((x) => [x, i] as const)));
 
 const BY_CODE = new Map(KINDS.map((k, i) => [k.code, i]));
 
 const two = (n: number) => String(n).padStart(2, '0'), three = (n: number) => String(n).padStart(3, '0');
-const digits = (camp: number) => Number(CAMPS[camp].code.replace('/', ''));
-const CATALOGUE = new Map(TENTS.filter((t) => t.camp >= 0).map((t) => [`${t.sector} ${digits(t.camp)} ${t.number}`, t]));
-/** What stands in a tent: the catalogue says it, and for a tent that is not in there, one of the same use and, if there is one, the same size. */
-function contents(sector: number, camp: number, x: Places['tents'][number], use: TentKind): Tent | undefined {
-  const own = CATALOGUE.get(`${sector} ${camp} ${x.number}`);
-  if (own?.kind === use) return own;
-  const alike = TENTS.filter((t) => t.sector === sector && t.kind === use && t.tpl);
-  return alike.find((t) => t.w === x.width_m && t.l === x.length_m) ?? alike[0];
+/** How many things of each kind of KINDS stand in a tent that holds `eq`. */
+function countOf(eq: Record<string, number>): Map<number, number> {
+  const count = new Map<number, number>();
+  Object.entries(eq).forEach(([key, n]) => { const k = BY_LINE.get(key); if (k !== undefined && n) count.set(k, (count.get(k) ?? 0) + n); });
+  return count;
+}
+const partsOf = (local: string) => { const [, letters, n] = /^([A-Z]+)-(\d+)$/.exec(local) ?? [], kind = letters ? BY_CODE.get(letters) : undefined; return kind === undefined ? undefined : { kind, n: Number(n) }; };
+/** Codes such as AC-04 that no thing carries any more when the tent holds `eq`. */
+export function surplus(codes: readonly string[], eq: Record<string, number>): string[] {
+  const count = countOf(eq);
+  return codes.filter((c) => { const x = partsOf(c); return !!x && x.n > (count.get(x.kind) ?? 0); }).sort();
 }
 
 /* All codes in one row, each place followed by what is in it: the things of a tent stand right behind the tent, and so on. */
-interface Place { code: string; /** Of a camp, in the backend. */ id?: string; name: Text; use?: TentKind; like?: Tent }
+interface Place { code: string; /** Of a camp, in the backend. */ id?: string; name: Text; use?: TentKind; eq?: Record<string, number> }
 let places: Place[] = [], refOf = new Int32Array(0);
 export let COUNT = 0, kindOf = new Uint8Array(0), parentOf = new Int32Array(0), endOf = new Int32Array(0);
 export let ROOTS: number[] = [];
@@ -61,18 +61,18 @@ export let made = new Uint8Array(0);
 let days = new Map<string, string>();
 
 /** `codes`: those that exist, with the day they were created. */
-export function build(world: Places, codes: Map<string, string>) {
+export function build(world: Site, codes: Map<string, string>) {
   const kinds: number[] = [], parents: number[] = [], refs: number[] = [], ends: number[] = [], roots: number[] = [];
   places = []; days = codes;
   const add = (kind: number, parent: number, ref: number) => { kinds.push(kind); parents.push(parent); refs.push(ref); ends.push(0); return kinds.length - 1; };
   const put = (kind: number, parent: number, p: Place) => { places.push(p); return add(kind, parent, places.length - 1); };
   const close = (i: number) => { ends[i] = kinds.length; };
-  /** A thing that has a code beyond the number that the catalogue knows, such as a second fan, is there too. */
+  /** A thing that has a code beyond the number in the list, such as a second fan, is there too. */
   const extra = new Map<string, Map<number, number>>();
   for (const code of codes.keys()) {
-    const [tent, thing] = code.split('/'), [, letters, n] = /^([A-Z]+)-(\d+)$/.exec(thing ?? '') ?? [], kind = letters ? BY_CODE.get(letters) : undefined;
-    if (kind === undefined) continue;
-    const most = extra.get(tent) ?? new Map<number, number>(); most.set(kind, Math.max(most.get(kind) ?? 0, Number(n))); extra.set(tent, most);
+    const [tent, thing] = code.split('/'), x = partsOf(thing ?? '');
+    if (!x) continue;
+    const most = extra.get(tent) ?? new Map<number, number>(); most.set(x.kind, Math.max(most.get(x.kind) ?? 0, x.n)); extra.set(tent, most);
   }
   const group = <T,>(l: readonly T[], k: (x: T) => string) => { const out = new Map<string, T[]>(); for (const x of l) { const at = out.get(k(x)); if (at) at.push(x); else out.set(k(x), [x]); } return out; };
   const regions = group(world.regions, (r) => r.sector_id), camps = group(world.camps, (c) => c.region_id), tents = group(world.tents, (t) => t.camp_id);
@@ -85,8 +85,7 @@ export function build(world: Places, codes: Map<string, string>) {
       for (const c of (camps.get(r.id) ?? []).sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }))) {
         const campCode = `${regionCode}-C${two(c.number)}`, camp = put(2, region, { code: campCode, id: c.id, name: [`Camp ${c.name}`, `مخيم ${c.name}`] });
         for (const x of (tents.get(c.id) ?? []).sort((a, b) => a.number - b.number)) {
-          const code = `${campCode}-T${three(x.number)}`, use = useOf(x), like = contents(at, c.number, x, use), tent = put(3, camp, { code, name: [`Tent ${three(x.number)}`, `خيمة ${three(x.number)}`], use, like }), count = new Map<number, number>();
-          [...(like ? rowsOf(like) : []).map((l) => [l.key, l.count] as const), ['water_dispenser', DISPENSERS[use] ?? 0] as const].forEach(([key, n]) => { const k = BY_LINE.get(key); if (k !== undefined && n) count.set(k, (count.get(k) ?? 0) + n); });
+          const code = `${campCode}-T${three(x.number)}`, use = useOf(x), tent = put(3, camp, { code, name: [`Tent ${three(x.number)}`, `خيمة ${three(x.number)}`], use, eq: x.items }), count = countOf(x.items);
           extra.get(code)?.forEach((n, k) => count.set(k, Math.max(count.get(k) ?? 0, n)));
           [...count].sort((a, b) => a[0] - b[0]).forEach(([k, n]) => { for (let u = 1; u <= n; u++) ends[add(k, tent, u)] = kinds.length; });
           close(tent);
@@ -121,7 +120,7 @@ export const nameOf = (i: number): Text => {
 };
 export const noteOf = (i: number): Text | undefined => { const use = kindOf[i] === 3 && places[refOf[i]].use; return use ? KIND_ONE[use] : undefined; };
 export const numberOf = (i: number) => two(refOf[i]);
-export const lineOf = (i: number) => { const k = KINDS[kindOf[i]], t = places[refOf[parentOf[i]]].like; return k.keys.find((x) => t?.eq[x]) ?? k.keys[k.keys.length - 1]; };
+export const lineOf = (i: number) => { const k = KINDS[kindOf[i]], { eq } = places[refOf[parentOf[i]]]; return k.keys.find((x) => eq?.[x]) ?? k.keys[k.keys.length - 1]; };
 
 
 /** The day a code was created. */

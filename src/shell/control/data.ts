@@ -1,7 +1,7 @@
 /** What the control panel creates, changes and removes: the kinds of records and their choices. load.ts reads the records from the backend. */
 import type { IconName } from '../icons';
 import { CTR, GROUPS } from '../../screens/contractor/roster';
-import { CAMPS, COUNTRIES, KIND_ONE, KINDS, TENTS, countryOf, type Kind as TentKind } from '../../screens/site/data';
+import { CAMPS, CATALOGUE, COUNTRIES, KIND_ONE, KINDS, countryOf, type Kind as TentKind } from '../../screens/site/data';
 
 /** English, Arabic */
 export type Text = readonly [string, string];
@@ -47,7 +47,7 @@ const camp: Rec[] = S.flatMap((sector) => CAMPS.map((c, i) => ({ id: `${sector}:
 /** Tents are numbered inside their camp, in the order of the catalogue; those in the parcel without an owner belong to no camp. */
 const tent: Rec[] = S.flatMap((sector, si) => {
   const last: number[] = [];
-  return TENTS.filter((x) => x.sector === si && x.camp >= 0).map((x) => {
+  return CATALOGUE.filter((x) => x.sector === si && x.camp >= 0).map((x) => {
     const n = (last[x.camp] = (last[x.camp] ?? 0) + 1), { code } = CAMPS[x.camp];
     return { id: `${sector}:${code}:${n}`, sector, camp: `${sector}:${code}`, name: pad(n), kind: x.kind, size: `${x.w} × ${x.l} m`, cap: String(x.pilgrims), state: 'planned' };
   });
