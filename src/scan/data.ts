@@ -1,14 +1,13 @@
 /** What a scanned QR sticker stands for and what can be reported about it. No sign-in: the token in the link is the permission. */
 import { API_BASE_URL } from '../api/base';
 import type { components } from '../api/schema';
-import { humanToken, NoToken } from './human';
+import { solve } from './proof';
 import { KINDS, toReady, type ReadyIssue, type Text } from './ready';
 
 type Api = components['schemas'];
 export interface Place { /** As people write it, such as 21/56; empty on the sticker of a region. */ camp: string; tent: string; code: string }
 export interface Scan {
   token: string; place: Place;
-  /** The widget of the bot check; empty while reports are not checked. */ siteKey: string;
   /** The thing that carries the sticker; empty on the sticker of a place. */ kind: string;
   /** What stands in the tent, on the sticker of a tent. */ things: readonly string[];
   issues: Readonly<Record<string, readonly ReadyIssue[]>>;
@@ -28,7 +27,6 @@ export const VIDEO_TYPES = ['video/mp4', 'video/webm', 'video/quicktime'];
 /** Why something did not work. */
 export class Refused extends Error { constructor(readonly status: number, readonly code: string) { super(code); } }
 export function reason(e: unknown): Text {
-  if (e instanceof NoToken || (e instanceof Refused && e.code === 'qms_turnstile_failed')) return ['Not confirmed. Try again', 'لم يتم التأكيد. حاول مرة أخرى'];
   const r = e instanceof Refused ? e : undefined;
   if (r?.status === 0) return ['No connection', 'لا يوجد اتصال'];
   if (r?.status === 429) return ['Wait a minute, then try again', 'انتظر دقيقة ثم حاول مرة أخرى'];
@@ -58,7 +56,7 @@ export async function readScan(token: string): Promise<Scan | undefined> {
   const kindOf = (code: string) => BY_CODE.get(code) ?? '';
   return {
     // Problems can still be reported when only the rating does not answer.
-    token, issues, siteKey: label.report.turnstile_site_key ?? '', rating: !(rate instanceof Refused) && rate.open, kind: label.asset ? kindOf(label.asset.local_code.split('-')[0]) : '', things: (label.things ?? []).map((x) => kindOf(x.code)).filter(Boolean),
+    token, issues, rating: !(rate instanceof Refused) && rate.open, kind: label.asset ? kindOf(label.asset.local_code.split('-')[0]) : '', things: (label.things ?? []).map((x) => kindOf(x.code)).filter(Boolean),
     place: { camp: label.camp_name ?? '', tent: /-T(\d+)/.exec(label.place_code)?.[1] ?? '', code: label.place_code.split('/')[0] },
   };
 }
@@ -69,11 +67,33 @@ async function upload(token: string, session: string, blob: Blob): Promise<{ obj
   await ask(at.upload_url, { method: 'PUT', headers: at.headers, body: blob }, 180_000);
   return { object_key: at.object_key };
 }
-/** Opens the way for one report or rating. The backend checks first that a person is sending. */
-async function openSession(token: string): Promise<string> {
-  const open = async () => (await call<Api['PublicQRSession']>(token, '/session', 'POST', { turnstile_token: await humanToken() })).session_token;
-  // A token can run out on the way: a new one decides.
-  try { return await open(); } catch (e) { if (e instanceof Refused && e.code === 'qms_turnstile_failed') return open(); throw e; }
+let ahead: { token: string; until: number; proof: Promise<string> } | undefined;
+/** Gets the proof of work for the next report or rating ahead of time, so that one tap still sends at once. */
+export function prepareProof(token: string): Promise<string> {
+  if (ahead?.token !== token || ahead.until < Date.now()) {
+    const mine = ahead = {
+      // The backend takes it for ten minutes.
+      token, until: Date.now() + 8 * 60_000,
+      proof: call<Api['PublicQRChallenge']>(token, '/challenge').then((x) => solve(x.challenge)),
+    };
+    // Whoever needs it is told; the next one starts anew.
+    mine.proof.catch(() => { if (ahead === mine) ahead = undefined; });
+  }
+  return ahead.proof;
+}
+/** Opens the way for one report or rating. The backend wants a proof of work for each. */
+export async function openSession(token: string): Promise<string> {
+  const open = async () => {
+    // A backend from before the proof has no challenge, and asks for none.
+    const proof = await prepareProof(token).catch((e: unknown) => { if (e instanceof Refused && e.status === 404) return undefined; throw e; });
+    ahead = undefined;
+    return (await call<Api['PublicQRSession']>(token, '/session', 'POST', proof ? { proof } : {})).session_token;
+  };
+  let session: string;
+  // A proof can run out on the way: a new one decides.
+  try { session = await open(); } catch (e) { if (!(e instanceof Refused && e.code === 'qms_proof_failed')) throw e; session = await open(); }
+  void prepareProof(token).catch(() => undefined);
+  return session;
 }
 /** Sends the report to those who look after the place. */
 export async function sendReport(token: string, x: Report): Promise<void> {

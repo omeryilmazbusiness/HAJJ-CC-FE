@@ -1,7 +1,7 @@
 /** A pilgrim rates the stay: one tap on a face, and who is not satisfied can tap what should be better. */
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { GpmIcon } from '../shell/icons';
-import { ratedToday, ratingOf, reason, Refused, type Place, type Rating, type Scan } from './data';
+import { prepareProof, ratedToday, ratingOf, reason, Refused, type Rating, type Scan } from './data';
 import { FACES, REASONS, SATISFIED, type Reason } from './rating';
 import type { Text } from './ready';
 import { useWords } from './words';
@@ -12,8 +12,9 @@ function Faces({ score, onPick }: { score?: number; onPick: (score: number) => v
 }
 
 /** The question on the first page of a tent or camp. Once a day is enough. */
-export function AskRating({ place, onPick }: { place: Place; onPick: (score: number) => void }) {
-  const { T } = useWords(), [rated] = useState(() => ratedToday(place));
+export function AskRating({ scan, onPick }: { scan: Scan; onPick: (score: number) => void }) {
+  const { T } = useWords(), [rated] = useState(() => ratedToday(scan.place));
+  useEffect(() => { if (!rated) prepareProof(scan.token).catch(() => undefined); }, [rated, scan.token]);
   if (rated) return <p className="sq-rated"><GpmIcon name="check" size={22} />{T('Thank you for your rating', 'شكرًا على تقييمك')}</p>;
   return <section className="sq-ask"><h2>{T('How is your stay?', 'كيف إقامتك؟')}</h2><Faces onPick={onPick} /></section>;
 }

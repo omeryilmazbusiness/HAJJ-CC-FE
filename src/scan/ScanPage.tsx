@@ -3,8 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { LocaleProvider, useLocale } from '../i18n/LocaleContext';
 import { BrandMark, GpmIcon, type IconName } from '../shell/icons';
 import { Camera } from './Camera';
-import { MAX_NOTE, MAX_PHOTOS, readScan, reason, sendReport, withdrawReport, type Media, type Place, type Report, type Scan } from './data';
-import { HumanCheck } from './human';
+import { MAX_NOTE, MAX_PHOTOS, prepareProof, readScan, reason, sendReport, withdrawReport, type Media, type Place, type Report, type Scan } from './data';
 import { KINDS, type ReadyIssue, type Text } from './ready';
 import { AskRating, Rate } from './Rate';
 import { useWords } from './words';
@@ -143,6 +142,7 @@ function Reporting({ scan, kind, ask }: { scan: Scan; /** Empty when it is about
   // Everything after the buttons is one step in the history, so that the back key of the phone returns to them.
   useEffect(() => { const home = () => setView('home'); window.addEventListener('popstate', home); return () => window.removeEventListener('popstate', home); }, []);
   useEffect(() => { window.scrollTo(0, 0); }, [view]);
+  useEffect(() => { prepareProof(scan.token).catch(() => undefined); }, [scan.token]);
   const go = (next: View) => { if (view === 'home') window.history.pushState(null, ''); setView(next); };
   const home = () => window.history.back();
   const drop = (m: Media) => { URL.revokeObjectURL(m.url); setMedia((all) => all.filter((x) => x !== m)); };
@@ -220,15 +220,11 @@ function Page({ token, kind }: { token: string; kind?: string }) {
   if (!scan) return <Opening failed={failed} onRetry={() => setTurn(turn + 1)} />;
   if (scan === 'unknown') return <Unknown />;
   // Asked where somebody stays: on the sticker of a tent or camp, not on that of a thing.
-  const ask = !kind && !scan.kind && scan.rating && <AskRating place={scan.place} onPick={(n) => { window.history.pushState(null, ''); window.scrollTo(0, 0); setScore(n); }} />;
+  const ask = !kind && !scan.kind && scan.rating && <AskRating scan={scan} onPick={(n) => { window.history.pushState(null, ''); window.scrollTo(0, 0); setScore(n); }} />;
   if (!kind && scan.things.length && !ask) return <InTent scan={scan} />;
   if (kind && kind !== OTHER && !scan.things.includes(kind)) return <Unknown />;
-  return (
-    <>
-      {score ? <Rate scan={scan} first={score} onDone={() => window.history.back()} /> : !kind && scan.things.length ? <InTent scan={scan} ask={ask} /> : <Reporting scan={scan} kind={kind === OTHER ? '' : kind ?? scan.kind} ask={ask} />}
-      {scan.siteKey && <HumanCheck siteKey={scan.siteKey} />}
-    </>
-  );
+  if (score) return <Rate scan={scan} first={score} onDone={() => window.history.back()} />;
+  return !kind && scan.things.length ? <InTent scan={scan} ask={ask} /> : <Reporting scan={scan} kind={kind === OTHER ? '' : kind ?? scan.kind} ask={ask} />;
 }
 
 export function ScanPage({ token, kind }: { token: string; /** Picked on the page of a tent. */ kind?: string }) {

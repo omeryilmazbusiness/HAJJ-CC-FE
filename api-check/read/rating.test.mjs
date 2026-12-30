@@ -2,13 +2,13 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { after, before, test } from 'node:test';
-import { SCRIPT } from '../cloudflare.mjs';
 import { stack } from '../given.mjs';
 import { call, company } from '../people.mjs';
+import { openSession } from '../proof.mjs';
 import { openAs } from '../screen.mjs';
 const { chromium, devices } = createRequire(import.meta.url)('playwright');
 
-const { api, guarded, web, sql, other } = stack;
+const { api, web, sql, other } = stack;
 const send = (who, method, path, body) => call(api, method, `/api/v1/${path}`, { token: who.token, tenant: who.tenant, body });
 const ask = async (...args) => { const r = await send(...args); assert.ok(r.status < 300, `${args[2]} ${JSON.stringify(r.body)}`); return r.body; };
 const token = (label) => label.payload_url.split('/q/')[1], iso = (days) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
@@ -34,7 +34,7 @@ after(() => browser?.close());
 
 test('outside the season nobody is asked', async () => {
   await scan(stickers.tent); assert.equal(await page.locator('.sq-faces').count(), 0);
-  const session = (await call(api, 'POST', `/q/${stickers.tent}/session`, { body: { turnstile_token: '' } })).body.session_token;
+  const session = await openSession(api, stickers.tent);
   const r = await fetch(`${api}/q/${stickers.tent}/rating`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-QR-Session': session }, body: '{"score":5,"reasons":[]}' });
   assert.deepEqual([r.status, (await r.json()).code], [409, 'rating_closed']);
   await season_(iso(-3), iso(3));
@@ -66,7 +66,7 @@ test('a camp can be rated, a region cannot', async () => {
 });
 
 test('the backend itself refuses what is wrong or not allowed', async () => {
-  const session = async (sticker = stickers.tent) => (await call(api, 'POST', `/q/${sticker}/session`, { body: { turnstile_token: '' } })).body.session_token;
+  const session = (sticker = stickers.tent) => openSession(api, sticker);
   const put = async (s, body, sticker = stickers.tent) => { const r = await fetch(`${api}/q/${sticker}/rating`, { method: 'PUT', headers: { 'Content-Type': 'application/json', ...(s && { 'X-QR-Session': s }) }, body: JSON.stringify(body) }); return [r.status, (await r.json()).code]; };
   const good = { score: 5, reasons: [] };
   assert.deepEqual(await put('', good), [401, 'qms_session_required']); assert.deepEqual(await put('made-up', good), [401, 'qms_session_invalid']);
@@ -106,13 +106,12 @@ test('Dashboard 1 shows it, with the camps that need help first', async () => {
   } finally { await ui.close(); }
 });
 
-test('with the bot check on, a rating needs its token and the pilgrim notices nothing', async () => {
-  const before = (await kept()).length; await newPhone();
-  await page.addInitScript(() => { window.bots = {}; });
-  await page.route(`${api}/q/**`, (r) => r.continue({ url: r.request().url().replace(api, guarded) })); await page.route('https://challenges.cloudflare.com/**', (r) => r.fulfill({ contentType: 'text/javascript', body: SCRIPT }));
+test('a rating needs a proof of work, and the pilgrim notices nothing', async () => {
+  const before = (await kept()).length, asked = []; await newPhone(); page.on('request', (r) => { if (r.url().endsWith('/session')) asked.push(r.postDataJSON()); });
   await scan(stickers.tent); await face('English').click(); await face('Bad').click(); await title('Thank you'); await face('Staff').click(); await until(['staff'], async () => (await kept()).at(-1)[1]);
-  assert.equal((await kept()).length, before + 1); assert.equal(await page.evaluate(() => window.shown.length), 1);
-  assert.equal((await call(guarded, 'POST', `/q/${stickers.tent}/session`, { body: { turnstile_token: '' } })).body.code, 'qms_turnstile_failed');
+  assert.equal((await kept()).length, before + 1); assert.equal(asked.length, 1); assert.ok(asked[0].proof);
+  const bare = await call(api, 'POST', `/q/${stickers.tent}/session`, { body: {} }), again = await call(api, 'POST', `/q/${stickers.tent}/session`, { body: asked[0] });
+  assert.deepEqual([bare.body.code, again.body.code], ['qms_proof_failed', 'qms_proof_failed']);
 });
 
 test('the page had no errors', () => assert.deepEqual(errors, []));
