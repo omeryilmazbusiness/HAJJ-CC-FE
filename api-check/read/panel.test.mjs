@@ -74,7 +74,7 @@ test('what somebody else changes is there when the panel opens again', async () 
   await ask('PUT', `regions/${region.id}`, { code: 'JOR', country_code: 'JO', name: 'Jordan River' });
   await ask('POST', `users/${amir.id}/disable`); await ask('DELETE', `users/${amir.id}/assignments/${(await ask('GET', `users/${amir.id}`)).assignments[0].id}`);
   await list('Users'); await reopen(ui.page);
-  await list('Users'); assert.equal(await row('Yusuf Haddad').count(), 0);
+  await list('Users'); await row('Yusuf Haddad').waitFor({ state: 'detached' });
   await list('Regions'); await row('Jordan River').waitFor();
   await list('Tasks'); await row('Check the poles').getByText('Nobody yet').waitFor();
   assert.ok(task.id);
