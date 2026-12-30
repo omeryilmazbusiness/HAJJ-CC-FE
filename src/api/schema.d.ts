@@ -133,6 +133,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/company/sso": {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How the company signs in with its own accounts
+         * @description Requires `user.provision.child` (company-wide). Errors: `out_of_scope`.
+         */
+        get: operations["getCompanySignIn"];
+        /**
+         * Set up the identity provider of the company
+         * @description Requires `user.provision.child` (company-wide). With `enabled` the
+         *     provider is asked first, so that a wrong address or secret is found
+         *     now and not by the first person who signs in.
+         *
+         *     Errors: `sso_invalid` (see `errors`), `sso_provider_unreachable`,
+         *     `sso_client_refused`, `sso_unavailable`, `out_of_scope`.
+         */
+        put: operations["updateCompanySignIn"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -240,6 +276,79 @@ export interface paths {
          *     A wrong current password counts like a failed sign-in.
          */
         post: operations["changePassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the sign-in page can offer
+         * @description Read before anybody has signed in.
+         */
+        get: operations["getSignInOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/sso/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Go to the identity provider of the company
+         * @description Send the browser to `authorization_url`. Keep `token` and `state` in
+         *     the browser: the provider sends the person back to the web app at
+         *     `/sso/callback` with `code` and `state`. Refuse a `state` this browser
+         *     did not start, then finish with all three within 10 minutes.
+         *
+         *     Errors: `sso_disabled` (the company does not use it), `sso_failed`
+         *     (the provider does not answer).
+         */
+        post: operations["startCompanySignIn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/sso/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign in with what the identity provider sent back
+         * @description Works once per start. Nobody gets an account this way: the first
+         *     sign-in finds the user by the e-mail address at the provider, which
+         *     must belong to a domain of the company, and ties the two accounts
+         *     together.
+         *
+         *     Errors: `sso_failed` (expired, repeated, refused), `sso_disabled`,
+         *     `sso_account_unknown` (no account for this person, or it is closed),
+         *     `sso_admin_refused` (administrators use their password).
+         */
+        post: operations["finishCompanySignIn"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3981,10 +4090,14 @@ export interface components {
         ForgotPasswordRequest: {
             /** @description The e-mail address or phone number the user signs in with. */
             identifier: string;
+            /** @description Language of the message, such as `ar`. Empty stands for that of the company. */
+            locale?: string;
         };
         ResetPasswordRequest: {
             token: string;
             new_password: components["schemas"]["NewPassword"];
+            /** @description Language of the message, such as `ar`. Empty stands for that of the company. */
+            locale?: string;
         };
         /**
          * Format: password
@@ -4187,6 +4300,22 @@ export interface components {
         CreateSeasonRequest: {
             year: number;
         } & components["schemas"]["SeasonAttributes"];
+        CompanySignIn: {
+            /** @description Whether this server can offer company sign-in. */
+            available: boolean;
+            /** @description The address to register at the provider. */
+            redirect_uri: string;
+            /** @enum {string|null} */
+            provider: "microsoft" | "google" | "oidc" | null;
+            directory_id: string;
+            issuer: string;
+            client_id: string;
+            has_secret: boolean;
+            domains: string[];
+            enabled: boolean;
+            /** Format: date-time */
+            updated_at: string | null;
+        };
         CompanyAttributes: {
             /** @description The name that also stands on the sign-in screen. */
             name: string;
@@ -6020,6 +6149,95 @@ export interface operations {
             429: components["responses"]["RateLimited"];
         };
     };
+    getCompanySignIn: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings. `provider` is null as long as nobody has saved any. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanySignIn"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["TenantNotFound"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    updateCompanySignIn: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    provider: "microsoft" | "google" | "oidc";
+                    /** @description Microsoft only: the directory (tenant) ID. */
+                    directory_id?: string;
+                    /** @description Other providers only: their issuer, letter by letter. */
+                    issuer?: string;
+                    client_id: string;
+                    /** @description Stored encrypted and never returned. Empty keeps the stored one, which takes the same provider and client ID. */
+                    client_secret?: string;
+                    /** @description Only addresses of these domains may sign in this way. */
+                    domains: string[];
+                    enabled: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanySignIn"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["TenantNotFound"];
+            429: components["responses"]["RateLimited"];
+            /** @description `sso_unavailable`: this server has no key for secrets or does not know its own address. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     login: {
         parameters: {
             query?: never;
@@ -6193,6 +6411,131 @@ export interface operations {
             };
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["TenantSuspended"];
+            404: components["responses"]["TenantNotFound"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    getSignInOptions: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The options. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Whether people can replace a forgotten password themselves. */
+                        password_reset: boolean;
+                        /**
+                         * @description Whose accounts the company signs in with; null when it does not.
+                         * @enum {string|null}
+                         */
+                        sso_provider: "microsoft" | "google" | "oidc" | null;
+                    };
+                };
+            };
+            403: components["responses"]["TenantSuspended"];
+            404: components["responses"]["TenantNotFound"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    startCompanySignIn: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    remember_device?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Where to send the browser. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uri */
+                        authorization_url: string;
+                        state: string;
+                        /** @description A secret. Never put it into an address. */
+                        token: string;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantSuspended"];
+            404: components["responses"]["TenantNotFound"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    finishCompanySignIn: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    token: string;
+                    state: string;
+                    code: string;
+                    device_name?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Signed in. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Tokens"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["TenantNotFound"];
             429: components["responses"]["RateLimited"];
         };

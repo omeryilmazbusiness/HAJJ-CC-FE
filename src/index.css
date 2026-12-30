@@ -620,6 +620,26 @@ html[dir='rtl'] button {
   line-height: 1.6;
 }
 
+/* A forgotten password */
+.auth-form > .auth-header {
+  margin-bottom: 10px;
+}
+
+.auth-form > .forgot-link {
+  align-self: center;
+  min-height: 32px;
+}
+
+.auth-say {
+  font-size: 14px;
+  line-height: 1.6;
+  color: #cbd5e1;
+}
+
+.auth-say.dim {
+  color: var(--text-dim);
+}
+
 /* Responsive Breakpoints */
 @media (max-width: 1024px) {
   .login-shell {
