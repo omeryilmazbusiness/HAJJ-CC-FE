@@ -3,9 +3,9 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { LocaleProvider, useLocale } from '../i18n/LocaleContext';
 import { BrandMark, GpmIcon, type IconName } from '../shell/icons';
 import { Camera } from './Camera';
-import { MAX_NOTE, MAX_PHOTOS, readScan, reason, sendReport, withdrawReport, type Media, type Place, type Report, type Scan } from './data';
-import { HumanCheck } from './human';
+import { MAX_NOTE, MAX_PHOTOS, prepareProof, readScan, reason, sendReport, withdrawReport, type Media, type Place, type Report, type Scan } from './data';
 import { KINDS, type ReadyIssue, type Text } from './ready';
+import { AskRating, Rate } from './Rate';
 import { useWords } from './words';
 import './scan.css';
 
@@ -36,13 +36,14 @@ function Head({ kind, place }: { kind: string; place: Place }) {
   );
 }
 
-function Home({ scan, kind, sent, onIssue, onOther }: { scan: Scan; kind: string; sent: ReadonlySet<string>; onIssue: (issue: ReadyIssue) => void; onOther: () => void }) {
+function Home({ scan, kind, ask, sent, onIssue, onOther }: { scan: Scan; kind: string; ask?: ReactNode; sent: ReadonlySet<string>; onIssue: (issue: ReadyIssue) => void; onOther: () => void }) {
   const { T, X } = useWords(), issues = scan.issues[kind] ?? [];
   // Few issues get two wide columns, more get three. The camera takes what is left of the last row, or a low row of its own.
   const cols = issues.length < 6 ? 2 : 3, size = cols === 2 ? 88 : 76, left = issues.length % cols, wide = !left && issues.length > 0;
   return (
     <main className="sq-home">
       <Head kind={kind} place={scan.place} />
+      {ask}
       <h2>{issues.length ? T('What is wrong?', 'ما المشكلة؟') : T('Show the problem', 'صوّر المشكلة')}</h2>
       <ul className="sq-tiles" data-cols={cols} style={wide ? { gridTemplateRows: `repeat(${issues.length / cols}, minmax(var(--low), 1fr)) 88px` } : undefined}>
         {issues.map((x) => (
@@ -135,12 +136,13 @@ function Done({ scan, report, onSent, onUndone, onAgain }: { scan: Scan; report:
 
 type View = 'home' | 'camera' | 'review' | 'done';
 
-function Reporting({ scan, kind }: { scan: Scan; /** Empty when it is about the place itself. */ kind: string }) {
+function Reporting({ scan, kind, ask }: { scan: Scan; /** Empty when it is about the place itself. */ kind: string; /** The question for a rating. */ ask?: ReactNode }) {
   const [view, setView] = useState<View>('home'), [media, setMedia] = useState<readonly Media[]>([]), [note, setNote] = useState('');
   const [sent, setSent] = useState<ReadonlySet<string>>(new Set()), [report, setReport] = useState<Report | null>(null), { name } = useSubject(kind, scan.place);
   // Everything after the buttons is one step in the history, so that the back key of the phone returns to them.
   useEffect(() => { const home = () => setView('home'); window.addEventListener('popstate', home); return () => window.removeEventListener('popstate', home); }, []);
   useEffect(() => { window.scrollTo(0, 0); }, [view]);
+  useEffect(() => { prepareProof(scan.token).catch(() => undefined); }, [scan.token]);
   const go = (next: View) => { if (view === 'home') window.history.pushState(null, ''); setView(next); };
   const home = () => window.history.back();
   const drop = (m: Media) => { URL.revokeObjectURL(m.url); setMedia((all) => all.filter((x) => x !== m)); };
@@ -154,15 +156,16 @@ function Reporting({ scan, kind }: { scan: Scan; /** Empty when it is about the 
       onSent={() => { if (report.issue) setSent(new Set([...sent, report.issue.id])); else { media.forEach((m) => URL.revokeObjectURL(m.url)); setMedia([]); setNote(''); } }}
       onUndone={() => { setSent(new Set([...sent].filter((x) => x !== report.issue?.id))); home(); }} />
   );
-  return <Home scan={scan} kind={kind} sent={sent} onOther={() => go('camera')} onIssue={(issue) => send({ issue, note: '' })} />;
+  return <Home scan={scan} kind={kind} ask={ask} sent={sent} onOther={() => go('camera')} onIssue={(issue) => send({ issue, note: '' })} />;
 }
 
 /** The sticker of a tent: pick what has the problem. */
-function InTent({ scan }: { scan: Scan }) {
+function InTent({ scan, ask }: { scan: Scan; ask?: ReactNode }) {
   const { T, X } = useWords();
   return (
     <main className="sq-home">
       <Head kind="" place={scan.place} />
+      {ask}
       <h2>{T('Where is the problem?', 'أين المشكلة؟')}</h2>
       <ul className="sq-tiles things" data-cols={3}>
         {scan.things.map((kind) => <li key={kind}><a href={`/q/${scan.token}/${kind}`}><GpmIcon name={KINDS[kind].icon} size={54} /><b>{X(KINDS[kind].name)}</b></a></li>)}
@@ -205,18 +208,23 @@ function Frame({ children }: { children: ReactNode }) {
 }
 
 function Page({ token, kind }: { token: string; kind?: string }) {
-  const [scan, setScan] = useState<Scan | 'unknown' | null>(null), [failed, setFailed] = useState<Text | null>(null), [turn, setTurn] = useState(0);
+  const [scan, setScan] = useState<Scan | 'unknown' | null>(null), [failed, setFailed] = useState<Text | null>(null), [turn, setTurn] = useState(0), [score, setScore] = useState(0);
   useEffect(() => {
     let on = true;
     setFailed(null);
     readScan(token).then((x) => { if (on) setScan(x ?? 'unknown'); }, (e: unknown) => { if (on) setFailed(reason(e)); });
     return () => { on = false; };
   }, [token, turn]);
+  // The rating is one step in the history, like a report.
+  useEffect(() => { const home = () => setScore(0); window.addEventListener('popstate', home); return () => window.removeEventListener('popstate', home); }, []);
   if (!scan) return <Opening failed={failed} onRetry={() => setTurn(turn + 1)} />;
   if (scan === 'unknown') return <Unknown />;
-  if (!kind && scan.things.length) return <InTent scan={scan} />;
+  // Asked where somebody stays: on the sticker of a tent or camp, not on that of a thing.
+  const ask = !kind && !scan.kind && scan.rating && <AskRating scan={scan} onPick={(n) => { window.history.pushState(null, ''); window.scrollTo(0, 0); setScore(n); }} />;
+  if (!kind && scan.things.length && !ask) return <InTent scan={scan} />;
   if (kind && kind !== OTHER && !scan.things.includes(kind)) return <Unknown />;
-  return <><Reporting scan={scan} kind={kind === OTHER ? '' : kind ?? scan.kind} />{scan.siteKey && <HumanCheck siteKey={scan.siteKey} />}</>;
+  if (score) return <Rate scan={scan} first={score} onDone={() => window.history.back()} />;
+  return !kind && scan.things.length ? <InTent scan={scan} ask={ask} /> : <Reporting scan={scan} kind={kind === OTHER ? '' : kind ?? scan.kind} ask={ask} />;
 }
 
 export function ScanPage({ token, kind }: { token: string; /** Picked on the page of a tent. */ kind?: string }) {

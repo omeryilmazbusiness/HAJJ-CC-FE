@@ -22,7 +22,6 @@ export interface Translations {
   signInButton: string;
   signingInButton: string;
   dividerOr: string;
-  ssoButton: string;
   helpText: string;
   errors: {
     missingCredentials: string;
@@ -33,8 +32,6 @@ export interface Translations {
     networkError: string;
     timeout: string;
     unknownError: string;
-    ssoUnavailable: string;
-    forgotPasswordInfo: string;
     passwordMismatch: string;
     passwordTooWeak: string;
     currentPasswordIncorrect: string;
@@ -86,7 +83,6 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     signInButton: 'Sign in',
     signingInButton: 'Signing in…',
     dividerOr: 'or',
-    ssoButton: 'Continue with company SSO',
     helpText: 'Need access? Contact your company official.',
     errors: {
       missingCredentials:
@@ -106,10 +102,6 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       timeout:
         'The authentication server did not respond in time. Please try again.',
       unknownError: 'Authentication failed. Please try again.',
-      ssoUnavailable:
-        'Company SSO is not configured for this environment. Please sign in with your EMAAR GPM credentials.',
-      forgotPasswordInfo:
-        'Password recovery is managed through the GPM Office.',
       passwordMismatch: 'New password and confirmation do not match.',
       passwordTooWeak:
         'Password must be at least 12 characters and include uppercase, lowercase, number, and symbol.',
@@ -162,7 +154,6 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     signInButton: 'تسجيل الدخول',
     signingInButton: 'جارٍ تسجيل الدخول…',
     dividerOr: 'أو',
-    ssoButton: 'المتابعة عبر الدخول الموحّد للشركة (SSO)',
     helpText: 'تحتاج إلى صلاحية؟ تواصل مع المسؤول الرسمي في شركتك.',
     errors: {
       missingCredentials:
@@ -180,10 +171,6 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
         'تعذّر الاتصال بخادم المصادقة. تأكد من تشغيل واجهة الخادم الخلفي.',
       timeout: 'انتهت مهلة الاتصال بخادم المصادقة. يرجى المحاولة مرة أخرى.',
       unknownError: 'فشلت عملية المصادقة. يرجى المحاولة مجدداً.',
-      ssoUnavailable:
-        'الدخول الموحّد (SSO) غير مفعّل في هذه البيئة. يرجى تسجيل الدخول ببيانات حساب GPM لإعمار.',
-      forgotPasswordInfo:
-        'تتم معالجة طلبات استعادة كلمة المرور عبر مكتب إدارة المشاريع (GPM).',
       passwordMismatch: 'كلمة المرور الجديدة وتأكيدها غير متطابقين.',
       passwordTooWeak:
         'يجب أن تتكون كلمة المرور من 12 حرفاً على الأقل وتشمل حرفاً كبيراً وصغيراً ورقماً ورمزاً.',
