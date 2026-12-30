@@ -9,12 +9,13 @@ import { RadarLoader } from '../../components/RadarLoader';
 import { BUILDERS, BUSES, CLASSES, GROUP_OPTS, LIMITS, NOTICES, PLAN_NUMBERS, PRIOS, ROLES, SECTORS, SIZES, STATES, TENT_KINDS, TYPES, byId, inside, pad, settle, type Kind, type Option, type Rec, type Sector, type Store, type Text } from './data';
 import { Readers } from './Readers';
 import { dayOf } from '../../api/announcements';
+import { newPassword } from '../../api/users';
 import { loadStore } from './load';
 import { CREATE, FIXED, REMOVE, UPDATE } from './remote';
 import { onAsked, takeAsked, tellChanged } from './ask';
 import './controlPanel.css';
 
-export interface View { at: 'home' | 'list' | 'form' | 'added'; kind: Kind; /** Record shown; none for a new one. */ id?: string }
+export interface View { at: 'home' | 'list' | 'form' | 'added'; kind: Kind; /** Record shown; none for a new one. */ id?: string; /** The person was there before: the password is a new one. */ again?: boolean }
 type Draft = Record<string, string>;
 const HOME: View = { at: 'home', kind: 'user' };
 const tint = (c?: string) => ({ '--c': c }) as CSSProperties;
@@ -124,7 +125,8 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
   const leave = () => {
     clear(); setSecret(''); setBack(true);
     const next = trail.slice(0, -1), to = next[next.length - 1];
-    if (to.at === 'form' && to.id) setDraft({ ...byId(store[to.kind], to.id) });
+    // From the new password it goes back to the form as it was left.
+    if (to.at === 'form' && to.id && !view.again) setDraft({ ...byId(store[to.kind], to.id) });
     setTrail(next);
   };
   const add = (k: Kind, d: Draft = {}) => {
@@ -264,6 +266,14 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
     if (trailNow.current === form) leave();
   };
 
+  /** A new password for somebody who has none any more. */
+  const renew = async () => {
+    const id = view.id ?? '', form = trailNow.current;
+    if (busy) return;
+    setFault(null); setBusy(true);
+    try { const password = await newPassword(id); if (trailNow.current !== form) return; clear(); setBack(false); setSecret(password); setTrail((x) => [...x, { at: 'added', kind: 'user', id, again: true }]); } catch (e) { setFault(explain(e, ['It did not work. Try again.', 'لم تنجح العملية. حاول مرة أخرى.'])); } finally { setBusy(false); }
+  };
+
   // Form pieces
   /** An announcement that has gone out stays as it is. */
   const sent = kind === 'notice' && !!view.id && draft.state !== 'draft';
@@ -318,6 +328,7 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
       <div className={`cp-tile cp-roles${lacks('role') ? ' bad' : ''}`} role="group" aria-label={T('Role', 'الدور')}>{ROLES.map((r) => <button key={r.k} type="button" aria-pressed={draft.role === r.k} style={tint(r.c)} onClick={() => set('role', r.k)}><span className="cp-disc"><Mark o={r} size={32} /></span>{t(r.n)}</button>)}{Need('role')}</div>
       {draft.role && Group(...Where(deep), leads && Pick('tent', ['Tent', 'الخيمة'], tentsIn(draft.camp), { off: !draft.camp }))}
       {view.id && Group(Line('on', ['Access', 'الدخول'], Choice('on', [{ k: '1', n: ['Allowed', 'مسموح'] }, { k: '0', n: ['Off', 'موقوف'] }])))}
+      {view.id && byId(store.user, view.id)?.on === '1' && <button type="button" className="cp-tile cp-into" disabled={busy} onClick={() => { setFault(null); setLaunch(true); }}><GpmIcon name="key" size={20} /><span>{T('New password', 'كلمة مرور جديدة')}</span><GpmIcon name="chevron" size={16} className="cp-turn" /></button>}
     </>,
     task: () => <>
       {Group(Input('name', ['Task', 'المهمة'], T('What has to be done?', 'ما المطلوب؟')), Area('desc', ['Details', 'التفاصيل'], T('Optional', 'اختياري')))}
@@ -426,10 +437,10 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
       </>;
     }
     if (view.at === 'added') { const u = byId(store.user, view.id ?? ''), role = opt(ROLES, u?.role); return <>
-      {top({ title: t(NAMES.user.add) })}
+      {top({ title: view.again ? T('New password', 'كلمة مرور جديدة') : t(NAMES.user.add) })}
       <div className="cp-added"><span className="cp-disc big" style={tint(role?.c)}>{role && <Mark o={role} size={38} />}</span><h3>{name(u)}</h3><p>{role && t(role.n)}{u && ` · ${u.role === 'gm' ? sectorName(u.sector) : placeOf(u)}`}</p>
-        <div className="cp-tile cp-pass"><span>{T('First password', 'كلمة المرور الأولى')}</span><b dir="ltr">{secret}</b><button type="button" className="cp-round" aria-label={T('Copy the password', 'نسخ كلمة المرور')} onClick={() => void navigator.clipboard?.writeText(secret).catch(() => undefined)}><GpmIcon name="copy" size={20} /></button></div>
-        <p>{T('Write it down now: it is shown only this once. It has to be changed at the first sign-in.', 'دوّنها الآن، فهي تظهر هذه المرة فقط. ويجب تغييرها عند أول دخول.')}</p></div>
+        <div className="cp-tile cp-pass"><span>{view.again ? T('New password', 'كلمة المرور الجديدة') : T('First password', 'كلمة المرور الأولى')}</span><b dir="ltr">{secret}</b><button type="button" className="cp-round" aria-label={T('Copy the password', 'نسخ كلمة المرور')} onClick={() => void navigator.clipboard?.writeText(secret).catch(() => undefined)}><GpmIcon name="copy" size={20} /></button></div>
+        <p>{T('Write it down now: it is shown only this once. It has to be changed at the next sign-in.', 'دوّنها الآن، فهي تظهر هذه المرة فقط. ويجب تغييرها عند الدخول التالي.')}</p></div>
       <div className="cp-foot"><button type="button" className="cp-go" onClick={leave}>{T('Done', 'تم')}</button></div>
     </>; }
     const hold = view.id ? inside(store, kind, view.id) : 0, cur = byId(store[kind], view.id ?? '');
@@ -441,7 +452,11 @@ export function ControlPanel({ open, lang, onClose }: ControlPanelProps) {
         {fault && <p className="cp-fault" role="alert">{t(fault)}</p>}
         <button type="button" className="cp-quiet" onClick={() => { setFault(null); setAsk(false); }}>{T('Keep', 'إبقاء')}</button>
         {hold ? <button type="button" className="cp-go" onClick={() => { setFilter((f) => ({ ...f, sector: cur.sector, region: kind === 'region' ? cur.id : cur.region, camp: kind === 'camp' ? cur.id : f.camp })); go({ at: 'list', kind: kind === 'region' ? 'camp' : 'tent' }); }}>{kind === 'region' ? T('Show camps', 'عرض المخيمات') : T('Show tents', 'عرض الخيام')}</button> : <button type="button" className="cp-go red" disabled={busy} aria-busy={busy} onClick={() => void remove()}>{busy ? T('One moment…', 'لحظة…') : kind === 'task' ? T('Cancel task', 'إلغاء المهمة') : T('Delete', 'حذف')}</button>}
-      </div> : <>{fault && <p className="cp-fault" role="alert">{t(fault)}</p>}{sent ? null : kind === 'notice' ? <div className="cp-ask">
+      </div> : <>{fault && <p className="cp-fault" role="alert">{t(fault)}</p>}{kind === 'user' && launch && cur ? <div className="cp-ask" role="alertdialog" aria-label={T('New password', 'كلمة مرور جديدة')}>
+        <p>{T(`A new password for ${name(cur)}? The old one stops working and every device is signed out.`, `كلمة مرور جديدة لـ ${name(cur)}؟ تتوقف القديمة عن العمل ويُسجَّل الخروج من كل الأجهزة.`)}</p>
+        <button type="button" className="cp-quiet" disabled={busy} onClick={() => { setFault(null); setLaunch(false); }}>{T('Not now', 'ليس الآن')}</button>
+        <button type="button" className="cp-go" disabled={busy} aria-busy={busy} onClick={() => void renew()}>{busy ? T('One moment…', 'لحظة…') : T('Make it', 'إنشاء')}</button>
+      </div> : sent ? null : kind === 'notice' ? <div className="cp-ask">
         {launch && <p>{T(`Publish for ${draft.to === 'place' ? placeOf(draft as Rec) : 'everyone'}? It can no longer be changed afterwards.`, `نشر الإعلان إلى ${draft.to === 'place' ? placeOf(draft as Rec) : 'الجميع'}؟ لا يمكن تغييره بعد ذلك.`)}</p>}
         <button type="button" className="cp-quiet" disabled={busy} onClick={() => { if (launch) setLaunch(false); else void save(); }}>{launch ? T('Not yet', 'ليس بعد') : T('Save as draft', 'حفظ كمسودة')}</button>
         <button type="button" className="cp-go" disabled={busy} aria-busy={busy} onClick={() => { if (launch) void save({ state: 'published' }); else if (bad()) setMissing(true); else { setFault(null); setLaunch(true); } }}>{busy ? T('One moment…', 'لحظة…') : T('Publish', 'نشر')}</button>
