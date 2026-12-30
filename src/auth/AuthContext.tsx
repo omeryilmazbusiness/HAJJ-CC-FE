@@ -35,6 +35,10 @@ interface AuthContextValue {
   }) => Promise<void>;
   logout: () => Promise<void>;
   logoutAll: () => Promise<void>;
+  /** The photo of the user has another address, or none any more. */
+  showPhoto: (url: string) => void;
+  /** Asks for an address of the photo that works. */
+  renewPhoto: () => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -229,6 +233,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [user, logout, scheduleSilentRefresh],
   );
 
+  const showPhoto = useCallback((url: string) => setUser((u) => u && { ...u, photo_url: url || null }), []);
+  const renewedAt = useRef(0);
+  const renewPhoto = useCallback(() => {
+    // When the storage does not answer, the next address will not help either.
+    if (Date.now() - renewedAt.current < 60_000) return;
+    renewedAt.current = Date.now();
+    authApi.fetchProfile().then((p) => setUser((u) => (u?.id === p.id ? { ...u, photo_url: p.photo_url } : u)), () => undefined);
+  }, []);
+
   const value = useMemo<AuthContextValue>(
     () => ({
       phase,
@@ -238,8 +251,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       completePasswordChange,
       logout,
       logoutAll,
+      showPhoto,
+      renewPhoto,
     }),
-    [phase, user, signedIn, login, completePasswordChange, logout, logoutAll],
+    [phase, user, signedIn, login, completePasswordChange, logout, logoutAll, showPhoto, renewPhoto],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

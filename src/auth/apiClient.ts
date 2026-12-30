@@ -100,8 +100,10 @@ async function rawRequest<T>(
     'X-Tenant': TENANT_SLUG,
   };
 
+  // A file goes as it is; everything else is JSON.
+  const file = options.body instanceof Blob ? options.body : undefined;
   if (options.body !== undefined) {
-    headers['Content-Type'] = 'application/json';
+    headers['Content-Type'] = file?.type ?? 'application/json';
   }
   if (options.accessToken) {
     headers.Authorization = `Bearer ${options.accessToken}`;
@@ -112,7 +114,7 @@ async function rawRequest<T>(
     response = await fetch(`${API_BASE_URL}${path}`, {
       method: options.method,
       headers,
-      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+      body: file ?? (options.body !== undefined ? JSON.stringify(options.body) : undefined),
       cache: 'no-store',
       credentials: 'omit',
       referrerPolicy: 'no-referrer',

@@ -38,7 +38,7 @@ function One({ p, boss, tasks, issues, onTask, onIssue, onProfile }: { p: Person
       <div className="psh">
         <button type="button" className="psa" style={tint(col)} aria-haspopup="dialog" aria-label={`Profile of ${p.name}`} onClick={onProfile}>
           <svg viewBox="0 0 240 240" aria-hidden="true"><circle cx="120" cy="120" r="101" /><path d="M224 120A104 104 0 0 1 120 224" /></svg>
-          <Face name={p.name} col={col} />
+          <Face name={p.name} photo={p.photo} col={col} />
         </button>
         <div className="psi">
           <span className="psro" style={{ color: col }}><Badge g={p.g} />{RANK[p.g].full}{!p.on && <Status col="#F59E0B">Suspended</Status>}</span>
@@ -115,7 +115,7 @@ export function Spotlight({ work }: { work: Work }) {
             <div key={p.id} className={`psr${p.id === cur.id ? ' on' : ''}${p.on ? '' : ' off'}`} style={{ paddingInlineStart: active ? 0 : p.depth * 14 }}>
               {!active && p.kids > 0 ? <button type="button" className="pst" aria-expanded={!!open[p.id]} aria-label={`Reports of ${p.name}`} onClick={() => setOpen((x) => ({ ...x, [p.id]: !x[p.id] }))}><Icon d={ICON.chevron} size={16} /></button> : <span className="pst" />}
               <button type="button" className="psb" aria-pressed={p.id === cur.id} onClick={() => go(p.id)}>
-                <Face name={p.name} col={RANK[p.g].col} />
+                <Face name={p.name} photo={p.photo} col={RANK[p.g].col} />
                 <span><b>{p.name}</b><small style={{ color: RANK[p.g].col }}>{RANK[p.g].short}</small></span>
                 {n > 0 && <em title={`${n} open ${n > 1 ? 'issues' : 'issue'}`}><Icon d={ICON.alert} size={14} />{n}</em>}
               </button>

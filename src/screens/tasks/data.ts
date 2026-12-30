@@ -20,7 +20,7 @@ export type Rank = 'gpm' | RoleKey;
 export interface Place { sector: string; region: string; camp: string; tent: string }
 
 export interface Person {
-  id: string; name: string; g: Rank; phone: string; email: string;
+  id: string; name: string; g: Rank; phone: string; email: string; photo: string;
   /** Whether the person may sign in. */
   on: boolean;
   at: Place;
@@ -92,7 +92,7 @@ export function toPeople(users: readonly Account[], names: ReturnType<typeof nam
     const g = rankOf(first.role_name)!, at = placeOf(first), same = work.filter((a) => a.role_name === first.role_name && a.camp_id === first.camp_id);
     const scope = g === 'gpm' ? 'All camps' : g === 'gm' ? 'All regions' : g === 'sup' ? names.region(at.region)
       : g === 'cm' ? names.camp(at.camp) : `${names.camp(at.camp)} · ${same.length > 1 ? 'Tents' : 'Tent'} ${same.map((a) => names.tent(a.tent_id ?? '')).sort().join(', ')}`;
-    return [{ id: u.id, name: u.full_name, g, phone: u.phone ?? '', email: u.email ?? '', on: u.status !== 'disabled', at, several: work.length > 1, zone: g === 'gpm' ? 'Arafat & Mina' : names.sector(at.sector), region: at.region ? names.region(at.region) : 'All regions', scope, boss: '', depth: 0, kids: 0 }];
+    return [{ id: u.id, name: u.full_name, g, phone: u.phone ?? '', email: u.email ?? '', photo: u.photo_url ?? '', on: u.status !== 'disabled', at, several: work.length > 1, zone: g === 'gpm' ? 'Arafat & Mina' : names.sector(at.sector), region: at.region ? names.region(at.region) : 'All regions', scope, boss: '', depth: 0, kids: 0 }];
   }).sort((a, b) => a.zone.localeCompare(b.zone) || a.region.localeCompare(b.region) || a.scope.localeCompare(b.scope, 'en', { numeric: true }) || a.name.localeCompare(b.name));
   for (const p of all) for (let i = RANKS.indexOf(p.g) - 1; i >= 0 && !p.boss; i--) {
     const up = all.filter((x) => x.g === RANKS[i] && covers(x.g, x.at, p.at));

@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEven
 import { API_BASE_URL } from '../../api/base';
 import { IDLE_TIMEOUT_MINUTES, useAuth } from '../../auth/AuthContext';
 import { AuthApiError } from '../../auth/types';
+import { Photo, PhotoButtons } from '../../components/Photo';
 import { useLocale } from '../../i18n/LocaleContext';
 import { isStrongPassword } from '../../pages/PasswordChangePage';
 import { dialCodes } from '../../welcome/Dial';
@@ -11,6 +12,7 @@ import { NO_AI, yearsFrom } from '../../welcome/draft';
 import { PROVIDERS, modelName, providerOf } from '../../welcome/models';
 import { GpmIcon, type IconName } from '../icons';
 import { Soft } from '../Soft';
+import { tellChanged } from '../control/ask';
 import type { HeaderScreen } from '../GpmHeader';
 import { CodeGuide } from './CodeGuide';
 import { Support } from './Support';
@@ -44,27 +46,16 @@ const PRIOS: Choice<string>[] = [{ k: 'Critical', n: ['Critical', 'حرجة'], c
 const tint = (c?: string) => ({ '--c': c }) as CSSProperties;
 const arDigits = (s: string) => s.replace(/\d/g, (x) => '٠١٢٣٤٥٦٧٨٩'[Number(x)]);
 
-/** The middle of a picture as a small square. */
-async function shrink(file: File): Promise<string> {
-  const url = URL.createObjectURL(file);
-  try {
-    const img = new Image(); img.src = url; await img.decode();
-    const side = Math.min(img.naturalWidth, img.naturalHeight), cv = document.createElement('canvas'); cv.width = cv.height = 192;
-    cv.getContext('2d')!.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, 192, 192);
-    return cv.toDataURL('image/jpeg', .86);
-  } finally { URL.revokeObjectURL(url); }
-}
-
 export interface SettingsPanelProps { open: boolean; active: HeaderScreen; onClose: () => void; onWelcome?: () => void; signingOut: boolean; onSignOut: (all: boolean) => void }
 
 export function SettingsPanel({ open, active, onClose, onWelcome, signingOut, onSignOut }: SettingsPanelProps) {
-  const { locale, setLocale, t: words } = useLocale(), { user, completePasswordChange } = useAuth(), s = useSettings();
+  const { locale, setLocale, t: words } = useLocale(), { user, completePasswordChange, showPhoto, renewPhoto } = useAuth(), s = useSettings();
   const ar = locale === 'ar', T = (en: string, a: string) => (ar ? a : en), t = (x: Text) => x[ar ? 1 : 0], D = (x: string | number) => (ar ? arDigits(String(x)) : String(x));
   /** The second tab stays when the list is in front again. */
-  const [tab, setTab] = useState<Section | null>(null), [front, setFront] = useState(false), [pick, setPick] = useState(''), [ask, setAsk] = useState(false), [badPhoto, setBadPhoto] = useState(false);
-  const box = useRef<HTMLDivElement>(null), file = useRef<HTMLInputElement>(null);
+  const [tab, setTab] = useState<Section | null>(null), [front, setFront] = useState(false), [pick, setPick] = useState(''), [ask, setAsk] = useState(false), [badPhoto, setBadPhoto] = useState('');
+  const box = useRef<HTMLDivElement>(null);
   const section = front && tab ? tab : null;
-  const show = (k: Section | null) => { setPick(''); setAsk(false); if (k) setTab(k); setFront(!!k); };
+  const show = (k: Section | null) => { setPick(''); setAsk(false); setBadPhoto(''); if (k) setTab(k); setFront(!!k); };
 
   const was = useRef(false);
   useEffect(() => { if (open && !was.current) { setTab(null); setFront(false); setPick(''); setAsk(false); } was.current = open; }, [open]);
@@ -102,7 +93,7 @@ export function SettingsPanel({ open, active, onClose, onWelcome, signingOut, on
   );
   const Act = (label: string, icon: IconName, on: () => void, o: { red?: boolean; off?: boolean } = {}) => <button key={label} type="button" className={`st-act${o.red ? ' red' : ''}`} disabled={o.off} onClick={on}><GpmIcon name={icon} size={20} /><span>{label}</span></button>;
   const Note = (text: string) => <p key={text} className="st-note">{text}</p>;
-  const Face = (size: number) => <span className="st-face" style={{ width: size, height: size, fontSize: size * .34 }}>{s.photo ? <img src={s.photo} alt="" /> : initials}</span>;
+  const Face = (size: number) => <span className="st-face" style={{ width: size, height: size, fontSize: size * .34 }}><Photo src={user?.photo_url} onGone={renewPhoto}>{initials}</Photo></span>;
   const here = T('Kept in this browser, for your account.', 'تُحفظ في هذا المتصفح لحسابك.');
   const hours = (h: number): Choice<number> => ({ k: h, n: [`${h} h`, `${arDigits(String(h))} س`] });
   const model = modelName(ai.provider, ai.model);
@@ -125,12 +116,11 @@ export function SettingsPanel({ open, active, onClose, onWelcome, signingOut, on
   const PAGE: Record<Section, () => ReactNode> = {
     profile: () => <>
       <div className="st-who">{Face(92)}<div><h3>{name}</h3><p>{[...new Set(user?.roles.map((r) => r.role_name))].join(', ')}{user && ` · ${user.tenant.name}`}</p>
-        <span><button type="button" onClick={() => file.current?.click()}>{s.photo ? T('Change photo', 'تغيير الصورة') : T('Add photo', 'إضافة صورة')}</button>{s.photo && <button type="button" onClick={() => change({ photo: '' })}>{T('Remove', 'إزالة')}</button>}</span></div>
-        <input ref={file} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; setBadPhoto(false); shrink(f).then((photo) => change({ photo }), () => setBadPhoto(true)); }} /></div>
-      {badPhoto && <p className="cg-say bad" role="alert">{T('This picture cannot be opened. Try a JPG or PNG.', 'تعذّر فتح هذه الصورة. جرّب JPG أو PNG.')}</p>}
+        <span><PhotoButtons ar={ar} has={!!user?.photo_url} onFault={setBadPhoto} onDone={(url) => { showPhoto(url); tellChanged(); }} /></span></div></div>
+      {badPhoto && <p className="cg-say bad" role="alert">{badPhoto}</p>}
       {Block(T('Contact', 'التواصل'), Fact(T('Email', 'البريد'), user?.email ?? T('Not entered', 'غير مدخل'), !!user?.email), Fact(T('Phone', 'الهاتف'), user?.phone ?? T('Not entered', 'غير مدخل'), !!user?.phone))}
       {Block(T('Access', 'الصلاحية'), Fact(T('Company', 'الشركة'), user?.tenant.name), Fact(T('Role', 'الدور'), user?.roles.map((r) => r.role_name).join(', ')), Fact(T('Status', 'الحالة'), user?.status === 'active' ? T('Active', 'نشط') : user?.status), Fact(T('Permissions', 'الأذونات'), user && D(user.permissions.length)))}
-      {Note(T('Name, contact and role come from your account. The photo is kept in this browser.', 'الاسم وبيانات التواصل والدور من حسابك. أما الصورة فتُحفظ في هذا المتصفح.'))}
+      {Note(T('Name, contact, role and photo belong to your account. The photo is seen wherever people are listed.', 'الاسم وبيانات التواصل والدور والصورة جزء من حسابك. وتظهر الصورة أينما ظهرت قوائم الأشخاص.'))}
     </>,
     security: () => <>
       {Block(T('Change password', 'تغيير كلمة المرور'), <Password key="p" T={T} errors={words.errors} rule={words.passwordChange.requirements} onSave={completePasswordChange} />)}
@@ -182,7 +172,7 @@ export function SettingsPanel({ open, active, onClose, onWelcome, signingOut, on
     code: () => <CodeGuide ar={ar} />,
     about: () => <>
       <Connection T={T} D={D} Line={Line} ar={ar} />
-      {Block(T('Settings of this browser', 'إعدادات هذا المتصفح'), ask ? <div key="ask" className="cp-ask"><p>{T('Set everything back to the beginning? Your photo is removed too. The company keeps its details.', 'إعادة كل شيء إلى البداية؟ ستُزال أيضًا صورتك، وتبقى بيانات الشركة.')}</p><button type="button" className="cp-quiet" onClick={() => setAsk(false)}>{T('Keep', 'إبقاء')}</button><button type="button" className="cp-go red" onClick={() => { reset(); setKeyOfAi(''); setAsk(false); }}>{T('Reset', 'إعادة')}</button></div> : Act(T('Reset all settings', 'إعادة ضبط كل الإعدادات'), 'blocked', () => setAsk(true), { red: true }))}
+      {Block(T('Settings of this browser', 'إعدادات هذا المتصفح'), ask ? <div key="ask" className="cp-ask"><p>{T('Set everything back to the beginning? Your photo and the details of the company stay.', 'إعادة كل شيء إلى البداية؟ تبقى صورتك وبيانات الشركة كما هي.')}</p><button type="button" className="cp-quiet" onClick={() => setAsk(false)}>{T('Keep', 'إبقاء')}</button><button type="button" className="cp-go red" onClick={() => { reset(); setKeyOfAi(''); setAsk(false); }}>{T('Reset', 'إعادة')}</button></div> : Act(T('Reset all settings', 'إعادة ضبط كل الإعدادات'), 'blocked', () => setAsk(true), { red: true }))}
     </>,
   };
 

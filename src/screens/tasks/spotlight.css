@@ -5,6 +5,7 @@
 .sc-tasks .ps button{padding:0;border:0;background:transparent;color:inherit;font-family:inherit;text-align:start;cursor:pointer;transition:color .25s var(--ez),opacity .25s var(--ez)}
 .sc-tasks .ps :is(button,a):focus-visible{outline:1px solid rgba(56,189,248,.7);outline-offset:2px}
 .sc-tasks .psf{display:flex;align-items:center;justify-content:center;border-radius:50%;background:#0F1A2C;font-size:13px;line-height:1;font-weight:600;letter-spacing:.02em}
+.sc-tasks .psf img{width:100%;height:100%;border-radius:50%;object-fit:cover}
 
 /* people */
 .sc-tasks .psl{min-height:0;display:flex;flex-direction:column}

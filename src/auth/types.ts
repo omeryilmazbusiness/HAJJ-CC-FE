@@ -30,6 +30,8 @@ export interface UserProfile {
   email: string | null;
   phone: string | null;
   full_name: string;
+  /** Works for a quarter of an hour. */
+  photo_url: string | null;
   status: string;
   password_change_required: boolean;
   scope_version: number;
