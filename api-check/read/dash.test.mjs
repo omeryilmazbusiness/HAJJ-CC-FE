@@ -25,7 +25,7 @@ const until = (f, arg) => page.waitForFunction(f, arg, { timeout: 8000 });
 
 test('without work, issues and contractors nothing is made up', async () => {
   await card('Arafat Sector').getByRole('button', { name: 'Egypt –' }).waitFor(); await card('Contractors').getByText('No contractor works in this sector yet.').waitFor();
-  assert.deepEqual(await kpis(), ['–', '–', '–', '0', '–', '–']);
+  assert.deepEqual(await kpis(), ['–', '–', '–', '0', '0%', '–']);
   await card('Issues').getByText('No active issues.').waitFor(); await card('Escalations').getByText('Nothing is blocked or overdue.').waitFor(); await page.getByText('No tasks yet').waitFor();
   assert.deepEqual(await page.locator('.d1 .tk p').allTextContents(), ['Nothing waits for your decision.', 'No announcements.']); await shot('dash-empty');
   await page.getByRole('button', { name: 'Mina', exact: true }).click(); await card('Mina Sector').getByText('No regions in this sector yet.').waitFor(); await page.getByRole('button', { name: 'Arafat', exact: true }).click();
@@ -45,7 +45,7 @@ test('the figures follow the tasks, issues and contractors', async () => {
   await ask(gpm, 'POST', 'announcements', { title: 'Bring water', body: 'To every camp.', priority: 'normal', scope_kind: 'company', publish: true });
   await page.reload(); await open(); await card('Arafat Sector').getByRole('button', { name: 'Egypt 80%' }).waitFor(); await until(() => document.querySelectorAll('.d1 .kpis section b')[3].textContent.startsWith('2'));
   // In time: 3 of 4 tasks that are finished, and none of the one late issue.
-  assert.deepEqual(await kpis(), ['75%', '–', '100%', '21 critical', '–', '60%']);
+  assert.deepEqual(await kpis(), ['75%', '–', '100%', '21 critical', '0%', '60%']);
   const rows = await page.locator('.d1 table tbody tr').evaluateAll((l) => l.map((x) => [...x.querySelectorAll('td')].map((y) => y.textContent)));
   assert.deepEqual(rows[0].slice(0, 2), ['75%', '15 pts']); assert.equal(rows[0][3], '5.4'); assert.equal(rows[0][4], '100%'); assert.deepEqual(rows[1], ['–', '–', '–', '–', '–']);
 });

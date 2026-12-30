@@ -10,6 +10,7 @@ export interface Scan {
   /** The thing that carries the sticker; empty on the sticker of a place. */ kind: string;
   /** What stands in the tent, on the sticker of a tent. */ things: readonly string[];
   issues: Readonly<Record<string, readonly ReadyIssue[]>>;
+  /** Pilgrims can rate their stay here today. */ rating: boolean;
 }
 export interface Media { id: number; kind: 'photo' | 'video'; blob: Blob; url: string }
 export interface Report {
@@ -45,7 +46,7 @@ const BY_CODE = new Map(Object.entries(KINDS).map(([k, x]) => [x.code, k]));
 /** What the sticker stands for, or nothing when it is not in use or nothing can be reported with it. */
 export async function readScan(token: string): Promise<Scan | undefined> {
   // Both at once: whoever scans waits for the slower one only.
-  const [label, ready] = await Promise.all([call<Api['QRResolveResponse']>(token), call<Api['PublicReadyIssueList']>(token, '/ready-issues')].map((x) => x.catch((e: unknown) => e))) as [Api['QRResolveResponse'] | Refused, Api['PublicReadyIssueList'] | Refused];
+  const [label, ready, rate] = await Promise.all([call<Api['QRResolveResponse']>(token), call<Api['PublicReadyIssueList']>(token, '/ready-issues'), call<Api['PublicRatingState']>(token, '/rating')].map((x) => x.catch((e: unknown) => e))) as [Api['QRResolveResponse'] | Refused, Api['PublicReadyIssueList'] | Refused, Api['PublicRatingState'] | Refused];
   if (label instanceof Refused) { if (label.status === 404 || label.status === 400) return undefined; throw label; }
   if (!label.report.available) return undefined;
   if (ready instanceof Refused) throw ready;
@@ -53,7 +54,8 @@ export async function readScan(token: string): Promise<Scan | undefined> {
   for (const x of ready.items) (issues[x.item] ??= []).push(toReady(x));
   const kindOf = (code: string) => BY_CODE.get(code) ?? '';
   return {
-    token, issues, kind: label.asset ? kindOf(label.asset.local_code.split('-')[0]) : '', things: (label.things ?? []).map((x) => kindOf(x.code)).filter(Boolean),
+    // Problems can still be reported when only the rating does not answer.
+    token, issues, rating: !(rate instanceof Refused) && rate.open, kind: label.asset ? kindOf(label.asset.local_code.split('-')[0]) : '', things: (label.things ?? []).map((x) => kindOf(x.code)).filter(Boolean),
     place: { camp: label.camp_name ?? '', tent: /-T(\d+)/.exec(label.place_code)?.[1] ?? '', code: label.place_code.split('/')[0] },
   };
 }
@@ -64,12 +66,14 @@ async function upload(token: string, session: string, blob: Blob): Promise<{ obj
   await ask(at.upload_url, { method: 'PUT', headers: at.headers, body: blob }, 180_000);
   return { object_key: at.object_key };
 }
+/** Every report and every rating starts with this. */
+const openSession = async (token: string) => (await call<Api['PublicQRSession']>(token, '/session', 'POST', { turnstile_token: '' })).session_token;
 /** Sends the report to those who look after the place. */
 export async function sendReport(token: string, x: Report): Promise<void> {
-  const { session_token } = await call<Api['PublicQRSession']>(token, '/session', 'POST', { turnstile_token: '' });
+  const session = await openSession(token);
   try {
-    const photos = await Promise.all(x.media.map((m) => upload(token, session_token, m.blob)));
-    await call(token, '/issues', 'POST', { id: x.id, description: x.note, photos, ...(x.issue ? { ready_issue_id: x.issue.id } : x.kind && { item: x.kind }) }, session_token);
+    const photos = await Promise.all(x.media.map((m) => upload(token, session, m.blob)));
+    await call(token, '/issues', 'POST', { id: x.id, description: x.note, photos, ...(x.issue ? { ready_issue_id: x.issue.id } : x.kind && { item: x.kind }) }, session);
   } catch (e) {
     // The first try has arrived, only its answer got lost.
     if (!(e instanceof Refused && e.code === 'qms_issue_exists')) throw e;
@@ -83,4 +87,23 @@ export async function withdrawReport(token: string, id: string): Promise<boolean
     throw e;
   }
   return true;
+}
+
+export type Rating = Api['PublicRating'];
+const RATED = 'hajj360_rated:', today = () => new Date().toDateString();
+/** This phone has rated the place today. The backend keeps nothing about who rates, so only the phone knows. */
+export const ratedToday = ({ code }: Place): boolean => { try { return localStorage.getItem(RATED + code) === today(); } catch { return false; } };
+/** One pilgrim's rating: `send` can be called again to change it or to say why, as long as the session lasts. */
+export function ratingOf(token: string, { code }: Place): { send: (x: Rating) => Promise<void> } {
+  let session = '', kept = false;
+  return { send: async (x) => {
+    session ||= await openSession(token);
+    try { await call(token, '/rating', 'PUT', x, session); } catch (e) {
+      // A new session would make a second rating, so it is only opened when nothing has arrived yet.
+      if (!kept && e instanceof Refused && e.code === 'qms_session_invalid') session = '';
+      throw e;
+    }
+    kept = true;
+    try { localStorage.setItem(RATED + code, today()); } catch { /* Private mode: it can be rated again. */ }
+  } };
 }

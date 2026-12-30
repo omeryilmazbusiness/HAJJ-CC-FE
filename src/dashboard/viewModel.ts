@@ -3,6 +3,7 @@ import type { MouseEvent } from 'react';
 import { SECTOR_CODE } from '../api/places';
 import type { Firm } from '../screens/contractor/firms';
 import { isOpen, type Issue, type Priority } from '../screens/qms/issues';
+import { FACES, REASONS, SATISFIED, type Reason } from '../scan/rating';
 import type { IconName } from '../shell/icons';
 import { FLAG_URL } from './assets';
 import type { Base, Progress } from './data';
@@ -73,6 +74,12 @@ export function buildView(st: DashState, ctl: Ctl, { base, issues: all, firms, n
   const done = issues.filter((x) => x.status === 'approved'), late = active.filter(over).length, kept = done.filter((x) => closed(x) - x.reported <= limits[LIMIT[x.priority]] * HOUR).length;
   const limitsHere = progress.limits.filter(here), due = done.length + late + limitsHere.reduce((a, x) => a + x.due, 0), inTime = share(kept + limitsHere.reduce((a, x) => a + x.in_time, 0), due);
 
+  /* ---------- what the pilgrims say: satisfied are those who gave 4 or 5 of 5 ---------- */
+  const { season, camps: ratedCamps, days: ratedDays } = base.rated, said = ratedCamps.filter((c) => c.sector_id === sector);
+  const scores = FACES.map((_, i) => said.reduce((a, c) => a + c.scores[i], 0)), sum = (s: readonly number[]) => s.reduce((a, n) => a + n, 0), happy = (s: readonly number[]) => sum(s.slice(SATISFIED - 1));
+  const voices = sum(scores), pleased = share(happy(scores), voices) ?? 0, count_ = (n: number) => `${N(n)} ${ar ? 'تقييم' : n === 1 ? 'rating' : 'ratings'}`;
+  const lastDays = ratedDays.filter((d) => d.sector_id === sector).slice(-14);
+
   /* ---------- key figures ---------- */
   const spark = (values: (number | undefined)[]) => {
     const v = values.filter((x): x is number => x !== undefined); if (v.length < 2) return undefined;
@@ -80,13 +87,12 @@ export function buildView(st: DashState, ctl: Ctl, { base, issues: all, firms, n
     return { line, area: `M${line.replace(/ /g, ' L')} L${w},${h} L0,${h} Z` };
   };
   const pct = (p: number | undefined) => (p === undefined ? { v: '–', u: '' } : { v: D(whole(p)), u: D('%') });
-  const kpis: { title: string; icon: IconName; col: string; v: string; u: string; spark?: { line: string; area: string }; bar?: number; ring?: string }[] = [
+  const kpis: { title: string; icon: IconName; col: string; v: string; u: string; spark?: { line: string; area: string }; bar?: number; ring?: string; /** It opens a window. */ more?: boolean }[] = [
     { title: series[0].name, icon: 'camp', col: CY, ...pct(cahiziye), bar: cahiziye ?? 0 },
     { title: T('Quality & Quantity', 'الجودة والكمية'), icon: 'quality', col: CY, ...pct(quality), spark: spark(series[1].past) },
     { title: T('Imtithal', 'امتثال'), icon: 'imtithal', col: EM, ...pct(imtithal), spark: spark(series[2].past) },
     { title: T('Active QMS Issues', 'مشكلات الجودة النشطة'), icon: 'issue', col: RS, v: D(active.length), u: crit ? `${D(crit)} ${T('critical', 'حرجة')}` : '', spark: issues.length ? spark(openOn) : undefined },
-    // Pilgrims cannot rate anything yet.
-    { title: T('Pilgrim Satisfaction', 'رضا الحجاج'), icon: 'satisfaction', col: IN, v: '–', u: '' },
+    { title: T('Pilgrim Satisfaction', 'رضا الحجاج'), icon: 'satisfaction', col: IN, v: D(whole(pleased)), u: D('%'), spark: spark(lastDays.map((d) => share(d.satisfied, d.ratings))), more: true },
     { title: T('SLA Compliance', 'الالتزام باتفاقية الخدمة'), icon: 'sla', col: EM, ...pct(inTime), ring: `${((inTime ?? 0) / 100 * 2 * Math.PI * 22).toFixed(1)} 138.2` },
   ];
 
@@ -140,6 +146,22 @@ export function buildView(st: DashState, ctl: Ctl, { base, issues: all, firms, n
   const rgi = regions.length ? Math.floor(st.rgx / 2) % regions.length : 0, rgOne = regions.length > 0 && st.rgx % 2 === 1;
   const rgPager = regions.map((r, k) => ({ label: r.name, cur: rgOne && k === rgi, on: () => { ctl.nRg = Date.now() + 8000; ctl.patch({ rgx: 2 * k + 1, rgTick: ctl.state().rgTick + 1 }); } }));
 
+  /* ---------- the window behind the satisfaction of the pilgrims ---------- */
+  const day = (iso: string, long = false) => new Intl.DateTimeFormat(ar ? 'ar-u-nu-arab-ca-gregory' : 'en-GB', { day: 'numeric', month: long ? 'long' : 'short', ...(long && { year: 'numeric' }) }).format(new Date(`${iso}T12:00:00`));
+  const named = (Object.keys(REASONS) as Reason[]).map((r) => ({ r, n: said.reduce((a, c) => a + (c.reasons[r] ?? 0), 0) })).sort((a, b) => b.n - a.n), low = voices - happy(scores);
+  const sat = {
+    title: T('Pilgrim Satisfaction', 'رضا الحجاج'), sector: mina ? T('Mina', 'منى') : T('Arafat', 'عرفات'), close: T('Close', 'إغلاق'), v: D(whole(pleased)), u: D('%'),
+    count: count_(voices), mean: `${T('Average', 'المتوسط')} ${D((voices ? scores.reduce((a, n, i) => a + n * (i + 1), 0) / voices : 0).toFixed(1))} ${T('of 5', 'من ٥')}`,
+    how: T('Pilgrims scan the QR code of their tent or camp and tap one of five faces. Good and very good count as satisfied. No names are kept.', 'يمسح الحاج رمز خيمته أو مخيمه ويختار وجهًا من خمسة. يُحتسب «جيدة» و«ممتازة» رضا. لا تُحفظ أي أسماء.'),
+    when: !season ? T('Ratings open when a season has been planned.', 'يُفتح التقييم بعد التخطيط لموسم.') : season.open ? T(`Open until ${day(season.ends_on, true)}`, `مفتوح حتى ${day(season.ends_on, true)}`) : T(`Pilgrims can rate from ${day(season.starts_on, true)} to ${day(season.ends_on, true)}`, `يمكن للحجاج التقييم من ${day(season.starts_on, true)} إلى ${day(season.ends_on, true)}`),
+    faces: FACES.map((f, i) => ({ icon: f.icon, name: X(f.name), n: N(scores[i]), w: share(scores[i], voices) ?? 0, good: i + 1 >= SATISFIED })).reverse(),
+    whyT: T('What should be better', 'ما الذي ينبغي تحسينه'), why: named.map(({ r, n }) => ({ id: r, icon: REASONS[r].icon, name: X(REASONS[r].name), n: N(n), w: share(n, low) ?? 0 })),
+    daysT: T('Satisfied by day', 'الرضا حسب اليوم'), days: lastDays.map((d) => { const p = P(share(d.satisfied, d.ratings)); return { id: d.on, l: day(d.on), p, h: share(d.satisfied, d.ratings) ?? 0, tip: `${day(d.on)} · ${p} · ${count_(d.ratings)}` }; }),
+    campsT: T('Camps, the least satisfied first', 'المخيمات، الأقل رضا أولًا'), none: T('No ratings yet', 'لا تقييمات بعد'),
+    camps: said.map((c) => { const n = sum(c.scores), region = places.regions.find((r) => r.id === c.region_id), top = (Object.keys(c.reasons) as Reason[]).sort((a, b) => c.reasons[b] - c.reasons[a])[0]; return { id: c.camp_id, p: share(happy(c.scores), n) ?? 0, n, name: `${T('Camp', 'مخيم')} ${D(places.camps.find((x) => x.id === c.camp_id)?.name ?? '')}`, flag: region && FLAG_URL[region.country_code.toLowerCase()], region: region ? regionName(region) : '', why: top && X(REASONS[top].name) }; })
+      .sort((a, b) => a.p - b.p || b.n - a.n).map((c) => ({ ...c, pct: P(c.p), count: count_(c.n) })),
+  };
+
   /* ---------- issues, one by one and as a list ---------- */
   const LV: Record<Priority, [string, string]> = { critical: [RS, T('Critical', 'حرجة')], high: [AM, T('High', 'عالية')], medium: [CY, T('Medium', 'متوسطة')] };
   const ST: Record<Issue['status'], string> = { open: T('Open', 'مفتوحة'), awaiting: T('In review', 'قيد المراجعة'), blocked: T('Blocked', 'متعثرة'), returned: T('Sent back', 'مُعادة'), approved: T('Completed', 'مكتملة'), rejected: T('Rejected', 'مرفوضة') };
@@ -182,7 +204,7 @@ export function buildView(st: DashState, ctl: Ctl, { base, issues: all, firms, n
   const of = (i: number, n: number) => `${D(i + 1)} / ${D(n)}`;
   return {
     dir: ar ? 'rtl' : 'ltr', font: ar ? "'Noto Sans Arabic','Inter','Segoe UI',Tahoma,system-ui,sans-serif" : "'Inter','SF Pro Text',system-ui,sans-serif", t, tabCls: mina ? 'swapB' : 'swapA',
-    kpis, tj, worked: rows.length > 0, regions, rgOne, rgc: rgOne ? regions[rgi] : undefined, rgPager, rgCount: of(rgi, regions.length),
+    kpis, sat, tj, worked: rows.length > 0, regions, rgOne, rgc: rgOne ? regions[rgi] : undefined, rgPager, rgCount: of(rgi, regions.length),
     tiles, list: top, cats, isc: isOne ? top[isStep] : undefined, isPager, isCount: of(isStep, top.length), cpc, cpPager, cpCount: of(cpi, crew.length), spc: raised.length ? raised[spi] : undefined, spPager, spCount: of(spi, raised.length),
     waiting: mineToDo.length ? mineToDo : [T('Nothing waits for your decision.', 'لا شيء ينتظر قرارك.')], news: base.news.length ? base.news : [T('No announcements.', 'لا إعلانات.')], waits: mineToDo.length > 0, newsy: base.news.length > 0,
   };

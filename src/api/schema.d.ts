@@ -2430,6 +2430,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/q/{token}/rating": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Whether the stay can be rated with a scanned QR
+         * @description Public capability, no sign-in. Open for the sticker of a camp, or of anything in
+         *     it, on the days of its season, both included, on the clock of the company.
+         */
+        get: operations["getPublicRating"];
+        /**
+         * Rate the stay
+         * @description Needs a session of `POST /q/{token}/session` in `X-QR-Session`, and leaves it open:
+         *     a session holds one rating, which can be changed until the session ends. Nothing
+         *     about the person is kept.
+         */
+        put: operations["putPublicRating"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/satisfaction": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How satisfied the pilgrims are
+         * @description The ratings of the active season, before that of the first planned one, after the
+         *     last one of that. In the caller's scope. Requires `qms.issue.read.subtree`.
+         *     Satisfied is a score of 4 or 5. Camps and days without a rating are left out.
+         */
+        get: operations["getSatisfaction"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/q/{token}/issues/{id}": {
         parameters: {
             query?: never;
@@ -5262,6 +5313,50 @@ export interface components {
                 icon: string;
                 /** @enum {string} */
                 severity: "low" | "normal" | "high" | "critical";
+            }[];
+        };
+        PublicRatingState: {
+            open: boolean;
+        };
+        PublicRating: {
+            /** @description 5 is the best. */
+            score: number;
+            /** @description What should be better. Empty for a score of 4 or 5. */
+            reasons: ("cooling" | "cleanliness" | "water" | "food" | "space" | "staff")[];
+        };
+        Satisfaction: {
+            /** @description Null as long as the company has no season. */
+            season: {
+                year: number;
+                /** Format: date */
+                starts_on: string;
+                /** Format: date */
+                ends_on: string;
+                /** @description Pilgrims can rate today. */
+                open: boolean;
+            } | null;
+            camps: {
+                /** Format: uuid */
+                sector_id: string;
+                /** Format: uuid */
+                region_id: string;
+                /** Format: uuid */
+                camp_id: string;
+                /** @description How often each score was given, from 1 to 5. */
+                scores: number[];
+                /** @description How often each reason was named. */
+                reasons: {
+                    [key: string]: number;
+                };
+            }[];
+            /** @description The oldest first. */
+            days: {
+                /** Format: date */
+                on: string;
+                /** Format: uuid */
+                sector_id: string;
+                ratings: number;
+                satisfied: number;
             }[];
         };
         PublicQRIssueReceipt: {
@@ -11412,6 +11507,142 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+        };
+    };
+    getPublicRating: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Whether to ask. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicRatingState"];
+                };
+            };
+            /** @description `qr_label_not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `qms_qr_revoked`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    putPublicRating: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-QR-Session": string;
+            };
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublicRating"];
+            };
+        };
+        responses: {
+            /** @description The rating as it is kept. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicRating"];
+                };
+            };
+            /** @description `rating_invalid` or `rating_no_place`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `qms_session_required` or `qms_session_invalid`. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `qr_label_not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `rating_closed` or `qms_qr_revoked`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    getSatisfaction: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The ratings, added up. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Satisfaction"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["TenantNotFound"];
+            429: components["responses"]["RateLimited"];
         };
     };
     withdrawPublicQRIssue: {

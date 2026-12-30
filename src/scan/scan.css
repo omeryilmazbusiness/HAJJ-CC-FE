@@ -147,5 +147,21 @@ body:has(.sc-scan){background:radial-gradient(120% 60% at 50% -6%,rgba(30,72,115
 .sc-scan .sq-after span>svg:has(circle){position:absolute;inset:0;transform:rotate(-90deg)}
 .sc-scan .sq-after button[hidden]{display:none}
 .sc-scan .sq-after[hidden]{visibility:hidden}
+/* how the stay is */
+.sc-scan .sq-ask{flex:none}
+.sc-scan .sq-faces{flex:none;display:flex;justify-content:space-between;margin:12px -6px 0}
+.sc-scan .sq-faces button{display:flex;align-items:center;justify-content:center;width:19%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,currentColor 20%,transparent),transparent 72%);transition:transform .25s var(--ez),opacity .2s}
+.sc-scan .sq-faces button:active{transform:scale(.9)}
+.sc-scan .sq-faces button[aria-pressed=false]{opacity:.35}
+.sc-scan .sq-faces button[aria-pressed=true]{transform:scale(1.16);background:radial-gradient(circle,color-mix(in srgb,currentColor 38%,transparent),transparent 74%)}
+.sc-scan .sq-rated{display:flex;align-items:center;gap:10px;margin-top:16px;font-size:16px;line-height:22px;color:#6EE7B7}
+.sc-scan .sq-rate{padding-top:14px}
+.sc-scan .sq-rate>[role=status]{margin-top:26px;text-align:center}
+.sc-scan .sq-rate>[role=status]:has(+.sq-main){margin-block:auto}
+.sc-scan .sq-rate .sq-disc{width:220px;height:220px;margin:0 auto 24px;animation:scan-pop .55s var(--ez) backwards}
+.sc-scan .sq-rate h1{font-size:38px;line-height:44px;outline:0}
+.sc-scan .sq-rate small{display:block;margin-top:8px;font-size:16px;line-height:22px;color:var(--mut)}
+.sc-scan .sq-rate .sq-main{margin:18px 0 6px}
+.sc-scan .sq-tiles button[aria-pressed=true]{--c:#34D399}
 @keyframes scan-drain{to{stroke-dashoffset:1}}
 @media (prefers-reduced-motion:reduce){.sc-scan :is(main,li,.sq-disc),.sc-scan .sq-disc::before{animation:none!important}}
