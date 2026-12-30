@@ -35,7 +35,7 @@ export async function loadStore(): Promise<Store> {
   }).sort((a, b) => a.name.localeCompare(b.name));
   const contractor: Rec[] = firms.map((c, i) => {
     const p = profiles[i], old = KNOWN.contractor.get(c.name);
-    return { id: c.id, name: c.name, ar: old?.ar ?? '', logo: old?.id ?? '', group: keyOf(GROUP, p.trade_group), work: p.work, workAr: old?.work === p.work ? old.workAr : '', contact: p.contact_name, phone: p.contact_phone, email: p.contact_email, lic: p.licence_no, on: c.status === 'active' ? '1' : '0' };
+    return { id: c.id, name: c.name, ar: old?.ar ?? '', logo: old?.id ?? '', photo: c.logo_url ?? '', group: keyOf(GROUP, p.trade_group), work: p.work, workAr: old?.work === p.work ? old.workAr : '', contact: p.contact_name, phone: p.contact_phone, email: p.contact_email, lic: p.licence_no, on: c.status === 'active' ? '1' : '0' };
   }).sort((a, b) => a.name.localeCompare(b.name));
   // What is finished or cancelled is no longer managed here; announcements have a list of their own.
   const task: Rec[] = tasks.filter((x) => x.status !== 'done' && x.status !== 'cancelled' && keyOf(PROGRAM, x.program)).map((x) => ({

@@ -115,6 +115,11 @@ header.gph .cp .cp-photo button:hover{color:#fff}
 header.gph .cp .cp-photo button:disabled{color:var(--mut)}
 header.gph .cp-logo{display:flex;flex:none;width:42px;justify-content:center}
 header.gph .cp-logo svg{width:32px;height:32px}
+header.gph .cp-logo img{width:42px;height:42px;border-radius:10px;object-fit:contain}
+/* Before it is sent, a logo has no ground yet: this one shows light and dark marks */
+header.gph .cp-logo img[src^='blob:']{padding:7px;background:#8398AE}
+header.gph .cp-photo .cp-logo{width:72px}
+header.gph .cp-photo .cp-logo :is(img,svg){width:72px;height:72px;border-radius:16px}
 header.gph .cp-dot{flex:none;width:9px;height:9px;margin-inline:3px;border-radius:50%;background:var(--c)}
 header.gph .cp-flag{display:flex;align-items:center;justify-content:center;flex:none;width:28px;height:20px;overflow:hidden;border-radius:4px;background:rgba(160,208,245,.2);font-size:11px;font-weight:600}
 header.gph .cp-flag img{width:100%;height:100%;object-fit:cover}

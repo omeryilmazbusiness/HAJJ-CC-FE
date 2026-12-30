@@ -170,7 +170,7 @@ export function GpmDashboard(shell: ShellProps & { mapStart?: number; still?: bo
               <Head title={t.issues} col={isc?.col ?? '#38BDF8'} count={isc ? v.isCount : ''} pager={v.isPager} go={toQms} />
               {isc ? <div className="flt" key={`${state.isTick}${isc.id}`}><Fault f={isc} big={isc.no} t={t} /></div> : (
                 <div className="ilist" key="list">
-                  <div><ul className="tls fld" style={css({ '--i': 0 })}>{v.tiles.map((x) => <li key={x.icon}><GpmIcon name={x.icon} size={24} color={x.col} /><b>{board.state === 'ready' ? x.n : '–'}</b><span>{x.label}</span></li>)}</ul>
+                  <div><ul className="tls fld" style={css({ '--i': 0 })}>{v.tiles.map((x) => <li key={x.icon}><GpmIcon name={x.icon} size={24} color={x.col} /><b>{board.state === 'failed' ? '–' : x.n}</b><span>{x.label}</span></li>)}</ul>
                     {v.list.length ? <ul className="its">{v.list.map((x, i) => <li key={x.id} className="fld" style={css({ '--i': i + 1 })}><button type="button" onClick={v.isPager[i].on}><GpmIcon name={x.icon} color={x.col} size={24} /><span><b>{x.title}</b><small>{x.no} · {x.loc}</small></span><em>{x.age}</em></button></li>)}</ul> : note(board.state, t.noIssues)}</div>
                   <div className="cat fld" style={css({ '--i': 2 })}>{v.cats.length > 0 && <><h3>{t.catTitle}</h3><small className="cap">{t.catCap}</small>{v.cats.map((c) => <div key={c.name}><span>{c.name}<b style={{ color: c.col }}>{c.n}</b></span><Bar w={c.w} col={c.col} /></div>)}</>}</div>
                 </div>
@@ -191,7 +191,7 @@ export function GpmDashboard(shell: ShellProps & { mapStart?: number; still?: bo
             </section>
             <section aria-label={t.spTitle} onMouseEnter={() => { ctl.spHover = true; }} onMouseLeave={() => { ctl.spHover = false; ctl.nSp = Date.now() + 2500; }}>
               <Head title={t.spTitle} col={spc?.col ?? '#38BDF8'} count={v.spCount} pager={v.spPager} go={toQms} />
-              {spc ? <div className="flt" key={`${state.spTick}${spc.id}`}><Fault f={spc} big={spc.tent !== '–' ? spc.tent : spc.camp !== '–' ? spc.camp : spc.no} t={t} /></div> : note(board.state, t.noEsc)}
+              {spc ? <div className="flt" key={`${state.spTick}${spc.id}`}><Fault f={spc} big={spc.place} t={t} /></div> : note(board.state, t.noEsc)}
             </section>
           </div>
         </main>

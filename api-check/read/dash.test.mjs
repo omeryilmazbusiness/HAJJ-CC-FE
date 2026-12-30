@@ -23,9 +23,9 @@ const card = (name) => page.getByRole('region', { name, exact: true }), kpis = (
 const open = async () => { await page.locator('.gh-nav button').first().click(); await page.getByRole('menuitem', { name: /Dashboard 1/ }).click(); await page.locator('.d1 .kpis').waitFor(); };
 const until = (f, arg) => page.waitForFunction(f, arg, { timeout: 8000 });
 
-test('without work, issues and contractors nothing is made up', async () => {
-  await card('Arafat Sector').getByRole('button', { name: 'Egypt –' }).waitFor(); await card('Contractors').getByText('No contractor works in this sector yet.').waitFor();
-  assert.deepEqual(await kpis(), ['–', '–', '–', '0', '0%', '–']);
+test('without work, issues and contractors every figure is 0', async () => {
+  await card('Arafat Sector').getByRole('button', { name: 'Egypt 0%' }).waitFor(); await card('Contractors').getByText('No contractor works in this sector yet.').waitFor();
+  assert.deepEqual(await kpis(), ['0%', '0%', '0%', '0', '0%', '0%']);
   await card('Issues').getByText('No active issues.').waitFor(); await card('Escalations').getByText('Nothing is blocked or overdue.').waitFor(); await page.getByText('No tasks yet').waitFor();
   assert.deepEqual(await page.locator('.d1 .tk p').allTextContents(), ['Nothing waits for your decision.', 'No announcements.']); await shot('dash-empty');
   await page.getByRole('button', { name: 'Mina', exact: true }).click(); await card('Mina Sector').getByText('No regions in this sector yet.').waitFor(); await page.getByRole('button', { name: 'Arafat', exact: true }).click();
@@ -45,16 +45,16 @@ test('the figures follow the tasks, issues and contractors', async () => {
   await ask(gpm, 'POST', 'announcements', { title: 'Bring water', body: 'To every camp.', priority: 'normal', scope_kind: 'company', publish: true });
   await page.reload(); await open(); await card('Arafat Sector').getByRole('button', { name: 'Egypt 80%' }).waitFor(); await until(() => document.querySelectorAll('.d1 .kpis section b')[3].textContent.startsWith('2'));
   // In time: 3 of 4 tasks that are finished, and none of the one late issue.
-  assert.deepEqual(await kpis(), ['75%', '–', '100%', '21 critical', '0%', '60%']);
+  assert.deepEqual(await kpis(), ['75%', '0%', '100%', '21 critical', '0%', '60%']);
   const rows = await page.locator('.d1 table tbody tr').evaluateAll((l) => l.map((x) => [...x.querySelectorAll('td')].map((y) => y.textContent)));
-  assert.deepEqual(rows[0].slice(0, 2), ['75%', '15 pts']); assert.equal(rows[0][3], '5.4'); assert.equal(rows[0][4], '100%'); assert.deepEqual(rows[1], ['–', '–', '–', '–', '–']);
+  assert.deepEqual(rows[0].slice(0, 2), ['75%', '15 pts']); assert.equal(rows[0][3], '5.4'); assert.equal(rows[0][4], '100%'); assert.deepEqual(rows[1], ['0%', '0', '0', '0', '0%']);
 });
 
 test('the cards say which one: region, issue, contractor, escalation', async () => {
   await card('Issues').getByText('QMS-0001').waitFor(); const text = await card('Issues').textContent(); for (const x of ['Critical', 'Overdue', 'Not cooling', 'Egypt', 'Camp 11/62', 'Tent 18', 'HVAC', 'Al Baddad', 'over by 6h']) assert.ok(text.includes(x), `${x} in ${text}`);
   assert.match(await card('Escalations').textContent(), /Tent 18Not cooling/); const crew = await card('Contractors').textContent(); assert.match(crew, /Al BaddadHVAC \/ CoolingTents2Handed over50%Solved issues0/); assert.match(crew, /Not cooling.*Smells.*2Unfinished/);
   assert.match(await page.locator('.d1 .tk').first().textContent(), /In review · QMS-0002 Smells · Egypt · Camp 11\/62 · Tent 18/); assert.match(await page.locator('.d1 .tk').nth(1).textContent(), /Bring water/); await shot('dash');
-  await card('Arafat Sector').getByRole('button', { name: 'Egypt 80%' }).click(); const one = card('Arafat Sector').locator('.one'); await one.waitFor(); assert.match(await one.textContent(), /Tents2Ready camps1 \/ 2Open critical1Cahiziye75%Quality & Quantity–Imtithal100%/); await shot('dash-region');
+  await card('Arafat Sector').getByRole('button', { name: 'Egypt 80%' }).click(); const one = card('Arafat Sector').locator('.one'); await one.waitFor(); assert.match(await one.textContent(), /Tents2Ready camps1 \/ 2Open critical1Cahiziye75%Quality & Quantity0%Imtithal100%/); await shot('dash-region');
   await page.locator('.d1 .tj').hover(); await page.getByRole('button', { name: /Arabic/ }).click(); await page.locator('.d1 .rtl').waitFor(); await shot('dash-ar'); await page.getByRole('button', { name: /English|الإنجليزية/ }).first().click();
 });
 

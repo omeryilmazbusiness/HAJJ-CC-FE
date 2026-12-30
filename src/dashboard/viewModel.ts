@@ -1,4 +1,4 @@
-/** What Dashboard 1 shows, worked out from the tasks, issues and contractors of one sector. What nobody has measured yet is a dash, never a guess. */
+/** What Dashboard 1 shows, worked out from the tasks, issues and contractors of one sector. What has no data yet is 0; a dash only says that it could not be loaded. */
 import type { MouseEvent } from 'react';
 import { SECTOR_CODE } from '../api/places';
 import type { Firm } from '../screens/contractor/firms';
@@ -6,7 +6,7 @@ import { isOpen, type Issue, type Priority } from '../screens/qms/issues';
 import { FACES, REASONS, SATISFIED, type Reason } from '../scan/rating';
 import type { IconName } from '../shell/icons';
 import { FLAG_URL } from './assets';
-import type { Base, Progress } from './data';
+import type { Base, Progress, Rated } from './data';
 
 export interface DashState {
   lang: 'en' | 'ar'; sector: 'Arafat' | 'Mina';
@@ -23,6 +23,7 @@ export interface Facts {
   /** Hours in which an issue has to be solved, from the settings. */
   limits: Record<string, number>;
 }
+const NOTHING: Rated = { season: null, camps: [], days: [] };
 type Program = Progress['places'][number]['program'];
 
 const EM = '#34D399', CY = '#38BDF8', AM = '#F59E0B', RS = '#FB7185', IN = '#818CF8', WH = '#E2E8F0', NO = '#64748B';
@@ -41,7 +42,7 @@ export function buildView(st: DashState, ctl: Ctl, { base, issues: all, firms, n
   const T = (e: string, a: string) => (ar ? a : e), X = (t: readonly [string, string]) => t[ar ? 1 : 0];
   const D = (s: string | number) => (ar ? String(s).replace(/\d/g, (x) => '٠١٢٣٤٥٦٧٨٩'[+x]).replace(/%/g, '٪').replace(/\./g, '٫') : String(s));
   const N = (n: number) => { const s = String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ','); return ar ? D(s).replace(/,/g, '٬') : s; };
-  const P = (p: number | undefined) => (p === undefined ? '–' : D(`${whole(p)}%`));
+  const failed = base.state === 'failed', zero = (unit = '') => (failed ? '–' : D(`0${unit}`)), P = (p: number | undefined) => (p === undefined ? zero('%') : D(`${whole(p)}%`));
   const t = {
     kpiAria: T('Key performance indicators', 'مؤشرات الأداء الرئيسية'), regTitle: mina ? T('Mina Sector', 'قطاع منى') : T('Arafat Sector', 'قطاع عرفات'),
     mapTitle: T('Camp Boundaries', 'حدود المخيمات'), myMaps: T('Open in My Maps', 'افتح في خرائطي'), overdue: T('Overdue', 'متأخرة'), elapsed: T('Elapsed', 'المنقضي'),
@@ -75,7 +76,7 @@ export function buildView(st: DashState, ctl: Ctl, { base, issues: all, firms, n
   const limitsHere = progress.limits.filter(here), due = done.length + late + limitsHere.reduce((a, x) => a + x.due, 0), inTime = share(kept + limitsHere.reduce((a, x) => a + x.in_time, 0), due);
 
   /* ---------- what the pilgrims say: satisfied are those who gave 4 or 5 of 5 ---------- */
-  const { season, camps: ratedCamps, days: ratedDays } = base.rated, said = ratedCamps.filter((c) => c.sector_id === sector);
+  const { season, camps: ratedCamps, days: ratedDays } = base.rated ?? NOTHING, said = ratedCamps.filter((c) => c.sector_id === sector);
   const scores = FACES.map((_, i) => said.reduce((a, c) => a + c.scores[i], 0)), sum = (s: readonly number[]) => s.reduce((a, n) => a + n, 0), happy = (s: readonly number[]) => sum(s.slice(SATISFIED - 1));
   const voices = sum(scores), pleased = share(happy(scores), voices) ?? 0, count_ = (n: number) => `${N(n)} ${ar ? 'تقييم' : n === 1 ? 'rating' : 'ratings'}`;
   const lastDays = ratedDays.filter((d) => d.sector_id === sector).slice(-14);
@@ -86,13 +87,13 @@ export function buildView(st: DashState, ctl: Ctl, { base, issues: all, firms, n
     const w = 130, h = 40, lo = Math.min(...v), hi = Math.max(...v), span = Math.max(hi - lo, hi * .03, 1), min = (lo + hi) / 2 - span / 2, line = v.map((x, k) => `${(k * w / (v.length - 1)).toFixed(1)},${(4 + (1 - (x - min) / span) * (h - 8)).toFixed(1)}`).join(' ');
     return { line, area: `M${line.replace(/ /g, ' L')} L${w},${h} L0,${h} Z` };
   };
-  const pct = (p: number | undefined) => (p === undefined ? { v: '–', u: '' } : { v: D(whole(p)), u: D('%') });
+  const pct = (p: number | undefined) => (p === undefined ? { v: zero(), u: failed ? '' : D('%') } : { v: D(whole(p)), u: D('%') });
   const kpis: { title: string; icon: IconName; col: string; v: string; u: string; spark?: { line: string; area: string }; bar?: number; ring?: string; /** It opens a window. */ more?: boolean }[] = [
     { title: series[0].name, icon: 'camp', col: CY, ...pct(cahiziye), bar: cahiziye ?? 0 },
     { title: T('Quality & Quantity', 'الجودة والكمية'), icon: 'quality', col: CY, ...pct(quality), spark: spark(series[1].past) },
     { title: T('Imtithal', 'امتثال'), icon: 'imtithal', col: EM, ...pct(imtithal), spark: spark(series[2].past) },
     { title: T('Active QMS Issues', 'مشكلات الجودة النشطة'), icon: 'issue', col: RS, v: D(active.length), u: crit ? `${D(crit)} ${T('critical', 'حرجة')}` : '', spark: issues.length ? spark(openOn) : undefined },
-    { title: T('Pilgrim Satisfaction', 'رضا الحجاج'), icon: 'satisfaction', col: IN, v: D(whole(pleased)), u: D('%'), spark: spark(lastDays.map((d) => share(d.satisfied, d.ratings))), more: true },
+    { title: T('Pilgrim Satisfaction', 'رضا الحجاج'), icon: 'satisfaction', col: IN, ...(base.state === 'ready' && !base.rated ? { v: '–', u: '' } : pct(voices ? pleased : undefined)), spark: spark(lastDays.map((d) => share(d.satisfied, d.ratings))), more: true },
     { title: T('SLA Compliance', 'الالتزام باتفاقية الخدمة'), icon: 'sla', col: EM, ...pct(inTime), ring: `${((inTime ?? 0) / 100 * 2 * Math.PI * 22).toFixed(1)} 138.2` },
   ];
 
@@ -116,9 +117,9 @@ export function buildView(st: DashState, ctl: Ctl, { base, issues: all, firms, n
       xl: ([[0, T('−14d', '−١٤ ي')], [7, T('−7d', '−٧ ي')], [14, T('Today', 'اليوم')], [21.5, `+${D(Math.round(left / 2))}${T('d', ' ي')}`], [29, T('Hajj day', 'يوم الحج')]] as [number, string][]).map(([at, l]) => ({ x: xf(at), l: Z(l) })),
       h: { now: T('Now', 'الآن'), gap: T('Gap', 'الفجوة'), req: T('Req./day', 'المطلوب/يوم'), vel: T('Now/day', 'الحالي/يوم'), hajj: T('Hajj day', 'يوم الحج') },
       table: series.map((s, k) => {
-        const l = drawn.find((x) => x.k === k); if (!l) return { name: s.name, col: s.col, now: '–', gap: '–', req: '–', vel: '–', hajj: '–', gapC: NO, velC: NO, hajjC: NO };
+        const l = drawn.find((x) => x.k === k); if (!l) return { name: s.name, col: s.col, now: zero('%'), gap: zero(), req: zero(), vel: zero(), hajj: zero('%'), gapC: NO, velC: NO, hajjC: NO };
         const gap = Math.max(0, TARGET - whole(l.cur)), req = Math.max(0, TARGET - l.cur) / left, ok = l.pace >= req;
-        return { name: s.name, col: s.col, now: P(l.cur), gap: gap ? `${D(gap)} ${T(gap === 1 ? 'pt' : 'pts', 'نقطة')}` : '–', req: D(req.toFixed(1)), vel: D(l.pace.toFixed(1)), hajj: P(l.end), gapC: gap ? AM : EM, velC: ok ? EM : AM, hajjC: l.end >= TARGET ? EM : AM };
+        return { name: s.name, col: s.col, now: P(l.cur), gap: gap ? `${D(gap)} ${T(gap === 1 ? 'pt' : 'pts', 'نقطة')}` : D(0), req: D(req.toFixed(1)), vel: D(l.pace.toFixed(1)), hajj: P(l.end), gapC: gap ? AM : EM, velC: ok ? EM : AM, hajjC: l.end >= TARGET ? EM : AM };
       }),
       hv: i < 0 || !drawn.length ? undefined : { x, bx: x > 280 ? x - 130 : x + 10, sub: Z(i === 14 ? T('Today', 'اليوم') : i === last ? T('Hajj day', 'يوم الحج') : i < 14 ? `−${D(14 - i)}${T('d', ' ي')}` : `+${D(day)}${T('d', ' ي')}`), rows: drawn.flatMap((l) => (l.values[i] === undefined ? [] : [{ col: l.col, l: Z(`${l.name} ${P(l.values[i])}`) }])) },
       move: (e: MouseEvent<SVGSVGElement>) => { const r = e.currentTarget.getBoundingClientRect(), n = Math.max(0, Math.min(last, Math.round(((e.clientX - r.left) * 495 / r.width - XA) / ((XB - XA) / last)))); if (n !== ctl.state().chartI) ctl.patch({ chartI: n }); },
@@ -166,12 +167,12 @@ export function buildView(st: DashState, ctl: Ctl, { base, issues: all, firms, n
   const LV: Record<Priority, [string, string]> = { critical: [RS, T('Critical', 'حرجة')], high: [AM, T('High', 'عالية')], medium: [CY, T('Medium', 'متوسطة')] };
   const ST: Record<Issue['status'], string> = { open: T('Open', 'مفتوحة'), awaiting: T('In review', 'قيد المراجعة'), blocked: T('Blocked', 'متعثرة'), returned: T('Sent back', 'مُعادة'), approved: T('Completed', 'مكتملة'), rejected: T('Rejected', 'مرفوضة') };
   const hm = (ms: number) => { const m = Math.max(0, Math.floor(ms / 60_000)), h = Math.floor(m / 60), mm = String(m % 60).padStart(2, '0'); return ar ? `${D(h)} س ${D(mm)} د` : `${h}h ${mm}m`; };
-  const campOf = (x: Issue) => (x.camp ? `${T('Camp', 'مخيم')} ${D(x.camp)}` : '–'), tentOf = (x: Issue) => (x.tent ? `${T('Tent', 'خيمة')} ${D(x.tent)}` : '–');
+  const campOf = (x: Issue) => (x.camp ? `${T('Camp', 'مخيم')} ${D(x.camp)}` : T('All camps', 'كل المخيمات')), tentOf = (x: Issue) => (x.tent ? `${T('Tent', 'خيمة')} ${D(x.tent)}` : T('All tents', 'كل الخيام'));
   const placeOf = (x: Issue) => [X(x.country), x.camp && campOf(x), x.tent && tentOf(x)].filter(Boolean).join(' · ');
   const fault = (x: Issue) => {
     const [col, sev] = LV[x.priority], limit = limits[LIMIT[x.priority]] * HOUR, rest = limit - (now - x.reported);
     return {
-      id: x.id, no: x.no, title: X(x.title), col, sev, status: ST[x.status], region: X(x.country), camp: campOf(x), tent: tentOf(x), icon: x.icon, scope: X(x.category), firm: x.contractor?.name ?? '', firmText: x.contractor?.name ?? T('No contractor', 'بلا مقاول'),
+      id: x.id, no: x.no, title: X(x.title), col, sev, status: ST[x.status], region: X(x.country), camp: campOf(x), tent: tentOf(x), place: x.tent ? tentOf(x) : x.camp ? campOf(x) : x.no, icon: x.icon, scope: X(x.category), firm: x.contractor?.name ?? '', firmText: x.contractor?.name ?? T('No contractor', 'بلا مقاول'),
       over: rest < 0, elapsed: hm(now - x.reported), w: Math.min(100, Math.round(100 * spent(x))), loc: placeOf(x), age: `${D(Math.max(0, Math.floor((now - x.reported) / HOUR)))}${T('h', ' س')}`,
       sla: `${T('SLA', 'المهلة')} ${hm(limit)}${T(' · ', '، ')}${rest < 0 ? `${T('over by', 'تجاوز')} ${hm(-rest)}` : `${hm(rest)} ${T('left', 'متبقية')}`}`,
     };

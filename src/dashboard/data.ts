@@ -8,8 +8,8 @@ const progress = () => read('/api/v1/tasks/progress');
 export type Progress = Awaited<ReturnType<typeof progress>>;
 const rated = () => read('/api/v1/satisfaction');
 export type Rated = Awaited<ReturnType<typeof rated>>;
-export interface Base { state: 'loading' | 'ready' | 'failed'; places: Places; progress: Progress; /** The published announcements, the newest first. */ news: readonly string[]; /** What the pilgrims say. */ rated: Rated }
-const EMPTY: Base = { state: 'loading', places: { sectors: [], regions: [], camps: [], tents: [] }, progress: { places: [], history: [], limits: [] }, news: [], rated: { season: null, camps: [], days: [] } };
+export interface Base { state: 'loading' | 'ready' | 'failed'; places: Places; progress: Progress; /** The published announcements, the newest first. */ news: readonly string[]; /** What the pilgrims say; missing when it did not load. */ rated?: Rated }
+const EMPTY: Base = { state: 'loading', places: { sectors: [], regions: [], camps: [], tents: [] }, progress: { places: [], history: [], limits: [] }, news: [] };
 
 /** Announcements and ratings are an extra: without them the rest still stands. */
 const news = () => read('/api/v1/announcements', { status: 'published', limit: 20 }).then(({ items }) => items.filter((a) => !a.expires_at || Date.parse(a.expires_at) > Date.now())

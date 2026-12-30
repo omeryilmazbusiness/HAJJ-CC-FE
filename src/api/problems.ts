@@ -40,6 +40,7 @@ const SAID: Record<string, Text> = {
   contractor_document_invalid: ['The backend did not accept this document.', 'لم يُقبل هذا المستند.'],
   media_object_missing: ['The file did not arrive. Try again.', 'لم يصل الملف. حاول مرة أخرى.'],
   photo_invalid: ['This picture cannot be used. Try a JPG or PNG of at least 64 pixels on each side.', 'لا يمكن استخدام هذه الصورة. جرّب JPG أو PNG لا يقل كل جانب فيها عن ٦٤ بكسل.'],
+  logo_invalid: ['This logo cannot be used. Try a JPG or PNG of at least 64 pixels, with more than one colour.', 'لا يمكن استخدام هذا الشعار. جرّب JPG أو PNG لا يقل عن ٦٤ بكسل وفيه أكثر من لون.'],
   body_too_large: ['This file is too large.', 'حجم هذا الملف كبير جدًا.'],
   media_store_disabled: ['The storage for files is not set up.', 'لم يتم إعداد تخزين الملفات.'],
   announcement_invalid: ['The backend did not accept this announcement. Check the length of the text and the last day.', 'لم يُقبل هذا الإعلان. تحقق من طول النص واليوم الأخير.'],
