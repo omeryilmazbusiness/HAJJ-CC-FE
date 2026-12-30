@@ -7,6 +7,10 @@ type Text = readonly [string, string];
 export class Refusal extends Error { constructor(readonly text: Text) { super(text[0]); } }
 
 const SAID: Record<string, Text> = {
+  sso_invalid: ['Some of these values are not right yet.', 'بعض هذه القيم غير صحيحة بعد.'],
+  sso_provider_unreachable: ['No provider answers for these details. Check the directory ID or the address.', 'لا يوجد مزوّد يستجيب لهذه البيانات. تحقق من معرّف الدليل أو العنوان.'],
+  sso_client_refused: ['The provider refused the client ID or the client secret. Copy both again.', 'رفض المزوّد معرّف العميل أو السر. انسخهما مجددًا.'],
+  sso_unavailable: ['Company sign-in is not switched on on this server yet.', 'الدخول بحساب الشركة غير مفعّل على هذا الخادم بعد.'],
   region_name_taken: ['This sector already has a region with this name.', 'توجد منطقة بهذا الاسم في هذا القطاع.'],
   region_code_taken: ['This sector already has this country.', 'هذه الدولة موجودة في هذا القطاع.'],
   region_invalid: ['The backend did not accept these values. Check the name and the country code.', 'لم تُقبل هذه القيم. تحقق من الاسم ورمز الدولة.'],
