@@ -2,9 +2,13 @@
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 
+/** Without a graphics card the processor draws the maps, and would do nothing else: a few pictures a second leave it free for the checks. */
+export const fewPictures = (page) => page.addInitScript(() => { window.requestAnimationFrame = (f) => window.setTimeout(() => f(performance.now()), 250); window.cancelAnimationFrame = (id) => window.clearTimeout(id); });
+
 export async function openAs(web, who, lang = 'en', inside = true) {
   const browser = await chromium.launch(), page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' }), errors = [];
   page.setDefaultTimeout(8000);
+  await fewPictures(page);
   page.on('pageerror', (e) => errors.push(String(e)));
   // The web app is built for one company. For somebody of another one the calls go there, and the answers bear the name it expects.
   if (who.tenant !== 'emaar') {

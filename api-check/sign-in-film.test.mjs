@@ -3,14 +3,15 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { stack } from './given.mjs';
+import { fewPictures } from './screen.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 
 const { web, main } = stack, PART = /\/assets\/WelcomeScreen[^/]*\.js$/;
 /** `published`: how many times the page opens before the files of its version are there again. */
 async function visit(published, check) {
   const browser = await chromium.launch(), page = await browser.newPage({ viewport: { width: 480, height: 270 }, reducedMotion: 'reduce' });
-  // Without a graphics card the processor draws the three pictures of the film, and the page answers slowly: a small window, and time.
   page.setDefaultTimeout(60_000);
+  await fewPictures(page);
   try {
     let opened = 0; page.on('request', (r) => { if (r.isNavigationRequest()) opened++; });
     // As the server did: the page itself in the place of a missing file, and to be kept for a year.
