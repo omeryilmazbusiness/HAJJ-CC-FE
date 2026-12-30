@@ -21,7 +21,8 @@ before(async () => {
   ids = new Map((await ask(gpm, 'GET', `tents?camp_id=${camp.id}`)).items.map((t) => [t.number, t.id]));
   cool = await ask(gpm, 'POST', 'contractors', { name: 'Al Baddad', status: 'active' }); old = await ask(gpm, 'POST', 'contractors', { name: 'Old Firm', status: 'inactive' });
   await ask(gpm, 'POST', `tents/${ids.get(18)}/assets/import`, { assets: ['AC-01', 'AC-02', 'AC-03', 'WP-01'].map((local_code) => ({ kind: local_code.startsWith('AC') ? 'ac_unit' : 'water_point', local_code, name: local_code })) });
-  ui = await openAs(web, gpm); page = ui.page;
+  // Without a graphics card, as on GitHub, one picture of the map can hold up the page for longer than the usual 8 seconds.
+  ui = await openAs(web, gpm); page = ui.page; page.setDefaultTimeout(40_000);
 });
 after(() => ui?.close());
 const shot = async (name) => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }); };
@@ -32,7 +33,7 @@ const held = async (n) => JSON.parse(await sql(`SELECT coalesce(json_object_agg(
 const save = () => box().getByRole('button', { name: /^Save/ }).click();
 
 test('the maps show the tents of the backend and no others', async () => {
-  await go('Tents'); await page.locator('.sc-site .foot dl').waitFor({ timeout: 20_000 });
+  await go('Tents'); await page.locator('.sc-site .foot dl').waitFor({ timeout: 40_000 });
   const f = await foot(); assert.equal(f.Tents, '3');
   await page.getByRole('heading', { name: '1 not on the map' }).waitFor(); await shot('site');
   await page.locator('nav.left').getByRole('button', { name: /^Egypt/ }).click(); await page.locator('nav.left .chips').getByRole('button', { name: '11/62' }).click();
@@ -61,7 +62,7 @@ test('the GPM adds, changes and removes things', async () => {
 test('a tent on the map: fewer things take their QR codes with them, after a warning', async () => {
   const x = await ask(gpm, 'POST', 'media/uploads', { purpose: 'photo', content_type: 'image/webp' }); await fetch(x.upload_url, { method: 'PUT', headers: x.headers, body: 'x' });
   await ask(gpm, 'POST', 'qms/issues', { title: 'Not cooling', severity: 'critical', scope_kind: 'tent', scope_id: ids.get(18), photos: [{ object_key: x.object_key, content_type: 'image/webp' }] }).catch(() => undefined);
-  await page.reload(); await go('Tents'); await page.locator('aside.right').getByRole('button', { name: /Not cooling/ }).click({ timeout: 20_000 }); await page.locator('aside.right .con[aria-pressed=true]').click(); await box().waitFor();
+  await page.reload(); await go('Tents'); await page.locator('aside.right').getByRole('button', { name: /Not cooling/ }).click({ timeout: 40_000 }); await page.locator('aside.right .con[aria-pressed=true]').click(); await box().waitFor();
   assert.deepEqual(await lines(), { 'Tent shell': '1', 'Sofa beds': '60', 'Package AC, 60,000 BTU': '3', 'prayer mats': '7', 'Water dispensers': '1' });
   await box().getByRole('button', { name: 'Edit', exact: true }).click(); await box().getByLabel('Package AC, 60,000 BTU', { exact: true }).fill('1'); await save();
   await box().getByText('2 QR codes stop working: AC-02, AC-03').waitFor(); assert.equal((await held(18)).ac_package_60000btu, 3); await shot('site-codes');
@@ -84,15 +85,15 @@ test('the GPM gives a part of the tent to a contractor and says how far the hand
 
 test('a tent added in the control panel appears without leaving the screen', async () => {
   await ask(gpm, 'POST', 'tents', { camp_id: camp.id, ...row(20) }); await page.evaluate(() => window.dispatchEvent(new Event('hajj:records')));
-  await page.waitForFunction(() => document.querySelector('.sc-site .foot dd')?.textContent === '4', null, { timeout: 20_000 });
+  await page.waitForFunction(() => document.querySelector('.sc-site .foot dd')?.textContent === '4', null, { timeout: 40_000 });
 });
 
 test('Dashboard 1 and 2 count the same tents, and the QR screen the same things', async () => {
   await go('QR codes'); await page.locator('.ydt').waitFor(); await page.getByRole('button', { name: 'List', exact: true }).click();
   await page.getByLabel('Search QR codes').fill('ARF-EGY-C1162-T950'); await page.waitForFunction(() => document.querySelectorAll('.yli').length === 1); await page.getByLabel('Search QR codes').fill('ARF-EGY-C1162-T018/AC'); await page.waitForFunction(() => document.querySelectorAll('.yli').length === 1);
   const menu = async (name) => { await page.locator('.gh-nav button').first().click(); await page.getByRole('menuitem', { name }).click(); };
-  await menu(/Dashboard 1/); await page.locator('.cmap-num').waitFor({ timeout: 20_000 }); assert.match(await page.locator('.cmap-num').textContent(), /^Tents4/);
-  await menu(/Dashboard 2/); await page.locator('.sc-dash2 .foot dl').waitFor({ timeout: 20_000 }); assert.equal((await foot()).Tents, '4'); await shot('site-dash2');
+  await menu(/Dashboard 1/); await page.locator('.cmap-num').waitFor({ timeout: 40_000 }); assert.match(await page.locator('.cmap-num').textContent(), /^Tents4/);
+  await menu(/Dashboard 2/); await page.locator('.sc-dash2 .foot dl').waitFor({ timeout: 40_000 }); assert.equal((await foot()).Tents, '4'); await shot('site-dash2');
 });
 
 test('the backend itself refuses, and keeps companies apart', async () => {
