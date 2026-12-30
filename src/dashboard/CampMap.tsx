@@ -6,8 +6,10 @@ import { still as calmed } from '../shell/settings/store';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Sector } from '../dc/types';
 import { useIssues } from '../screens/qms/issues';
-import { CAMPS, COUNTRIES, PARCELS, TENTS, areaWorld, countIssues, countryOf, openIssues, shorts, words } from '../screens/site/data';
+import { CAMPS, COUNTRIES, PARCELS, TENTS, areaOf, areaWorld, countIssues, countryOf, onTents, openIssues, shorts, words } from '../screens/site/data';
 import { land } from '../screens/site/land';
+import { SiteWait } from '../screens/site/SiteWait';
+import { useSite } from '../screens/site/live';
 import './campMap.css';
 
 type Pt = readonly [number, number];
@@ -59,6 +61,7 @@ function stopsOf(parcels: Layer['parcels'], whole: Box): Stop[] {
 }
 
 const made: (Layer | undefined)[] = [];
+onTents(() => { made.length = 0; });
 function layer(sector: number): Layer {
   if (made[sector]) return made[sector]!;
   const w = areaWorld(sector), g = land(sector).grid, near = new Path2D(), blocks = new Path2D();
@@ -71,7 +74,7 @@ function layer(sector: number): Layer {
     const box = boxOf(p.ring); return { camp: p.camp, path, box, mid: centre(box) };
   });
   const tents = CAMPS.map(() => new Path2D()), box = join(parcels.map((p) => p.box));
-  TENTS.forEach((t) => { if (t.sector === sector && t.camp >= 0) rect(tents[t.camp], t.x, t.z, t.w - .7, t.l - .7, t.rot); });
+  TENTS.forEach((t) => { if (t.sector === sector && t.camp >= 0 && !t.loose) rect(tents[t.camp], t.x, t.z, t.w - .7, t.l - .7, t.rot); });
   const names = w.names.map(([ar, en, x, z, a, cls, len]): Name => { let t = a; while (t > 90) t -= 180; while (t < -90) t += 180; return { text: [x, z], label: [en?.replace(/^Street ?- ?/, 'Street ') ?? (/[\u0600-\u06ff]/.test(ar) ? '' : ar), ar], a: t * Math.PI / 180, cls, len }; });
   return (made[sector] = { back: relief(sector), bx: g.x, bz: g.z, bw: (g.nx - 1) * g.s, bh: (g.nz - 1) * g.s, roads, near, blocks, names, parcels, tents, box, stops: stopsOf(parcels, box) });
 }
@@ -87,9 +90,15 @@ const ARROW = { prev: 'M14.5 6.5L9 12l5.5 5.5', next: 'M9.5 6.5L15 12l-5.5 5.5' 
 
 export interface CampMapProps { sector: Sector; lang: 'en' | 'ar'; /** Country picked elsewhere on the screen; `n` changes with every pick. */ pick?: { country: number; n: number }; start?: number; still?: boolean }
 
-export default function CampMap({ sector, lang, pick, start = 0, still }: CampMapProps) {
+/** The camps with the tents that the backend holds. */
+export default function CampMap(props: CampMapProps) {
+  const site = useSite();
+  return site.state === 'ready' ? <Drawn key={site.version} {...props} /> : <SiteWait site={site} lang={props.lang} />;
+}
+
+function Drawn({ sector, lang, pick, start = 0, still }: CampMapProps) {
   const si = sector === 'Mina' ? 1 : 0, L = useMemo(() => layer(si), [si]), W = useMemo(() => words(lang), [lang]);
-  const all = useIssues(), issues = useMemo(() => openIssues(all), [all]), hot = useMemo(() => [...issues.keys()].filter((i) => TENTS[i].sector === si), [issues, si]);
+  const all = useIssues(), issues = useMemo(() => openIssues(all), [all]), hot = useMemo(() => [...issues.keys()].filter((i) => TENTS[i].sector === si && !TENTS[i].loose), [issues, si]);
   const box = useRef<HTMLDivElement>(null), cv = useRef<HTMLCanvasElement>(null), pins = useRef<HTMLDivElement>(null), eye = useRef<SVGRectElement>(null);
   const cam = useRef<Cam | null>(null), size = useRef({ w: 0, h: 0 }), busy = useRef(false);
   const [step, setStep] = useState({ si, i: start }), [over, setOver] = useState(-1);
@@ -188,7 +197,7 @@ export default function CampMap({ sector, lang, pick, start = 0, still }: CampMa
     g.setTransform(1, 0, 0, 1, 0, 0);
     return L.parcels.find((p) => p.camp >= 0 && g.isPointInPath(p.path, x, z, 'evenodd'))?.camp ?? -1;
   };
-  const camps = over >= 0 ? [over] : stop.country < 0 ? CAMPS.map((_, n) => n) : stop.camps, one = camps.length === 1, area = (n: number) => CAMPS[n][si ? 'mina' : 'arafat'];
+  const camps = over >= 0 ? [over] : stop.country < 0 ? CAMPS.map((_, n) => n) : stop.camps, one = camps.length === 1, area = (n: number) => areaOf(n, si);
   const tents = camps.reduce((a, n) => a + area(n).tents_total, 0), people = camps.reduce((a, n) => a + CAMPS[n].pilgrims, 0), open = countIssues(issues, hot.filter((t) => camps.includes(TENTS[t].camp)));
   const land_ = one ? countryOf(camps[0]) : stop.country, col = land_ < 0 ? '#38BDF8' : COUNTRIES[land_].color, name = land_ < 0 ? W.T(si ? 'Mina' : 'Arafat', si ? 'منى' : 'عرفات') : W.X(COUNTRIES[land_].name), n = camps.length;
   const count = one ? W.camp(camps[0]) : W.T(`${n} camps`, `${W.N(n)} ${n > 10 ? 'مخيمًا' : 'مخيمات'}`), b = L.box, pad = 160, side = si ? 160 : 700;

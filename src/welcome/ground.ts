@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { readAll } from '../api/client';
 import { roleOf } from '../api/users';
 import { readPlaces } from '../api/world';
-import { CAMPS, COUNTRIES, TENTS } from '../screens/site/data';
+import { CAMPS, CATALOGUE, COUNTRIES } from '../screens/site/data';
 import type { Text } from './words';
 
 export interface Camp { id: string; name: string; sector: number; region: string; /** Index in the catalogue, or -1. */ spot: number; tents: number; pilgrims: number }
@@ -19,7 +19,7 @@ const nameOf = (r: { name: string; country_code: string }): Text => {
   if (known?.[0] === r.name) return known;
   try { return [r.name, arabic.of(r.country_code) ?? r.name]; } catch { return [r.name, r.name]; }
 };
-const inCatalogue = (name: string, sector: number) => { const i = CAMPS.findIndex((c) => c.code === name); return i >= 0 && TENTS.some((t) => t.camp === i && t.sector === sector) ? i : -1; };
+const inCatalogue = (name: string, sector: number) => { const i = CAMPS.findIndex((c) => c.code === name); return i >= 0 && CATALOGUE.some((t) => t.camp === i && t.sector === sector) ? i : -1; };
 
 async function load(): Promise<Ground> {
   const [places, users] = await Promise.all([readPlaces(true), readAll('/api/v1/users')]);

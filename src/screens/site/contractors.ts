@@ -1,11 +1,16 @@
 /** The contractors of a tent and of a camp, with what they look after. The backend knows who holds each part of a tent; the things of the catalogue are sorted into these parts. */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { read, readAll } from '../../api/client';
 import { SECTOR_CODE, seasonId } from '../../api/places';
 import { onChanged } from '../../shell/control/ask';
 import type { Issue } from '../qms/issues';
-import { CAMPS, SECTORS, TENTS, allOf, rowsOf, type IssueMap, type Row, type Tent } from './data';
+import { CAMPS, SECTORS, TENTS, allOf, rowsOf, type IssueMap, type Row, type Tent, type Text } from './data';
 
+/** What a contractor can hold of a tent, in the words of the backend. */
+export const PART_NAME: Record<string, Text> = {
+  tent_structure_and_insulation: ['Tent structure', 'هيكل الخيمة'], hvac: ['Cooling', 'التبريد'], electrical_and_lighting: ['Electricity and lighting', 'الكهرباء والإضاءة'], water_and_sanitation: ['Water and sanitation', 'المياه والصرف الصحي'],
+  cleaning_and_catering_support: ['Cleaning and catering', 'النظافة والتموين'], furniture_and_fitout: ['Furniture', 'الأثاث والتجهيز'], fire_and_safety: ['Fire safety', 'السلامة من الحريق'], other: ['Other work', 'أعمال أخرى'],
+};
 /** Part of a tent, in the words of the backend, to the lines of the equipment list. It sorts reported things the same way (tent_component_of). */
 const PARTS: Record<string, readonly string[]> = {
   tent_structure_and_insulation: ['shell', 'wall', 'door', 'ramp'],
@@ -38,7 +43,9 @@ function keep<T>(key: string, get: () => Promise<T>): Promise<T> {
   return what;
 }
 /** Another account sees other contractors, and so does everybody after a change. */
-export const forget = () => kept.clear();
+let edition = 0;
+const readers = new Set<() => void>(), reading = (f: () => void) => { readers.add(f); return () => { readers.delete(f); }; };
+export const forget = () => { kept.clear(); edition++; readers.forEach((f) => f()); };
 onChanged(forget);
 const campsOf = () => keep('camps', async () => Promise.all([readAll('/api/v1/sectors'), seasonId().then((season_id) => readAll('/api/v1/camps', { season_id }))]));
 const partsOf = (id: string) => keep(id, async (): Promise<readonly Part[]> => (await ofCamp(id)).items);
@@ -50,13 +57,14 @@ const LOADING: CampParts = { state: 'loading', parts: [] };
 /** Who holds what in one camp, read when somebody looks at it. The camp goes by its place in the catalogue or by its id in the backend. */
 export function useCampParts(at: { sector: number; camp: number } | { id: string } | undefined): CampParts {
   const [got, set] = useState<CampParts & { of: string }>({ ...LOADING, of: '' }), of = !at ? '' : 'id' in at ? at.id : at.camp < 0 ? '' : `${at.sector}:${at.camp}`;
+  const turn = useSyncExternalStore(reading, () => edition);
   useEffect(() => {
     if (!of) return;
     let on = true;
     const [sector, camp] = of.split(':');
     (camp === undefined ? partsOf(of) : load(Number(sector), Number(camp))).then((parts) => { if (on) set({ of, state: 'ready', parts }); }, () => { if (on) set({ of, state: 'failed', parts: [] }); });
     return () => { on = false; };
-  }, [of]);
+  }, [of, turn]);
   return got.of === of ? got : LOADING;
 }
 

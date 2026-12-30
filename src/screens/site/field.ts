@@ -205,7 +205,7 @@ void main(){vec3 p=a,q=b;vec2 c=(p.xz+q.xz)*.5;float w=mix(max(wave(c),rest*.55)
     const { gl } = this, w = areaWorld(s), L = land(s), H = L.at, batches: Batch[] = [];
     // Tents: one batch for each type, near and far.
     const byType = new Map<string, number[]>(), tents: number[] = [];
-    TENTS.forEach((t, i) => { if (t.sector !== s) return; tents.push(i); const k = t.tpl?.id ?? `x${t.w}x${t.l}`; (byType.get(k) ?? byType.set(k, []).get(k)!).push(i); });
+    TENTS.forEach((t, i) => { if (t.sector !== s || t.loose) return; tents.push(i); const k = t.tpl?.id ?? `x${t.w}x${t.l}`; (byType.get(k) ?? byType.set(k, []).get(k)!).push(i); });
     byType.forEach((ids) => {
       const t0 = TENTS[ids[0]], t = t0.tpl ?? ({ id: 'A', kind: 'unassigned', w: t0.w, l: t0.l, wall_h: 3, ridge_h: 4.5, capacity: 0, items: [] } as Template);
       const inst = () => ids.flatMap((i) => { const q = TENTS[i]; return [q.x, floorOf(i), q.z, q.rot, q.number, KIND_ORDER.indexOf(q.kind), i, 0, 1, 1, 1, q.camp]; });
@@ -267,7 +267,7 @@ void main(){vec3 p=a,q=b;vec2 c=(p.xz+q.xz)*.5;float w=mix(max(wave(c),rest*.55)
       seg(at(k, R + (k % 10 ? k % 5 ? 1.3 : 1.9 : 2.7) * u), at(k, R + .4 * u), 1, 0, 0, 0); seg(at(k, R), at(k + 1, R), 1, 0, 0, 0);
       if (k % 30 === 0) { const a = k * Math.PI / 180, co = Math.cos(a), si = Math.sin(a), [ox, oy, oz] = at(k, R + 5.4 * u); strokes(this.ar ? String(k).replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[+d]) : String(k), 2.9 * u, (x0, y0, x1, y1) => { const p = (a1: number, b1: number): V3 => [ox + a1 * co + b1 * si, oy, oz + a1 * si - b1 * co]; seg(p(x0, y0), p(x1, y1), 1, 0, 0, 0); }); }
     }
-    this.hot.forEach((i) => { const t = TENTS[i]; if (t.sector !== s) return; const y = floorOf(i) + 4.6; const h = 70; for (let k = 0; k < 6; k++) seg([t.x, y + k * h / 6, t.z], [t.x, y + (k + 1) * h / 6, t.z], 2, 0, y, h); });
+    this.hot.forEach((i) => { const t = TENTS[i]; if (t.sector !== s || t.loose) return; const y = floorOf(i) + 4.6; const h = 70; for (let k = 0; k < 6; k++) seg([t.x, y + k * h / 6, t.z], [t.x, y + (k + 1) * h / 6, t.z], 2, 0, y, h); });
     sc.lines.set(out);
   }
 

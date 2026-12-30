@@ -27,7 +27,7 @@ export function useDialog(onClose: () => void) {
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
       if (e.key !== 'Tab') return;
-      const all = [...box.current!.querySelectorAll<HTMLElement>('button:not(:disabled),[tabindex="0"]')], i = all.indexOf(document.activeElement as HTMLElement);
+      const all = [...box.current!.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),select:not(:disabled),[tabindex="0"]')], i = all.indexOf(document.activeElement as HTMLElement);
       e.preventDefault();
       all[(i + (e.shiftKey ? (i < 0 ? 0 : -1) : 1) + all.length) % all.length].focus();
     };

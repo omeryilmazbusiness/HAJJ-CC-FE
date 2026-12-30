@@ -1,0 +1,3 @@
+.site-wait{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;color:#D5E6EF;font-size:17px}
+.site-wait button{height:40px;padding-inline:18px;border-radius:10px;background:rgba(56,189,248,.16);color:#BAE6FD;font-weight:600;cursor:pointer}
+.site-wait button:hover{background:rgba(56,189,248,.28)}

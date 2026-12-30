@@ -18,6 +18,8 @@ const SAID: Record<string, Text> = {
   tent_invalid: ['The backend did not accept these values. Check the number and the pilgrims.', 'لم تُقبل هذه القيم. تحقق من الرقم وعدد الحجاج.'],
   // The form checks everything else, so what is left is a number that another person has used meanwhile.
   tent_import_invalid: ['None of these tents was added, because some of the numbers are already taken in this camp.', 'لم تُضف أي خيمة، لأن بعض هذه الأرقام مستخدم في هذا المخيم.'],
+  tent_items_invalid: ['The backend did not accept this list. A number may go up to 10,000,000.', 'لم تُقبل هذه القائمة. الحد الأقصى للعدد 10,000,000.'],
+  contractor_inactive: ['One of these contractors is set to inactive. Choose another one, or set it to active first.', 'أحد هؤلاء المقاولين غير نشط. اختر مقاولًا آخر أو فعّله أولًا.'],
   camp_not_found: ['This camp no longer exists.', 'لم يعد هذا المخيم موجودًا.'],
   contractor_name_taken: ['There is already a contractor with this name.', 'يوجد مقاول بهذا الاسم.'],
   contractor_invalid: ['The backend did not accept this company name.', 'لم يُقبل اسم الشركة.'],

@@ -10,6 +10,8 @@ import { useIssues } from '../screens/qms/issues';
 import { PRIORITY, STATUS } from '../screens/qms/ui';
 import { MODES, SiteMapView, useSiteView } from '../screens/site/SiteMapView';
 import { useCampFirms } from '../screens/site/contractors';
+import { SiteWait } from '../screens/site/SiteWait';
+import { useSite } from '../screens/site/live';
 import { TentDetail } from '../screens/site/TentDetail';
 import { CAMPS, COUNTRIES, SECTORS, SECTOR_NAMES, TENTS, areaOf, countIssues, countryOf, openIssues, words, type Words } from '../screens/site/data';
 import { Icon, tint, useDialog } from '../screens/site/ui';
@@ -103,8 +105,20 @@ function useTurns(turn: string, running: boolean, next: () => void) {
 }
 
 export function Dashboard2(shell: ShellProps) {
+  const site = useSite(), ar = shell.lang === 'ar', [look, setLook] = useState(lastLook);
+  return (
+    <Stage className={`sc-site ${look !== 'real' ? 'holo' : 'real'} sc-dash2`} onNavigate={shell.onNavigate}>
+      <div dir={ar ? 'rtl' : 'ltr'} className={`scr ${ar ? 'rtl' : ''}`}>
+        <GpmHeader {...shell} active="dash2" />
+        {site.state === 'ready' ? <Board key={site.version} {...shell} look={look} onLook={(v) => { lastLook = v; setLook(v); }} /> : <main><SiteWait site={site} lang={shell.lang} /></main>}
+      </div>
+    </Stage>
+  );
+}
+
+function Board({ look, onLook, ...shell }: ShellProps & { look: TentsView; onLook: (v: TentsView) => void }) {
   const w = useMemo(() => words(shell.lang), [shell.lang]);
-  const { T, N, X, n, ar } = w;
+  const { T, N, X, n } = w;
   const sector = Math.max(0, SECTORS.indexOf(shell.sector));
   /** Open window: a tent, or an issue. */
   const [open, setOpen] = useState(-1);
@@ -115,7 +129,6 @@ export function Dashboard2(shell: ShellProps) {
   const { company: { limits } } = useCompany();
   const faults = useMemo(() => faultsOf(issues, now, limits), [issues, now, limits]);
   const contractors = useMemo(() => byContractor(faults), [faults]);
-  const [look, setLook] = useState(lastLook);
   const holo = look !== 'real';
   const map = useSiteView(issues, sector);
   const { mode, country, camp, contacts, tour, spot } = map;
@@ -182,16 +195,13 @@ export function Dashboard2(shell: ShellProps) {
     [T('QMS issues', 'مشكلات الجودة'), n(countIssues(issues, tour)), tour.length ? 'red' : ''],
   ];
   const title = country < 0 ? X(SECTOR_NAMES[sector]) : `${X(COUNTRIES[country].name)}${camp >= 0 ? `${T(', ', '، ')}${N(CAMPS[camp].code)}` : ''}`;
-  const dir = ar ? 'rtl' : 'ltr';
 
   return (
-    <Stage className={`sc-site ${holo ? 'holo' : 'real'} sc-dash2`} onNavigate={shell.onNavigate}>
-      <div dir={dir} className={`scr ${ar ? 'rtl' : ''}`}>
-        <GpmHeader {...shell} active="dash2" />
+    <>
         <main>
           <SiteMapView w={w} view={map} issues={issues} look={look} shift={MAP_SHIFT} marked={shown} room={room} paused={open >= 0 || !!openFault} onOpen={setOpen} />
 
-          <ViewSwitch view={look} lang={shell.lang} only={LOOKS} onView={(v) => { lastLook = v; setLook(v); }} />
+          <ViewSwitch view={look} lang={shell.lang} only={LOOKS} onView={onLook} />
           <nav className="regs" aria-label={T('Countries', 'الدول')}>
             <div>
               {SECTORS.map((s, i) => <button key={s} type="button" className="sec" aria-pressed={i === sector && country < 0} onClick={() => { map.showAll(); shell.onSector(s); }}>{X(SECTOR_NAMES[i])}</button>)}
@@ -284,8 +294,7 @@ export function Dashboard2(shell: ShellProps) {
         </main>
         <Soft>{open >= 0 && <TentDetail key={open} tent={open} holo={holo} issues={issues} w={w} onClose={closeTent} />}</Soft>
         <Soft>{shownFault && <FaultPopup fault={shownFault} contractor={firmOf(shownFault)} w={w} onLocate={() => { setOpenFault(''); pickTent(shownFault.tent); }} onClose={closeFault} />}</Soft>
-      </div>
-    </Stage>
+    </>
   );
 }
 

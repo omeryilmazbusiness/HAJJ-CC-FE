@@ -135,7 +135,7 @@ void main(){int m=int(vK.x+.5),pt=int(vK.y+.5);vec3 N=normalize(vN),V=normalize(
     if (!this.lampN) { this.lampN = 1; this.lamps.set([0, tpl.wall_h - .1, 0]); }
     // The tents around it, where they really stand.
     const c = Math.cos(t.rot), s = Math.sin(t.rot), y0 = floorOf(index), by = new Map<string, number[]>();
-    TENTS.forEach((q, i) => { if (i === index || q.sector !== t.sector || !q.tpl) return; const dx = q.x - t.x, dz = q.z - t.z; if (dx * dx + dz * dz > 75 * 75) return; (by.get(q.tpl.id) ?? by.set(q.tpl.id, []).get(q.tpl.id)!).push(dx * c + dz * s, Math.max(-.6, Math.min(.6, floorOf(i) - y0)), -dx * s + dz * c, q.rot - t.rot, q.number, KIND_ORDER.indexOf(q.kind), -1, 0, 1, 1, 1, 0); });
+    TENTS.forEach((q, i) => { if (i === index || q.sector !== t.sector || !q.tpl || q.loose || t.loose) return; const dx = q.x - t.x, dz = q.z - t.z; if (dx * dx + dz * dz > 75 * 75) return; (by.get(q.tpl.id) ?? by.set(q.tpl.id, []).get(q.tpl.id)!).push(dx * c + dz * s, Math.max(-.6, Math.min(.6, floorOf(i) - y0)), -dx * s + dz * c, q.rot - t.rot, q.number, KIND_ORDER.indexOf(q.kind), -1, 0, 1, 1, 1, 0); });
     this.near = [...by].map(([id, inst]) => this.make(mapTent(TENTS.find((q) => q.tpl?.id === id)!.tpl!), inst));
     this.dimList = dimsOf(t); this.kept = ''; this.setView(this.view, true);
   }

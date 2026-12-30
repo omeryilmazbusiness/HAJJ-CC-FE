@@ -88,3 +88,12 @@ export async function linksOf(codes: readonly string[]): Promise<Map<string, str
   const found = await Promise.all(parts.map((code) => read('/api/v1/qr/labels', { code })));
   return new Map(found.flatMap((x) => x.items.map((l) => [l.place_code, l.payload_url] as const)));
 }
+
+/** The things of a tent that have a code of their own, such as AC-01. */
+export const thingsIn = async (id: string) => (await read('/api/v1/tents/{id}/assets', undefined, { id })).items.map((a) => a.local_code);
+/** The backend takes this many in one call. */
+const GONE = 1000;
+/** Takes things out of a tent. Their stickers stop working. */
+export async function removeThings(id: string, local_codes: string[]): Promise<void> {
+  for (let i = 0; i < local_codes.length; i += GONE) await act('/api/v1/tents/{id}/assets/remove', { id }, { local_codes: local_codes.slice(i, i + GONE) });
+}

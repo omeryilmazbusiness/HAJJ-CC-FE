@@ -11,8 +11,10 @@ import { Soft } from '../../shell/Soft';
 import { useIssues } from '../qms/issues';
 import { ViewSwitch, type TentsView } from '../tents/ViewSwitch';
 import { MODES, SiteMapView, useSiteView } from './SiteMapView';
+import { SiteWait } from './SiteWait';
+import { useSite } from './live';
 import { TentDetail, type SideTab } from './TentDetail';
-import { CAMPS, COUNTRIES, KINDS, KIND_ORDER, PARCELS, PLACES, POIS, SECTORS, SECTOR_NAMES, TENTS, THINGS, areaOf, countIssues, countryOf, handover, openIssues, words, type Text, type Words } from './data';
+import { CAMPS, COUNTRIES, KINDS, KIND_ONE, KIND_ORDER, PARCELS, PLACES, POIS, SECTORS, SECTOR_NAMES, TENTS, THINGS, areaOf, countIssues, countryOf, handover, openIssues, words, type Text, type Words } from './data';
 import type { Mode, SiteMap } from './field';
 import type { TentScene, TentViewName } from './inside';
 import { Icon, tint } from './ui';
@@ -72,9 +74,24 @@ function CampCard({ w, camp, sector, kit, onKit }: { w: Words; camp: number; sec
   );
 }
 
+/** Tents without a place that are listed at once. */
+const LISTED = 6;
 export interface SiteStart { country?: number; camp?: number; mode?: Mode; open?: number; view?: TentViewName; dims?: boolean; part?: string; tab?: SideTab; kit?: boolean; place?: number; target?: number; onMap?: (m: SiteMap) => void; onTent?: (s: TentScene) => void }
-export function SiteScreen({ view: look, onView, start = {}, ...shell }: ShellProps & { view: TentsView; onView: (v: TentsView) => void; start?: SiteStart }) {
-  const w = useMemo(() => words(shell.lang), [shell.lang]), { T, X, n, N, ar } = w;
+type SiteProps = ShellProps & { view: TentsView; onView: (v: TentsView) => void; start?: SiteStart };
+export function SiteScreen(shell: SiteProps) {
+  const site = useSite(), ar = shell.lang === 'ar';
+  return (
+    <Stage className={`sc-site ${shell.view !== 'real' ? 'holo' : 'real'}`} onNavigate={shell.onNavigate}>
+      <div dir={ar ? 'rtl' : 'ltr'} className={`scr ${ar ? 'rtl' : ''}`}>
+        <GpmHeader {...shell} active="camp" />
+        {site.state === 'ready' ? <Site key={site.version} {...shell} /> : <main><SiteWait site={site} lang={shell.lang} /></main>}
+      </div>
+    </Stage>
+  );
+}
+
+function Site({ view: look, onView, start = {}, ...shell }: SiteProps) {
+  const w = useMemo(() => words(shell.lang), [shell.lang]), { T, X, n, N } = w;
   const sector = Math.max(0, SECTORS.indexOf(shell.sector)), all = useIssues(), issues = useMemo(() => openIssues(all), [all]), holo = look !== 'real';
   const [first] = useState(start), map = useSiteView(issues, sector, first), { mode, country, camp, contacts, tour, spot, pickMode, pickCountry, pickCamp, pickTent } = map;
   const [open, setOpen] = useState(start.open ?? -1), [place, setPlace] = useState(start.place ?? -1), [kit, setKit] = useState(start.kit ?? false);
@@ -84,13 +101,13 @@ export function SiteScreen({ view: look, onView, start = {}, ...shell }: ShellPr
   const set = camp >= 0 ? [camp] : country >= 0 ? COUNTRIES[country].camps : CAMPS.map((_, i) => i), sum = (f: (i: number) => number) => set.reduce((a, i) => a + f(i), 0);
   const pilgrims = sum((i) => CAMPS[i].pilgrims), figures: [string, string, string?][] = [[T('Tents', 'الخيام'), n(sum((i) => areaOf(i, sector).tents_total))], [T('Pilgrims', 'الحجاج'), n(pilgrims)], [T('Camp ground, m²', 'أرض المخيمات، م²'), n(sum((i) => areaOf(i, sector).area_m2))]];
   const short = sum((i) => areaOf(i, sector).shortfall); if (short) figures.push([T('Without a place', 'بلا مكان'), n(short), 'amber']); figures.push([T('QMS issues', 'مشكلات الجودة'), n(countIssues(issues, tour)), tour.length ? 'red' : '']);
-  const title = country >= 0 ? X(COUNTRIES[country].name) : X(SECTOR_NAMES[sector]), dir = ar ? 'rtl' : 'ltr';
+  const title = country >= 0 ? X(COUNTRIES[country].name) : X(SECTOR_NAMES[sector]);
+  /** Added by hand: nobody has surveyed where they stand. */
+  const loose = useMemo(() => TENTS.flatMap((t, i) => (t.loose && t.sector === sector && (camp >= 0 ? t.camp === camp : country < 0 || (t.camp >= 0 && countryOf(t.camp) === country)) ? [i] : [])), [sector, camp, country]);
   const shownCamp = camp >= 0 ? camp : -1;
 
   return (
-    <Stage className={`sc-site ${holo ? 'holo' : 'real'}`} onNavigate={shell.onNavigate}>
-      <div dir={dir} className={`scr ${ar ? 'rtl' : ''}`}>
-        <GpmHeader {...shell} active="camp" />
+    <>
         <main>
           <SiteMapView w={w} view={map} issues={issues} look={look} place={place} kit={kit} paused={open >= 0} onOpen={setOpen} onMap={first.onMap} />
 
@@ -117,6 +134,9 @@ export function SiteScreen({ view: look, onView, start = {}, ...shell }: ShellPr
             {(shownCamp < 0 || tour.length > 0) && <h2>{T('Tents with a QMS issue', 'خيام بها مشكلة جودة')}</h2>}
             {tour.map((t) => <button key={t} type="button" className="con" aria-pressed={t === spot} onClick={() => { pickTent(t); if (t === spot) setOpen(t); }}><b>{N(TENTS[t].number)}</b><span>{X(issues.get(t)!.title)}<small>{w.place(t)}</small></span></button>)}
             {!tour.length && shownCamp < 0 && <p className="none">{T('No QMS issue here', 'لا توجد مشكلة جودة هنا')}</p>}
+            {loose.length > 0 && <><h2>{T(`${loose.length} not on the map`, `${N(loose.length)} ليست على الخريطة`)}</h2>
+              {loose.slice(0, LISTED).map((t) => <button key={t} type="button" className={`con${issues.has(t) ? '' : ' calm'}`} onClick={() => setOpen(t)}><b>{N(TENTS[t].number)}</b><span>{X(issues.get(t)?.title ?? KIND_ONE[TENTS[t].kind])}<small>{w.place(t)}</small></span></button>)}
+              {loose.length > LISTED && <p className="none">{T(`and ${loose.length - LISTED} more; choose a camp`, `و${N(loose.length - LISTED)} أخرى؛ اختر مخيمًا`)}</p>}</>}
           </aside>
 
           <div className="foot">
@@ -129,7 +149,6 @@ export function SiteScreen({ view: look, onView, start = {}, ...shell }: ShellPr
           <p className="src" dir="ltr">© OpenStreetMap contributors, Overture Maps. Heights: SRTM</p>
         </main>
         <Soft>{open >= 0 && <TentDetail key={open} tent={open} holo={holo} issues={issues} w={w} first={first.view} firstDims={first.dims} firstPart={first.part} firstTab={first.tab} onScene={first.onTent} onClose={close} />}</Soft>
-      </div>
-    </Stage>
+    </>
   );
 }

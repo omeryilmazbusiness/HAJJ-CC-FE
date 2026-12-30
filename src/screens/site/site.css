@@ -115,6 +115,7 @@
 .sc-site .rtl .kit[aria-pressed=true] i::after{transform:translateX(-18px)}
 .sc-site .con{display:flex!important;align-items:center;gap:12px;width:100%;min-height:54px;padding-inline:8px!important}
 .sc-site .con b{width:34px;font:600 21px/26px var(--hud);color:var(--red)}
+.sc-site .con.calm b{width:auto;min-width:34px;color:var(--ac)}
 .sc-site .con>span{flex:1;min-width:0;font-size:15px;line-height:20px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sc-site .con small{display:block;font-size:13px;font-weight:400;color:var(--mute)}
 .sc-site .con[aria-pressed=true]{background:linear-gradient(90deg,rgba(255,77,97,.22),transparent)!important}
