@@ -487,6 +487,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/weather": {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The temperature at Arafat and Mina now
+         * @description Open to everybody who has signed in. The value is calculated by the
+         *     weather model of the Norwegian Meteorological Institute (MET Norway,
+         *     CC BY 4.0) for the middle of each camp area and its height; it is not
+         *     read from a thermometer on the ground. A place whose temperature is not
+         *     known is left out. The API asks the service itself and keeps the answer,
+         *     so clients may ask as often as they like.
+         */
+        get: operations["getWeather"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/permissions": {
         parameters: {
             query?: never;
@@ -4519,6 +4551,22 @@ export interface components {
             /** @description Share of that time after which a warning is due. */
             warn_percent: number;
         };
+        PlaceWeather: {
+            /** @enum {string} */
+            place: "ARAFAT" | "MINA";
+            /** @description Air temperature in the shade in degrees Celsius with one decimal. */
+            temperature_c: number;
+            /**
+             * Format: date-time
+             * @description The moment that the temperature belongs to.
+             */
+            at: string;
+            /**
+             * Format: date-time
+             * @description When the weather service calculated its forecast.
+             */
+            issued_at: string;
+        };
         Company: {
             /** @description The name that also stands on the sign-in screen. */
             name: string;
@@ -7073,6 +7121,48 @@ export interface operations {
             404: components["responses"]["TenantNotFound"];
             429: components["responses"]["RateLimited"];
             /** @description `support_unavailable`: the mail could not be sent. Nothing was delivered. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getWeather: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The places whose temperature is known, at least one. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["PlaceWeather"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["TenantNotFound"];
+            429: components["responses"]["RateLimited"];
+            /** @description `weather_unavailable`: the temperature is not known right now. */
             503: {
                 headers: {
                     [name: string]: unknown;

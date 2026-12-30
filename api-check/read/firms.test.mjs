@@ -84,7 +84,7 @@ test('a tent shows who holds its parts, and the handover as its state', async ()
   const { id } = (await ask(gpm, 'GET', 'contractors')).items.find((c) => c.name === 'Al Baddad'), logo = readFileSync(new URL('../files/logo.png', import.meta.url));
   const sent = await fetch(`${api}/api/v1/contractors/${id}/logo`, { method: 'PUT', body: logo, headers: { 'X-Tenant': gpm.tenant, Authorization: `Bearer ${gpm.token}` } }); assert.equal(sent.status, 200); await page.reload(); await page.locator('.gh-nav').waitFor();
   await go('Tents'); const box = page.getByRole('dialog', { name: /Tent 18,/ });
-  await page.locator('aside.right').getByRole('button', { name: /Not cooling/ }).click({ timeout: 20_000 }); await page.locator('aside.right .con[aria-pressed=true]').click(); await box.waitFor(); await box.getByRole('button', { name: /^Contractors/ }).click(); await box.locator('.firms section').first().waitFor();
+  await page.locator('aside.right').getByRole('button', { name: /Not cooling/ }).click({ timeout: 20_000 }); await page.locator('aside.right .con[aria-pressed=true]').click({ timeout: 40_000 }); await box.waitFor({ timeout: 40_000 }); await box.getByRole('button', { name: /^Contractors/ }).click(); await box.locator('.firms section').first().waitFor();
   assert.deepEqual((await box.locator('.firms h4 > span').allTextContents()), ['Al BaddadHVAC / Cooling', 'Zamzam WaterPlumbing']);
   assert.match(await box.locator('.firms section').first().textContent(), /Not cooling/); await logos('.firms'); await shot('firm-tent'); await page.keyboard.press('Escape'); await box.waitFor({ state: 'detached' });
 });

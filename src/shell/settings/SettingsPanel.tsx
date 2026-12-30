@@ -176,6 +176,7 @@ export function SettingsPanel({ open, active, onClose, onWelcome, signingOut, on
     code: () => <CodeGuide ar={ar} />,
     about: () => <>
       <Connection T={T} D={D} Line={Line} ar={ar} />
+      <p className="st-note">{T('Temperature: weather model of ', 'درجة الحرارة: نموذج الطقس من ')}<a href="https://api.met.no/" target="_blank" rel="noreferrer">MET Norway</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>){T(', calculated for now and rounded. Not measured on site.', '، محسوبة للوقت الحالي ومقرّبة، وليست قياسًا في الموقع.')}</p>
       {Block(T('Settings of this browser', 'إعدادات هذا المتصفح'), ask ? <div key="ask" className="cp-ask"><p>{T('Set everything back to the beginning? Your photo and the details of the company stay.', 'إعادة كل شيء إلى البداية؟ تبقى صورتك وبيانات الشركة كما هي.')}</p><button type="button" className="cp-quiet" onClick={() => setAsk(false)}>{T('Keep', 'إبقاء')}</button><button type="button" className="cp-go red" onClick={() => { reset(); setKeyOfAi(''); setAsk(false); }}>{T('Reset', 'إعادة')}</button></div> : Act(T('Reset all settings', 'إعادة ضبط كل الإعدادات'), 'blocked', () => setAsk(true), { red: true }))}
     </>,
   };

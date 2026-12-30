@@ -8,6 +8,7 @@ import type { Sector, ShellProps } from '../dc/types';
 import { BrandMark, GpmIcon, type IconName } from './icons';
 import { onAsked } from './control/ask';
 import { useSettings } from './settings/store';
+import { useWarmth } from './warmth';
 import './header.css';
 
 // The panel brings the camp catalogue with it: it is loaded after the first screen, or when the mark is first pressed.
@@ -46,9 +47,9 @@ const NAV: (Item & { icon: IconName })[] = [
   { screen: 'contractor', target: FILES.contractor, en: 'Contractors', ar: 'المقاولون', icon: 'contractor' },
 ];
 
-const SECTORS: { id: Sector; en: string; ar: string; icon: IconName; temp: string }[] = [
-  { id: 'Arafat', en: 'Arafat', ar: 'عرفات', icon: 'arafat', temp: '43°C' },
-  { id: 'Mina', en: 'Mina', ar: 'منى', icon: 'mina', temp: '41°C' },
+const SECTORS: { id: Sector; en: string; ar: string; icon: IconName }[] = [
+  { id: 'Arafat', en: 'Arafat', ar: 'عرفات', icon: 'arafat' },
+  { id: 'Mina', en: 'Mina', ar: 'منى', icon: 'mina' },
 ];
 
 const arDigits = (s: string) => s.replace(/\d/g, (x) => '٠١٢٣٤٥٦٧٨٩'[Number(x)]);
@@ -106,7 +107,9 @@ export function GpmHeader({
   };
   const toggle = (m: Menu) => () => setMenu((cur) => (cur === m ? null : m));
 
-  const cur = SECTORS.find((s) => s.id === sector) ?? SECTORS[0];
+  const cur = SECTORS.find((s) => s.id === sector) ?? SECTORS[0], warm = useWarmth()[cur.id];
+  // The time at the holy sites, wherever the reader sits.
+  const clock = warm?.at.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Riyadh' });
   const days = String(daysTo(HAJJ));
   const dashLabel = T('Dashboards', 'لوحات المعلومات');
   const langLabel = T('Switch language to Arabic', 'التبديل إلى الإنجليزية');
@@ -170,9 +173,9 @@ export function GpmHeader({
             <GpmIcon name="calendar" color="#38BDF8" />
             <b>{T(`${days}d`, `${D(days)} ي`)}</b>
           </span>}
-          {heat && <span title={T(`${cur.en} temperature`, `حرارة ${cur.ar}`)}>
+          {heat && <span title={warm ? T(`${cur.en}, ${clock} Makkah time. Calculated by MET Norway, not measured on site`, `${cur.ar}، ${D(clock!)} بتوقيت مكة. محسوبة من MET Norway وليست قياسًا في الموقع`) : T(`${cur.en}: temperature not known right now`, `${cur.ar}: درجة الحرارة غير معروفة الآن`)}>
             <GpmIcon name="heat" color="#F59E0B" />
-            <b dir="ltr">{D(cur.temp)}</b>
+            <b dir="ltr">{warm ? D(`${warm.c}°C`) : '–'}</b>
           </span>}
         </div>
         <button type="button" className="gh-lang" onClick={onToggleLang} aria-label={langLabel} title={langLabel}>
