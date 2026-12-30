@@ -9,7 +9,8 @@ import { useBoard } from '../screens/qms/issues';
 import { FILES, GpmHeader } from '../shell/GpmHeader';
 import { HAJJ } from '../shell/hajj';
 import { GpmIcon } from '../shell/icons';
-import { still, useSettings } from '../shell/settings/store';
+import { useCompany } from '../shell/settings/company';
+import { still } from '../shell/settings/store';
 import { useBase } from './data';
 import { buildView, type Ctl, type DashState, type View } from './viewModel';
 
@@ -100,7 +101,7 @@ export function GpmDashboard(shell: ShellProps & { mapStart?: number; still?: bo
     return () => window.clearInterval(id);
   }, [ctl, patch]);
 
-  const base = useBase(), board = useBoard(), { firms, state: firmState } = useFirms(), { limits } = useSettings();
+  const base = useBase(), board = useBoard(), { firms, state: firmState } = useFirms(), { company: { limits } } = useCompany();
   const [now, setNow] = useState(Date.now);
   useEffect(() => { const id = window.setInterval(() => setNow(Date.now()), 30_000); return () => window.clearInterval(id); }, []);
   const v = useMemo(() => buildView({ ...state, lang }, ctl, { base, issues: board.issues, firms, limits, now, hajj: HAJJ.getTime() }), [state, lang, ctl, base, board, firms, limits, now]);

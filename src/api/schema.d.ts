@@ -102,6 +102,37 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/company": {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the company says about itself
+         * @description Open to everybody who has signed in. `updated_at` is null as long as nobody has saved anything.
+         */
+        get: operations["getCompany"];
+        /**
+         * Replace what the company says about itself
+         * @description Requires `topology.manage` (company-wide). Errors: `company_invalid`, `out_of_scope`.
+         */
+        put: operations["updateCompany"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -3938,6 +3969,56 @@ export interface components {
         CreateSeasonRequest: {
             year: number;
         } & components["schemas"]["SeasonAttributes"];
+        CompanyAttributes: {
+            /** @description The name that also stands on the sign-in screen. */
+            name: string;
+            name_ar: string;
+            /** @description 10 digits or empty. */
+            registration_no: string;
+            /** @description 15 digits that start and end with 3, or empty. */
+            vat_no: string;
+            city: string;
+            /** @description Two-letter code of the country whose dialling code stands before the number. */
+            phone_country: string;
+            phone: string;
+            /** @description A small PNG, JPEG, WebP or SVG as a data URL, or empty. */
+            logo: string;
+            /** @description Hours in which an issue has to be solved. */
+            issue_hours: {
+                critical: number;
+                high: number;
+                medium: number;
+                low: number;
+            };
+            /** @description Share of that time after which a warning is due. */
+            warn_percent: number;
+        };
+        Company: {
+            /** @description The name that also stands on the sign-in screen. */
+            name: string;
+            name_ar: string;
+            /** @description 10 digits or empty. */
+            registration_no: string;
+            /** @description 15 digits that start and end with 3, or empty. */
+            vat_no: string;
+            city: string;
+            /** @description Two-letter code of the country whose dialling code stands before the number. */
+            phone_country: string;
+            phone: string;
+            /** @description A small PNG, JPEG, WebP or SVG as a data URL, or empty. */
+            logo: string;
+            /** @description Hours in which an issue has to be solved. */
+            issue_hours: {
+                critical: number;
+                high: number;
+                medium: number;
+                low: number;
+            };
+            /** @description Share of that time after which a warning is due. */
+            warn_percent: number;
+            /** Format: date-time */
+            updated_at: string | null;
+        };
         Season: {
             /** Format: uuid */
             id: string;
@@ -5521,6 +5602,73 @@ export interface operations {
             };
             400: components["responses"]["TenantRequired"];
             403: components["responses"]["TenantSuspended"];
+            404: components["responses"]["TenantNotFound"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    getCompany: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The company. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Company"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["TenantNotFound"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    updateCompany: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompanyAttributes"];
+            };
+        };
+        responses: {
+            /** @description The company. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Company"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["TenantNotFound"];
             429: components["responses"]["RateLimited"];
         };

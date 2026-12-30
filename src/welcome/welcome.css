@@ -114,7 +114,7 @@
 .qs-logo img.plain{filter:invert(1)}
 .qs-logo small{display:block;font-size:16px;line-height:22px;font-weight:400;color:var(--mut)}
 
-.qs-roles{display:grid;grid-template-columns:repeat(4,1fr);margin-bottom:8px}
+.qs-roles{display:grid;grid-template-columns:repeat(3,1fr);margin-bottom:8px}
 .wc .qs-roles button{display:flex;flex-direction:column;align-items:center;gap:10px;padding:6px 0 12px;font-size:17px;color:#C6D6E4;transition:color .2s}
 .qs-disc{position:relative;display:flex;align-items:center;justify-content:center;width:66px;height:66px;border-radius:50%;color:var(--c);background:radial-gradient(circle,color-mix(in srgb,var(--c) 22%,transparent),transparent 72%);transition:background-color .3s,color .3s,box-shadow .3s}
 .qs-disc::before{content:"";position:absolute;inset:0;padding:1.5px;border-radius:50%;background:conic-gradient(from 200deg,transparent 4%,var(--c) 58%,transparent 96%);-webkit-mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);opacity:.8}
@@ -212,7 +212,6 @@
 .wc[dir=rtl] .wc-icon svg{scale:-1 1}
 
 /* phone code, tags, lists with a search */
-.qs-tag{flex:none;margin-inline-start:12px;padding:0 10px;border-radius:12px;font-size:15px;line-height:24px;color:#FFD08A;background:rgba(255,190,96,.13)}
 .qs-dialer{position:relative;flex:1;min-width:0;display:flex;align-items:center;gap:14px}
 .wc .qs-code{display:flex;align-items:center;gap:6px;height:44px;padding-inline-end:12px;font-size:19px;font-weight:500;color:#9BDCFB;background:linear-gradient(rgba(160,208,245,.3),rgba(160,208,245,.3)) 100% 50%/1px 22px no-repeat}
 .wc .qs-code:hover{color:#fff}.qs-code svg{transition:transform .3s}.qs-code[aria-expanded=true] svg{transform:rotate(180deg)}
@@ -265,3 +264,12 @@
 .qs-power b{font:500 46px/54px var(--hud);color:#fff;text-shadow:0 0 34px rgba(90,170,255,.9)}
 .qs-power span{font-size:20px;line-height:30px;color:#CFEAF8}
 .qs-power::after{content:"";width:380px;height:2px;margin-top:8px;border-radius:2px;background:linear-gradient(90deg,transparent,#8BE4FF,transparent);box-shadow:0 0 16px rgba(56,189,248,.9);transform:scaleX(var(--k,0))}
+
+/* While the backend answers, and what it refuses. */
+.qs-wait{display:flex;align-items:center;gap:10px;min-height:56px;font-size:18px;color:#A9BBCD}
+.qs-trouble{position:absolute;top:776px;inset-inline:0;font-size:17px;line-height:26px;color:#FDA4AF}
+.wc .qs-foot .wc-cta:disabled{opacity:.6;cursor:default}
+.qs-crew code{flex:none;font:600 17px/24px ui-monospace,Menlo,Consolas,monospace;color:#BFE9FF;user-select:all}
+.wc .qs-crew .qs-x+.qs-x{margin-inline-start:-14px}
+.qs-lands{max-height:420px;overflow-y:auto;scrollbar-width:none}
+.qs-firms{max-height:520px;overflow-y:auto;scrollbar-width:none}

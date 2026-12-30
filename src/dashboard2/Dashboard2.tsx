@@ -14,7 +14,7 @@ import { TentDetail } from '../screens/site/TentDetail';
 import { CAMPS, COUNTRIES, SECTORS, SECTOR_NAMES, TENTS, areaOf, countIssues, countryOf, openIssues, words, type Words } from '../screens/site/data';
 import { Icon, tint, useDialog } from '../screens/site/ui';
 import { ViewSwitch, type TentsView } from '../screens/tents/ViewSwitch';
-import { settings, useSettings } from '../shell/settings/store';
+import { companyNow, useCompany } from '../shell/settings/company';
 import { byContractor, faultsOf, type ContractorFaults, type Fault } from './faults';
 
 /** Named in dashboard2.css, because the radar has its own set of colours. */
@@ -37,7 +37,7 @@ const span = ({ T, N }: Words, min: number) => N(`${Math.floor(min / 60)}${T('h'
 const limitText = (w: Words, f: Fault) => (f.elapsed > f.limit
   ? w.T(`${span(w, f.elapsed - f.limit)} over the limit`, `تجاوز المهلة بمقدار ${span(w, f.elapsed - f.limit)}`)
   : w.T(`${span(w, f.limit - f.elapsed)} left`, `متبقٍ ${span(w, f.limit - f.elapsed)}`));
-const limitColor = (f: Fault) => (f.elapsed > f.limit ? BAD : f.elapsed > (f.limit * settings().warn) / 100 ? WARN : OK);
+const limitColor = (f: Fault) => (f.elapsed > f.limit ? BAD : f.elapsed > (f.limit * companyNow().warn) / 100 ? WARN : OK);
 const used = (f: Fault) => Math.min(100, Math.round((f.elapsed / f.limit) * 100));
 
 const sum = (camps: readonly number[], of: (camp: number) => number) => camps.reduce((a, c) => a + of(c), 0);
@@ -112,7 +112,7 @@ export function Dashboard2(shell: ShellProps) {
   const [now, setNow] = useState(Date.now);
   const all = useIssues();
   const issues = useMemo(() => openIssues(all), [all]);
-  const { limits } = useSettings();
+  const { company: { limits } } = useCompany();
   const faults = useMemo(() => faultsOf(issues, now, limits), [issues, now, limits]);
   const contractors = useMemo(() => byContractor(faults), [faults]);
   const [look, setLook] = useState(lastLook);
