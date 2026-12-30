@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { stack } from '../given.mjs';
 import { call } from '../people.mjs';
-import { newRecord, openAs, reopen } from '../screen.mjs';
+import { addCamp, addRegion, corners, degrees, leaveEditor, newRecord, openAs, reopen } from '../screen.mjs';
 import { verifyCreated } from '../verify.mjs';
 
 const { api, web, sql, main, other } = stack, { gpm, junior } = main;
@@ -32,11 +32,9 @@ test('a tent cannot be stored before its camp', async () => {
 
 test('region, camp and tent, one after the other on the screen', async () => {
   await button('New region').click();
-  await panel().getByLabel('Name', { exact: true }).fill('Senegal'); await panel().getByLabel('Country code').fill('SN'); await button('Mina').click();
-  await send(); await toast('Senegal added');
+  await addRegion(ui.page, { sector: 'Mina', name: 'Senegal', code: 'SN', at: degrees('Mina', -290, -90) }); await toast('Senegal added');
   await button('Camps').click(); await button('New camp').click();
-  await panel().getByLabel('Camp number').fill('5/21');
-  const [made] = await Promise.all([answerOf('/camps'), send()]);
+  const [made] = await Promise.all([answerOf('/camps'), addCamp(ui.page, { region: 'Senegal', name: '5/21', ring: corners('Mina', -300, -100, -270, -70) })]);
   camp = (await made.json()).id;
   await toast('Camp 5/21 added');
 
@@ -45,7 +43,7 @@ test('region, camp and tent, one after the other on the screen', async () => {
   const [answer] = await Promise.all([answerOf('/tents'), send()]);
   assert.equal(answer.status(), 201);
   const { id } = await answer.json();
-  await toast('Tent 001 added');
+  await leaveEditor(ui.page); await toast('Tent 001 added');
   const is = { code: 'MNA-SEN-C521-T001', number: 1, name: '001', camp_id: camp, audience: 'private', category: 'pilgrim_accommodation', service_class: 'standard', quality_grade: 'C', max_capacity: 40, status: 'planned' };
   await verifyCreated({ api, sql }, { table: 'tents', path: '/api/v1/tents', id, by: gpm, other: other.gpm, action: 'tent.created', row: is, seen: is });
   const { body } = await call(api, 'GET', `/api/v1/tents/${id}`, { token: gpm.token, tenant: gpm.tenant });
@@ -57,13 +55,13 @@ test('several at once, of a shared use', async () => {
   await pick('Use', 'Kitchen'); await pick('Status', 'Ready'); await panel().getByLabel('Pilgrims').fill('');
   for (let i = 0; i < 2; i++) await button('More').click();
   await Promise.all([answerOf('/tents/import'), send()]);
-  await toast('3 tents added');
+  await leaveEditor(ui.page); await toast('3 tents added');
   assert.deepEqual(await stored('name, audience, category, public_kind, max_capacity, status'), ['1|001|private|pilgrim_accommodation||40|planned', ...[2, 3, 4].map((n) => `${n}|00${n}|public|food|food|1|ready`)]);
 });
 
 test('a pilgrim tent takes the class and the grade of its camp', async () => {
   await sql(`UPDATE tents SET service_class = 'vip', quality_grade = 'A' WHERE camp_id = '${camp}' AND number = 1`);
-  await button('New tent').click(); await send(); await toast('Tent 005 added');
+  await button('New tent').click(); await send(); await leaveEditor(ui.page); await toast('Tent 005 added');
   assert.equal((await stored('service_class, quality_grade'))[4], '5|vip|A');
 });
 
@@ -78,7 +76,7 @@ test('when somebody else has taken a number, none of the tents is stored', async
   await panel().getByLabel('Number').fill('6');
   await ui.page.route('**/api/v1/tents', (r) => r.abort(), { times: 1 });
   await send(); await alert('No connection');
-  await panel().locator('button[type=submit]').dblclick(); await toast('Tent 006 added');
+  await panel().locator('button[type=submit]').dblclick(); await leaveEditor(ui.page); await toast('Tent 006 added');
   assert.equal((await stored()).length, 7);
 });
 

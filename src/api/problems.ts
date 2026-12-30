@@ -18,6 +18,10 @@ const SAID: Record<string, Text> = {
   // 7/56 and 75/6 would get the same sticker code.
   camp_number_taken: ['Another camp of this region has the same digits, so their QR codes would be the same.', 'يوجد مخيم آخر في هذه المنطقة بالأرقام نفسها، فيتطابق رمزا QR.'],
   camp_invalid: ['The backend did not accept this camp number. It may have up to five digits.', 'لم يُقبل رقم المخيم. الحد الأقصى خمسة أرقام.'],
+  camp_place_invalid: ['The backend did not accept this place. Check the corners and the gate.', 'لم يُقبل هذا الموقع. تحقق من الزوايا والبوابة.'],
+  camp_place_taken: ['Another camp already lies there.', 'يوجد مخيم آخر في هذا الموقع.'],
+  tent_outside_camp: ['Some tents would stand outside the boundary of the camp.', 'ستقع بعض الخيام خارج حدود المخيم.'],
+  tents_overlap: ['Some tents would stand on one another.', 'ستتداخل بعض الخيام مع بعضها.'],
   tent_name_taken: ['This camp already has a tent with this number.', 'توجد خيمة بهذا الرقم في هذا المخيم.'],
   tent_invalid: ['The backend did not accept these values. Check the number and the pilgrims.', 'لم تُقبل هذه القيم. تحقق من الرقم وعدد الحجاج.'],
   // The form checks everything else, so what is left is a number that another person has used meanwhile.
@@ -86,6 +90,10 @@ export const unlessGone = (removed: Promise<void>) => removed.catch((e: unknown)
 /** `failed` is what it says when the reason is not known. */
 export function explain(e: unknown, failed: Text = ['It was not saved. Try again.', 'لم يتم الحفظ. حاول مرة أخرى.']): Text {
   if (e instanceof Refusal) return e.text;
+  // Where the backend says which camp or which tents are in the way, so does the screen.
+  const at = e instanceof AuthApiError ? e.fields : undefined;
+  if (at?.camp && e instanceof AuthApiError && e.serverCode === 'camp_place_taken') return [`Camp ${at.camp} already lies there.`, `يوجد مخيم ${at.camp} في هذا الموقع.`];
+  if (at?.tents && e instanceof AuthApiError) { const [en, ar] = SAID[e.serverCode ?? ''] ?? failed; return [`${en} Tents: ${at.tents}`, `${ar} الخيام: ${at.tents}`]; }
   const known = e instanceof AuthApiError ? SAID[e.serverCode ?? ''] ?? SAID[e.code] : undefined;
   return known ?? failed;
 }

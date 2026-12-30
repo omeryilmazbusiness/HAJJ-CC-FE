@@ -46,7 +46,7 @@ test('a tent and its place', async () => {
   await list('Tents'); await button('Mina').click();
   await panel().locator('.cp-list').waitFor();
   await list('Regions'); await button('Mina').click(); await row('Jordan').getByText('1 camps').waitFor(); await row('Jordan').click();
-  await panel().locator('.cp-into').click(); await row('Camp 33/1').getByText('3 tents').click(); await panel().locator('.cp-into').click();
+  await panel().locator('.cp-into').last().click(); await row('Camp 33/1').getByText('3 tents').click(); await panel().locator('.cp-into').last().click();
   assert.deepEqual(await panel().locator('.cp-list .cp-rx').allTextContents(), ['Tent 001Pilgrim tent · 8 × 8 m', 'Tent 002Dining hall', 'Tent 003Kitchen']);
   if (process.env.SHOT) await ui.page.screenshot({ path: process.env.SHOT });
   await row('Tent 001').click();

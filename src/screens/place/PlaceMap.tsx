@@ -1,14 +1,14 @@
 /** The surveyed map with one camp that is being drawn on it: its corners, its gate and its tents can be moved. */
 import { useEffect, useMemo, useRef, type PointerEvent as Press } from 'react';
 import { layer } from '../../dashboard/CampMap';
-import { CAMPS, COUNTRIES, KINDS, countryOf, type Words } from '../site/data';
+import { CAMPS, COUNTRIES, KINDS, MARKS, countryOf, type Words } from '../site/data';
 import { cornersOf, onEdge, type Bad, type Fault, type Spot } from './check';
 import { dist, edges, inside, middle, nearest, toGeo, written, type Pt } from './geo';
 
 export interface Drawing { parts: Pt[][]; part: number; gate: Pt | null; spots: Spot[] }
 type Grab = { kind: 'corner' | 'tent'; i: number } | { kind: 'gate' | 'map'; i?: undefined };
 export interface PlaceMapProps {
-  sector: number; w: Words; d: Drawing; step: number; label: string; faults: Fault[]; bad: Map<number, Bad>;
+  sector: number; /** The camp itself, when it is on the maps already: index into CAMPS, or -1. */ own?: number; /** Changes when others have changed the maps. */ version?: number; w: Words; d: Drawing; step: number; label: string; faults: Fault[]; bad: Map<number, Bad>;
   /** A click sets a corner, the gate or a tent. */ tool: 'move' | 'corner' | 'gate' | 'tent'; picked: number; hover: number;
   onPick: (i: number) => void; onMove: (d: Drawing) => void; /** Before the first change of a drag, for undo. */ onStart: () => void; onClick: (p: Pt) => void; onSplit: (i: number, p: Pt) => void;
   /** Changes when the map has to show the whole camp again. */ frame: number; /** What to show, when nothing is drawn yet. */ home: { x: number; z: number; s: number };
@@ -16,7 +16,7 @@ export interface PlaceMapProps {
 const INK = '#7DD3FC', WARN = '#FBBF24';
 
 export function PlaceMap(props: PlaceMapProps) {
-  const L = useMemo(() => layer(props.sector), [props.sector]), box = useRef<HTMLDivElement>(null), cv = useRef<HTMLCanvasElement>(null), where = useRef<HTMLSpanElement>(null), bar = useRef<HTMLElement>(null), barText = useRef<HTMLElement>(null);
+  const L = useMemo(() => layer(props.sector), [props.sector, props.version]), box = useRef<HTMLDivElement>(null), cv = useRef<HTMLCanvasElement>(null), where = useRef<HTMLSpanElement>(null), bar = useRef<HTMLElement>(null), barText = useRef<HTMLElement>(null);
   const cam = useRef({ ...props.home }), size = useRef({ w: 1920, h: 1024 }), now = useRef(props), grab = useRef<{ g: Grab; from: Pt; px: Pt; off: Pt; moved: boolean } | null>(null), mouse = useRef<Pt | null>(null);
   now.current = props;
   const px = ([x, z]: Pt): Pt => [(x - cam.current.x) * cam.current.s + size.current.w / 2, (z - cam.current.z) * cam.current.s + size.current.h / 2];
@@ -24,7 +24,7 @@ export function PlaceMap(props: PlaceMapProps) {
 
   const draw = () => {
     const el = cv.current; if (!el) return;
-    const { d, step, faults, bad, w: W, picked, hover, tool, label } = now.current, { w, h } = size.current, c = cam.current, g = el.getContext('2d')!, k = el.width / w, face = W.ar ? "'IBM Plex Sans Arabic',sans-serif" : 'Inter,sans-serif';
+    const { d, step, faults, bad, w: W, picked, hover, tool, label, own: self = -1 } = now.current, { w, h } = size.current, c = cam.current, g = el.getContext('2d')!, k = el.width / w, face = W.ar ? "'IBM Plex Sans Arabic',sans-serif" : 'Inter,sans-serif';
     g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#080C14'; g.fillRect(0, 0, el.width, el.height);
     g.setTransform(k * c.s, 0, 0, k * c.s, k * (w / 2 - c.x * c.s), k * (h / 2 - c.z * c.s));
     g.imageSmoothingEnabled = true; g.drawImage(L.back, L.bx, L.bz, L.bw, L.bh);
@@ -32,12 +32,14 @@ export function PlaceMap(props: PlaceMapProps) {
     g.lineCap = g.lineJoin = 'round';
     for (const pass of [0, 1]) L.roads.forEach((r) => { if (r.cls === 4) return; g.strokeStyle = pass ? ['#3A4A62', '#303F56', '#253246', '#202C3E'][r.cls] : 'rgba(6,10,18,.55)'; g.lineWidth = Math.max(r.w, [2.2, 1.6, 1, .7][r.cls] / c.s) + (pass ? 0 : 1.6 / c.s); g.stroke(r.path); });
     const hit = new Set(faults.map((f) => f.camp).filter(Boolean));
-    L.parcels.forEach((p) => { const own = p.camp >= 0, col = own ? COUNTRIES[countryOf(p.camp)].color : '#8A94A3', on = own && hit.has(CAMPS[p.camp].code); g.fillStyle = col; g.globalAlpha = .13; g.fill(p.path, 'evenodd'); g.globalAlpha = on ? 1 : .6; g.strokeStyle = on ? WARN : col; g.lineWidth = (on ? 2.4 : 1.3) / c.s; g.stroke(p.path); });
-    if (c.s > .3) CAMPS.forEach((_, i) => { g.globalAlpha = .4; g.fillStyle = COUNTRIES[countryOf(i)].color; g.fill(L.tents[i]); });
+    L.parcels.forEach((p) => { if (p.camp >= 0 && p.camp === self) return; const own = p.camp >= 0, col = own ? COUNTRIES[countryOf(p.camp)].color : '#8A94A3', on = own && hit.has(CAMPS[p.camp].code); g.fillStyle = col; g.globalAlpha = .13; g.fill(p.path, 'evenodd'); g.globalAlpha = on ? 1 : .6; g.strokeStyle = on ? WARN : col; g.lineWidth = (on ? 2.4 : 1.3) / c.s; g.stroke(p.path); });
+    if (c.s > .3) CAMPS.forEach((_, i) => { if (i === self) return; g.globalAlpha = .4; g.fillStyle = COUNTRIES[countryOf(i)].color; g.fill(L.tents[i]); });
     g.globalAlpha = 1; g.setTransform(k, 0, 0, k, 0, 0); g.textAlign = 'center'; g.textBaseline = 'middle'; g.direction = W.ar ? 'rtl' : 'ltr';
     const say = (t: string, x: number, y: number, ink: string, font: string) => { g.font = `${font} ${face}`; g.lineWidth = 4; g.strokeStyle = 'rgba(7,11,19,.86)'; g.strokeText(t, x, y); g.fillStyle = ink; g.fillText(t, x, y); };
     if (c.s > .5) L.names.forEach((n) => { const t = n.label[W.ar ? 1 : 0]; if (!t || n.cls > 2) return; const [x, y] = px(n.text as Pt); g.font = `500 12px ${face}`; if (g.measureText(t).width + 16 > n.len * c.s) return; g.save(); g.translate(x, y); g.rotate(n.a); say(t, 0, 0, '#93A5BD', '500 12px'); g.restore(); });
-    if (c.s > .55) { const seen = new Set<string>(); L.parcels.forEach((p) => { if (p.camp < 0) return; const [x, y] = px(p.mid as Pt), t = W.N(CAMPS[p.camp].code), key = t + Math.round(x / 90); if (seen.has(key)) return; seen.add(key); say(t, x, y, '#DCE6F2', '600 14px'); }); }
+    if (c.s > .55) { const seen = new Set<string>(); L.parcels.forEach((p) => { if (p.camp < 0 || p.camp === self) return; const [x, y] = px(p.mid as Pt), t = W.N(CAMPS[p.camp].code), key = t + Math.round(x / 90); if (seen.has(key)) return; seen.add(key); say(t, x, y, '#DCE6F2', '600 14px'); }); }
+
+    MARKS.forEach((m) => { if (m.sector !== now.current.sector) return; const [x, y] = px([m.x, m.z]); g.beginPath(); g.arc(x, y, 5, 0, 7); g.fillStyle = '#CBD5E1'; g.fill(); say(W.X(m.name), x, y - 18, '#CBD5E1', '600 14px'); });
 
     // The camp that is being drawn
     const path = (r: Pt[]) => { g.beginPath(); r.forEach((q, i) => { const [x, y] = px(q); g[i ? 'lineTo' : 'moveTo'](x, y); }); };
@@ -108,7 +110,7 @@ export function PlaceMap(props: PlaceMapProps) {
     if (g.kind === 'map') { cam.current.x += h.from[0] - p[0]; cam.current.z += h.from[1] - p[1]; drawn.current(); }
     else if (g.kind === 'corner') props.onMove({ ...d, parts: d.parts.map((r, n) => (n === d.part ? r.map((q, i) => (i === g.i ? to : q)) : r)) });
     else if (g.kind === 'gate') { const all = d.parts.filter((r) => r.length > 2).map((r) => onEdge(to, r).at).sort((a, b) => dist(a, to) - dist(b, to)); if (all[0]) props.onMove({ ...d, gate: all[0] }); }
-    else props.onMove({ ...d, spots: d.spots.map((s) => (s.id === g.i ? { ...s, x: to[0], z: to[1] } : s)) });
+    else props.onMove({ ...d, spots: d.spots.map((s) => (s.id === g.i ? { ...s, x: to[0], z: to[1], set: true } : s)) });
   };
   const up = (e: Press<HTMLCanvasElement>) => {
     const h = grab.current; grab.current = null; if (!h || h.moved || h.g.kind !== 'map') return;

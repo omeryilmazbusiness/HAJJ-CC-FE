@@ -69,3 +69,5 @@ export const inside = ([x, z]: Pt, r: readonly (readonly [number, number])[]) =>
 /** The nearest point on a line, and how far along it is. */
 export const nearest = (p: Pt, a: Pt, b: Pt): { at: Pt; t: number; d: number } => { const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / (dx * dx + dz * dz || 1))), at: Pt = [a[0] + dx * t, a[1] + dz * t]; return { at, t, d: dist(p, at) }; };
 export const toEdge = (p: Pt, r: Pt[]) => Math.min(...edges(r).map(([a, b]) => nearest(p, a, b).d));
+/** The place on the boundary next to a point. */
+export function onEdge(p: Pt, r: Pt[]): { at: Pt; rot: number } { let best = { at: r[0], d: Infinity, rot: 0 }; edges(r).forEach(([a, b]) => { const n = nearest(p, a, b); if (n.d < best.d) best = { at: n.at, d: n.d, rot: Math.atan2(b[1] - a[1], b[0] - a[0]) }; }); return best; }

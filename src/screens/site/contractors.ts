@@ -50,7 +50,7 @@ onChanged(forget);
 const campsOf = () => keep('camps', async () => Promise.all([readAll('/api/v1/sectors'), seasonId().then((season_id) => readAll('/api/v1/camps', { season_id }))]));
 const partsOf = (id: string) => keep(id, async (): Promise<readonly Part[]> => (await ofCamp(id)).items);
 async function load(sector: number, camp: number): Promise<readonly Part[]> {
-  const [sectors, camps] = await campsOf(), at = sectors.find((s) => s.code === SECTOR_CODE[SECTORS[sector]])?.id, found = camps.find((c) => c.sector_id === at && c.number === numberOf(camp));
+  const [sectors, camps] = await campsOf(), at = sectors.find((s) => s.code === SECTOR_CODE[SECTORS[sector]])?.id, own = camps.filter((c) => c.sector_id === at && c.number === numberOf(camp)), found = own.find((c) => c.name === CAMPS[camp].code) ?? own[0];
   return found ? partsOf(found.id) : [];
 }
 const LOADING: CampParts = { state: 'loading', parts: [] };

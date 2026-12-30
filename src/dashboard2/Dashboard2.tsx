@@ -13,7 +13,7 @@ import { useCampFirms } from '../screens/site/contractors';
 import { SiteWait } from '../screens/site/SiteWait';
 import { useSite } from '../screens/site/live';
 import { TentDetail } from '../screens/site/TentDetail';
-import { CAMPS, COUNTRIES, SECTORS, SECTOR_NAMES, TENTS, areaOf, countIssues, countryOf, openIssues, planned, words, type Words } from '../screens/site/data';
+import { CAMPS, COUNTRIES, SECTORS, SECTOR_NAMES, TENTS, areaOf, campsIn, countIssues, countryOf, openIssues, planned, words, type Words } from '../screens/site/data';
 import { Icon, tint, useDialog } from '../screens/site/ui';
 import { ViewSwitch, type TentsView } from '../screens/tents/ViewSwitch';
 import { companyNow, useCompany } from '../shell/settings/company';
@@ -24,9 +24,6 @@ const SKY = 'var(--sky)', OK = 'var(--ok)', WARN = 'var(--warn)', BAD = 'var(--b
 const LOOKS: readonly TentsView[] = ['radar', 'real'];
 /** The view in use, kept while the user moves between screens; a new visit starts with the radar. */
 let lastLook: TentsView = 'radar';
-const ALL = CAMPS.map((_, i) => i);
-/** The order in which the cards go through the camps: country by country. */
-const ROUND = COUNTRIES.flatMap((k) => k.camps);
 /** Milliseconds that the cards stay with one camp; the beam of the radar takes the same time. */
 const TURN = 9000;
 /** The map moves aside for the cards, which are at the end of the line. */
@@ -144,20 +141,20 @@ function Board({ look, onLook, ...shell }: ShellProps & { look: TentsView; onLoo
   const firmOf = (f: Fault) => contractors.find((c) => c.faults.includes(f))!;
 
   /** The camp that the cards have reached, whether the user stopped them, and whether the user is reading them. */
-  const [at, setAt] = useState(ROUND[0]);
+  const [at, setAt] = useState(-1);
   const [stopped, setStopped] = useState(false);
   const [reading, setReading] = useState(false);
   /** The filmed tent that the user stepped away from. */
   const [left, setLeft] = useState(-1);
   /** The cards follow the camera to a tent with an issue; else they go through the camps in view. */
   const filmed = spot >= 0 && spot !== left && !(stopped && mode === 'auto') ? spot : -1;
-  const round = country >= 0 ? COUNTRIES[country].camps : ROUND;
+  const round = campsIn(sector, country);
   const shown = camp >= 0 ? camp : filmed >= 0 ? TENTS[filmed].camp : round.includes(at) ? at : round[0];
   const listed = countryOf(shown);
   const turns = camp < 0 && round.length > 1;
   const running = turns && filmed < 0 && !stopped && !reading && open < 0 && !openFault;
   const step = (by: number) => {
-    const list = camp >= 0 ? COUNTRIES[listed].camps : round;
+    const list = camp >= 0 ? campsIn(sector, listed) : round;
     const next = list[(list.indexOf(shown) + by + list.length) % list.length];
     if (camp >= 0) map.pickCamp(next);
     else { setLeft(spot); setAt(next); }
@@ -187,7 +184,7 @@ function Board({ look, onLook, ...shell }: ShellProps & { look: TentsView; onLoo
     map.pickTent(t);
   };
 
-  const inView = camp >= 0 ? [camp] : country >= 0 ? COUNTRIES[country].camps : ALL;
+  const inView = camp >= 0 ? [camp] : campsIn(sector, country);
   const short = shortOf(inView, sector);
   const stats: [string, string, string?][] = [
     [T('Tents', 'الخيام'), n(sum(inView, (c) => areaOf(c, sector).tents_total))],
@@ -209,13 +206,13 @@ function Board({ look, onLook, ...shell }: ShellProps & { look: TentsView; onLoo
             </div>
             <div>
               {COUNTRIES.map((k, i) => {
-                const p = placedOf(k.camps, sector);
+                const camps = campsIn(sector, i), p = placedOf(camps, sector); if (!camps.length) return null;
                 return <button key={k.key} type="button" aria-pressed={country === i} onClick={() => map.pickCountry(i)}><i style={tint(k.color)} />{X(k.name)}{p >= 0 && p < 100 && <span>{N(`${p}%`)}</span>}</button>;
               })}
             </div>
           </nav>
 
-          <div className="head"><p>{country < 0 ? T(`${CAMPS.length} camps, Hajj 2027`, `${N(CAMPS.length)} مخيمًا، حج ٢٠٢٧`) : X(SECTOR_NAMES[sector])}</p><h1>{title}</h1></div>
+          <div className="head"><p>{country < 0 ? T(`${inView.length} ${inView.length === 1 ? 'camp' : 'camps'}, Hajj 2027`, `${N(inView.length)} ${inView.length > 10 ? 'مخيمًا' : 'مخيمات'}، حج ٢٠٢٧`) : X(SECTOR_NAMES[sector])}</p><h1>{title}</h1></div>
 
           <div className="foot">
             <dl>{stats.map(([name, v, c]) => <div key={name}><dt>{name}</dt><dd className={c}>{v}</dd></div>)}</dl>

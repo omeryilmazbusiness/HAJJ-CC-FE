@@ -181,6 +181,8 @@ header.gph.gh-ar .cp .cp-line .cp-need{padding:0 112px 10px 0}
 header.gph .cp .cp-into{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;color:#7DD3FC}
 header.gph .cp .cp-into:hover{background:linear-gradient(90deg,transparent,rgba(125,211,252,.14) 30%,transparent)}
 header.gph .cp-into span{flex:1;font-weight:600;color:#E2E8F0}
+header.gph .cp-into small{font-size:14px;color:var(--mut)}
+header.gph .cp-into small.open{color:#FCD34D}
 header.gph .cp-into b{font-size:17px;font-weight:500;color:#F8FAFC}
 header.gph .cp-into>svg:last-child{color:var(--mut)}
 

@@ -77,7 +77,7 @@ export function GpmHeader({
   useEffect(() => {
     if (!menu) return;
     const onDown = (e: PointerEvent) => {
-      if (!(e.target as HTMLElement).closest('.gh-pop,.gh-gear,.cp')) setMenu(null);
+      if (!(e.target as HTMLElement).closest('.gh-pop,.gh-gear,.cp,.pl')) setMenu(null);
     };
     // The two panels first go back one step on Escape and close themselves.
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && menu !== 'panel' && menu !== 'settings') setMenu(null); };

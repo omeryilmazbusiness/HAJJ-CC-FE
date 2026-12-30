@@ -14,7 +14,7 @@ import { MODES, SiteMapView, useSiteView } from './SiteMapView';
 import { SiteWait } from './SiteWait';
 import { useSite } from './live';
 import { TentDetail, type SideTab } from './TentDetail';
-import { CAMPS, COUNTRIES, KINDS, KIND_ONE, KIND_ORDER, PARCELS, PLACES, POIS, SECTORS, SECTOR_NAMES, TENTS, THINGS, areaOf, countIssues, countryOf, openIssues, planned, words, type Text, type Words } from './data';
+import { CAMPS, COUNTRIES, KINDS, KIND_ONE, KIND_ORDER, PARCELS, PLACES, POIS, SECTORS, SECTOR_NAMES, TENTS, THINGS, areaOf, campsIn, countIssues, countryOf, kitOf, openIssues, planned, words, type Text, type Words } from './data';
 import type { Mode, SiteMap } from './field';
 import type { TentScene, TentViewName } from './inside';
 import { Icon, tint } from './ui';
@@ -34,7 +34,7 @@ const DEVELOPER: Record<string, Text> = { kidana: ['Kidana', 'كدانة'], cont
 const arc = (r: number, from: number, to: number) => { const p = (t: number) => { const a = t * Math.PI * 2 - Math.PI / 2; return `${(110 + Math.cos(a) * r).toFixed(2)} ${(110 + Math.sin(a) * r).toFixed(2)}`; }; return `M${p(from)}A${r} ${r} 0 ${to - from > .5 ? 1 : 0} 1 ${p(to)}`; };
 /** Share of every country in the pilgrims, around how full the official places are. */
 function Dial({ w, sector, country, pilgrims, places }: { w: Words; sector: number; country: number; pilgrims: number; places: number }) {
-  const shares = COUNTRIES.map((k) => k.camps.reduce((a, c) => a + planned(c, sector).pilgrims, 0)), total = shares.reduce((a, b) => a + b, 0) || 1; let at = 0;
+  const shares = COUNTRIES.map((_, i) => campsIn(sector, i).reduce((a, c) => a + planned(c, sector).pilgrims, 0)), total = shares.reduce((a, b) => a + b, 0) || 1; let at = 0;
   return (
     <div className="dial">
       <svg viewBox="0 0 220 220" aria-hidden="true">
@@ -71,7 +71,7 @@ function CampCard({ w, camp, sector, kit, onKit }: { w: Words; camp: number; sec
       {KIND_ORDER.filter((q) => a.tents[q]).map((q) => <p className="kd" key={q} style={{ ...tint(KINDS[q].color), '--v': `${(a.tents[q]! / max) * 100}%` } as CSSProperties}><span>{X(KINDS[q].name).split(/[:：]/)[0]}</span><b>{N(a.tents[q]!)}</b><i /></p>)}
       <h3>{T('For the whole camp', 'لكامل المخيم')}</h3>
       {extra.map(([t, v]) => <p className="ex" key={t}><span>{N(t)}</span><b>{v}</b></p>)}
-      <button type="button" className="kit" aria-pressed={kit} onClick={onKit}><span>{T('Shade, mist fans and lights in the lanes', 'التظليل ومراوح الرذاذ وإنارة الممرات')}<small>{T(`at least ${r.shade_min_pct}% shade, a fan every ${r.mist_fan_max_spacing_m} m, a light every ${r.led_max_spacing_m} m`, `تظليل ${N(r.shade_min_pct)}٪ على الأقل، ومروحة كل ${N(r.mist_fan_max_spacing_m)} م، وإنارة كل ${N(r.led_max_spacing_m)} م`)}</small></span><i /></button>
+      {kitOf(camp, sector) && <button type="button" className="kit" aria-pressed={kit} onClick={onKit}><span>{T('Shade, mist fans and lights in the lanes', 'التظليل ومراوح الرذاذ وإنارة الممرات')}<small>{T(`at least ${r.shade_min_pct}% shade, a fan every ${r.mist_fan_max_spacing_m} m, a light every ${r.led_max_spacing_m} m`, `تظليل ${N(r.shade_min_pct)}٪ على الأقل، ومروحة كل ${N(r.mist_fan_max_spacing_m)} م، وإنارة كل ${N(r.led_max_spacing_m)} م`)}</small></span><i /></button>}
     </section>
   );
 }
@@ -100,7 +100,7 @@ function Site({ view: look, onView, start = {}, ...shell }: SiteProps) {
 
   const [close] = useState(() => () => setOpen(-1));
 
-  const set = camp >= 0 ? [camp] : country >= 0 ? COUNTRIES[country].camps : CAMPS.map((_, i) => i), sum = (f: (i: number) => number) => set.reduce((a, i) => a + f(i), 0);
+  const set = camp >= 0 ? [camp] : campsIn(sector, country), sum = (f: (i: number) => number) => set.reduce((a, i) => a + f(i), 0);
   const pilgrims = sum((i) => planned(i, sector).pilgrims), figures: [string, string, string?][] = [[T('Tents', 'الخيام'), n(sum((i) => areaOf(i, sector).tents_total))], [T('Pilgrims', 'الحجاج'), n(pilgrims)], [T('Camp ground, m²', 'أرض المخيمات، م²'), n(sum((i) => areaOf(i, sector).area_m2))]];
   const short = sum((i) => areaOf(i, sector).shortfall); if (short) figures.push([T('Without a place', 'بلا مكان'), n(short), 'amber']); figures.push([T('QMS issues', 'مشكلات الجودة'), n(countIssues(issues, tour)), tour.length ? 'red' : '']);
   const title = country >= 0 ? X(COUNTRIES[country].name) : X(SECTOR_NAMES[sector]);
@@ -117,14 +117,15 @@ function Site({ view: look, onView, start = {}, ...shell }: SiteProps) {
           <nav className="left" aria-label={T('Countries and camps', 'الدول والمخيمات')}>
             <div className="secs" role="group" aria-label={T('Sector', 'القطاع')}>{SECTORS.map((s, i) => <button key={s} type="button" aria-pressed={i === sector} onClick={() => shell.onSector(s)}>{X(SECTOR_NAMES[i])}</button>)}</div>
             <h1>{title}</h1>
-            <p className="sub">{(() => { const c = country >= 0 ? COUNTRIES[country].camps.length : CAMPS.length, at = country >= 0 ? `${X(SECTOR_NAMES[sector])}${T(', ', '، ')}` : ''; return at + T(`${c} ${c === 1 ? 'camp' : 'camps'}, Hajj 2027`, `${N(c)} ${c > 10 ? 'مخيمًا' : 'مخيمات'}، حج ٢٠٢٧`); })()}</p>
+            <p className="sub">{(() => { const c = campsIn(sector, country).length, at = country >= 0 ? `${X(SECTOR_NAMES[sector])}${T(', ', '، ')}` : ''; return at + T(`${c} ${c === 1 ? 'camp' : 'camps'}, Hajj 2027`, `${N(c)} ${c > 10 ? 'مخيمًا' : 'مخيمات'}، حج ٢٠٢٧`); })()}</p>
             <Dial w={w} sector={sector} country={country} pilgrims={pilgrims} places={sum((i) => planned(i, sector).official_places)} />
             {COUNTRIES.map((k, i) => {
+              const camps = campsIn(sector, i); if (!camps.length) return null;
               const bad = countIssues(issues, contacts.filter((t) => countryOf(TENTS[t].camp) === i));
               return (
                 <div key={k.key} className="ctry">
-                  <button type="button" className="row" aria-pressed={country === i} onClick={() => pickCountry(i)}><i className="key" style={tint(k.color)} /><span>{X(k.name)}</span>{bad > 0 && <em aria-label={T(`${bad} QMS issues`, `${N(bad)} مشكلات جودة`)}>{N(bad)}</em>}<b>{n(k.pilgrims)}</b></button>
-                  {country === i && <div className="chips">{k.camps.map((c) => <button key={c} type="button" aria-pressed={camp === c} className={contacts.some((t) => TENTS[t].camp === c) ? 'bad' : ''} onClick={() => pickCamp(c)}>{N(CAMPS[c].code)}</button>)}</div>}
+                  <button type="button" className="row" aria-pressed={country === i} onClick={() => pickCountry(i)}><i className="key" style={tint(k.color)} /><span>{X(k.name)}</span>{bad > 0 && <em aria-label={T(`${bad} QMS issues`, `${N(bad)} مشكلات جودة`)}>{N(bad)}</em>}<b>{n(camps.reduce((a, c) => a + planned(c, sector).pilgrims, 0))}</b></button>
+                  {country === i && <div className="chips">{camps.map((c) => <button key={c} type="button" aria-pressed={camp === c} className={contacts.some((t) => TENTS[t].camp === c) ? 'bad' : ''} onClick={() => pickCamp(c)}>{N(CAMPS[c].code)}</button>)}</div>}
                 </div>
               );
             })}

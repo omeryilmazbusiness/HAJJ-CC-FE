@@ -1,12 +1,12 @@
 /**
- * Camp boundaries on the real map: the 88 parcels, their tents, the roads and the neighbours at their surveyed place
+ * Camp boundaries on the real map: the parcels, their tents, the roads and the neighbours at their surveyed place
  * (screens/site data). North is up. The view goes from one group of camps to the next and stops under the pointer.
  */
 import { still as calmed } from '../shell/settings/store';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Sector } from '../dc/types';
 import { useIssues } from '../screens/qms/issues';
-import { CAMPS, COUNTRIES, PARCELS, TENTS, areaOf, areaWorld, countIssues, countryOf, onTents, openIssues, planned, shorts, words } from '../screens/site/data';
+import { CAMPS, COUNTRIES, MARKS, PARCELS, TENTS, areaOf, areaWorld, blocksOf, campsIn, countIssues, countryOf, nearOf, onTents, openIssues, planned, shorts, words } from '../screens/site/data';
 import { land } from '../screens/site/land';
 import { SiteWait } from '../screens/site/SiteWait';
 import { useSite } from '../screens/site/live';
@@ -18,7 +18,7 @@ interface Stop extends Box { /** -1 is the whole sector. */ country: number; cam
 interface Cam { x: number; z: number; s: number }
 interface Road { cls: number; w: number; path: Path2D }
 interface Name { text: Pt; label: readonly [string, string]; a: number; cls: number; len: number }
-export interface Layer { back: HTMLCanvasElement; bx: number; bz: number; bw: number; bh: number; roads: Road[]; near: Path2D; blocks: Path2D; names: Name[]; parcels: { camp: number; path: Path2D; mid: Pt; box: Box }[]; tents: Path2D[]; box: Box; stops: Stop[] }
+export interface Layer { sector: number; back: HTMLCanvasElement; bx: number; bz: number; bw: number; bh: number; roads: Road[]; near: Path2D; blocks: Path2D; names: Name[]; parcels: { camp: number; path: Path2D; mid: Pt; box: Box }[]; tents: Path2D[]; box: Box; stops: Stop[] }
 
 const STAY = 6500, FLY = 1500, LINK = 420, RED = '#FB5C6C';
 const boxOf = (p: readonly Pt[]): Box => ({ x0: Math.min(...p.map((q) => q[0])), x1: Math.max(...p.map((q) => q[0])), z0: Math.min(...p.map((q) => q[1])), z1: Math.max(...p.map((q) => q[1])) });
@@ -66,9 +66,9 @@ export function layer(sector: number): Layer {
   if (made[sector]) return made[sector]!;
   const w = areaWorld(sector), g = land(sector).grid, near = new Path2D(), blocks = new Path2D();
   const roads = [...w.roads].sort((a, b) => b[0] - a[0]).map(([cls, wd, b64]) => { const p = shorts(b64), path = new Path2D(); for (let i = 0; i < p.length; i += 3) path[i ? 'lineTo' : 'moveTo'](p[i] / 10, p[i + 1] / 10); return { cls, w: wd, path }; });
-  const nb = shorts(w.near);
+  const nb = nearOf(sector);
   for (let i = 0; i < nb.length; i += 6) rect(near, nb[i] / 10, nb[i + 1] / 10, nb[i + 2] / 10, nb[i + 3] / 10, nb[i + 4] / 1000);
-  w.blocks.forEach((b) => { for (let i = 1; i < b.length; i += 2) blocks[i > 1 ? 'lineTo' : 'moveTo'](b[i] / 10, b[i + 1] / 10); blocks.closePath(); });
+  blocksOf(sector).forEach((b) => { for (let i = 1; i < b.length; i += 2) blocks[i > 1 ? 'lineTo' : 'moveTo'](b[i] / 10, b[i + 1] / 10); blocks.closePath(); });
   const parcels = PARCELS.filter((p) => p.sector === sector).map((p) => {
     const path = new Path2D(); [p.ring, ...p.holes].forEach((r) => { r.forEach((q, i) => path[i ? 'lineTo' : 'moveTo'](q[0], q[1])); path.closePath(); });
     const box = boxOf(p.ring); return { camp: p.camp, path, box, mid: centre(box) };
@@ -76,7 +76,7 @@ export function layer(sector: number): Layer {
   const tents = CAMPS.map(() => new Path2D()), box = join(parcels.map((p) => p.box));
   TENTS.forEach((t) => { if (t.sector === sector && t.camp >= 0 && !t.loose) rect(tents[t.camp], t.x, t.z, t.w - .7, t.l - .7, t.rot); });
   const names = w.names.map(([ar, en, x, z, a, cls, len]): Name => { let t = a; while (t > 90) t -= 180; while (t < -90) t += 180; return { text: [x, z], label: [en?.replace(/^Street ?- ?/, 'Street ') ?? (/[\u0600-\u06ff]/.test(ar) ? '' : ar), ar], a: t * Math.PI / 180, cls, len }; });
-  return (made[sector] = { back: relief(sector), bx: g.x, bz: g.z, bw: (g.nx - 1) * g.s, bh: (g.nz - 1) * g.s, roads, near, blocks, names, parcels, tents, box, stops: stopsOf(parcels, box) });
+  return (made[sector] = { sector, back: relief(sector), bx: g.x, bz: g.z, bw: (g.nx - 1) * g.s, bh: (g.nz - 1) * g.s, roads, near, blocks, names, parcels, tents, box, stops: stopsOf(parcels, box) });
 }
 
 const ease = (t: number) => (t < .5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2);
@@ -137,6 +137,8 @@ function Drawn({ sector, lang, pick, start = 0, still }: CampMapProps) {
     // The figures over the map keep their corners free of labels.
     used.push({ x0: 0, z0: 0, x1: W.ar ? 200 : 280, z1: W.ar ? 118 : 40 }, { x0: w - (W.ar ? 280 : 200), z0: 0, x1: w, z1: W.ar ? 40 : 118 }, W.ar ? { x0: w - 140, z0: h - 180, x1: w, z1: h } : { x0: 0, z0: h - 180, x1: 140, z1: h }, W.ar ? { x0: 0, z0: h - 44, x1: 190, z1: h } : { x0: w - 190, z0: h - 44, x1: w, z1: h }, { x0: w / 2 - 130, z0: h - 38, x1: w / 2 + 130, z1: h });
     hot.forEach((i) => { const [x, y] = at([TENTS[i].x, TENTS[i].z]); used.push({ x0: x - 5, z0: y - 5, x1: x + 5, z1: y + 5 }); });
+    // Regions that wait for their first camp.
+    if (whole) MARKS.forEach((m) => { if (m.sector !== look.current.L.sector) return; const [x, y] = at([m.x, m.z]), t = W.X(m.name); g.beginPath(); g.arc(x, y, 4, 0, 7); g.fillStyle = '#CBD5E1'; g.fill(); g.font = `600 13px ${face}`; const tw = g.measureText(t).width; if (free({ x0: x - tw / 2 - 3, x1: x + tw / 2 + 3, z0: y - 26, z1: y + 5 })) say(t, x, y - 16, '#CBD5E1'); });
     if (whole) COUNTRIES.forEach((q, n) => L.stops.forEach((s) => { if (s.country !== n) return; const [x, y] = at(centre(s)), r = (s.x1 - s.x0) / 2 * c.s + 8, t = W.X(q.name).split(/[,،]/)[0]; g.font = `600 13px ${face}`; const tw = g.measureText(t).width; const v = (s.z1 - s.z0) / 2 * c.s + 12; for (const [m, n] of [[x + r + tw / 2, y], [x - r - tw / 2, y], [x, y + v], [x, y - v], [x + r + tw / 2, y + v], [x - r - tw / 2, y + v]]) { if (m - tw / 2 < 34 || m + tw / 2 > w - 34 || !free({ x0: m - tw / 2 - 3, x1: m + tw / 2 + 3, z0: n - 9, z1: n + 9 })) continue; say(t, m, n, q.color); break; } }));
     else {
       const done = new Set<string>();
@@ -197,7 +199,7 @@ function Drawn({ sector, lang, pick, start = 0, still }: CampMapProps) {
     g.setTransform(1, 0, 0, 1, 0, 0);
     return L.parcels.find((p) => p.camp >= 0 && g.isPointInPath(p.path, x, z, 'evenodd'))?.camp ?? -1;
   };
-  const camps = over >= 0 ? [over] : stop.country < 0 ? CAMPS.map((_, n) => n) : stop.camps, one = camps.length === 1, area = (n: number) => areaOf(n, si);
+  const camps = over >= 0 ? [over] : stop.country < 0 ? campsIn(si) : stop.camps, one = camps.length === 1, area = (n: number) => areaOf(n, si);
   const tents = camps.reduce((a, n) => a + area(n).tents_total, 0), people = camps.reduce((a, n) => a + planned(n, si).pilgrims, 0), open = countIssues(issues, hot.filter((t) => camps.includes(TENTS[t].camp)));
   const land_ = one ? countryOf(camps[0]) : stop.country, col = land_ < 0 ? '#38BDF8' : COUNTRIES[land_].color, name = land_ < 0 ? W.T(si ? 'Mina' : 'Arafat', si ? 'منى' : 'عرفات') : W.X(COUNTRIES[land_].name), n = camps.length;
   const count = one ? W.camp(camps[0]) : W.T(`${n} camps`, `${W.N(n)} ${n > 10 ? 'مخيمًا' : 'مخيمات'}`), b = L.box, pad = 160, side = si ? 160 : 700;
