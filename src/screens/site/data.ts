@@ -5,6 +5,7 @@
  */
 import type { components } from '../../api/schema';
 import type { Sector } from '../../dc/types';
+import { inside } from '../place/geo';
 import { LINE, isOpen, type Issue } from '../qms/issues';
 import CAT from './catalogue.json';
 import WORLD from './world.json';
@@ -16,7 +17,7 @@ export type Item = [type: string, x: number, y: number, w: number, l: number];
 export interface Template { id: string; kind: Kind; w: number; l: number; wall_h: number; ridge_h?: number; capacity: number; sleeping?: 'sofa' | 'bunk'; bed_w?: number; bed_l?: number; levels?: number; aisle?: number; corridor?: number; rooms?: { id: string; x: number; y: number; w: number; l: number }[]; items: Item[] }
 export interface Area { tents_total: number; tents: Partial<Record<Kind, number>>; area_m2: number; tent_area_m2: number; open_area_m2: number; m2_per_pilgrim_tent: number; m2_per_pilgrim_parcel: number; capacity: number; placed: number; shortfall: number; equipment_totals: Record<string, number>; camp_level: Record<string, number>; corridor_rules: { shade_min_pct: number; mist_fan_max_spacing_m: number; ip55_outlet_max_spacing_m: number; led_max_spacing_m: number; grass_mm: number; wifi: boolean } }
 export interface Camp { camp_no: number; code: string; country: string; nationalities: { country: string; pilgrims: number }[]; pilgrims: number; official_capacity: number; class: number; square: string; transport: string; developer: string; handover_doc_found: { mina: boolean; arafat: boolean }; mina: Area; arafat: Area }
-export interface Parcel { id: string; camp: number; sector: number; area: number; L: number; S: number; ring: [number, number][]; holes: [number, number][][]; gate: { x: number; y: number; angle: number }; name: string }
+export interface Parcel { id: string; camp: number; sector: number; area: number; L: number; S: number; ring: [number, number][]; holes: [number, number][][]; gate: { x: number; y: number; angle: number }; name: string; /** Its boundary was entered by a person and is not that of the catalogue. */ entered?: boolean }
 export interface Tent { id: string; sector: number; /** Index into CAMPS, or -1 for the parcel without an owner. */ camp: number; x: number; z: number; w: number; l: number; rot: number; kind: Kind; tpl: Template | null; pilgrims: number; eq: Record<string, number>; number: number;
   /** Only for a tent of the backend. */ live?: { id: string; campId: string; /** As the camp is written there. */ camp: string; region: string; status: string };
   /** It has no place on the map: added by hand, so nobody has surveyed it. */ loose?: boolean }
@@ -25,18 +26,16 @@ export const SECTORS: readonly Sector[] = ['Arafat', 'Mina'];
 export const SECTOR_NAMES: readonly Text[] = [['Arafat', 'عرفات'], ['Mina', 'منى']];
 const KEYS = ['arafat', 'mina'] as const;
 
-export const CAMPS = CAT.C as unknown as Camp[];
+/** The camps of the catalogue, and those that were added by hand with their place. Like PARCELS and COUNTRIES it only changes with showTents. */
+export let CAMPS = CAT.C as unknown as Camp[];
 const campIndex = new Map(CAMPS.map((c, i) => [c.code, i]));
 export const TEMPLATES = CAT.TPL as unknown as Record<string, Template>;
 // The catalogue gives no roof for the Arafat toilet blocks; they get the ridge of the other Arafat tents.
 Object.values(TEMPLATES).forEach((t) => { if (t.id[0] === 'A') t.ridge_h ??= 4.5; });
-export const PARCELS: Parcel[] = (CAT.P as any[]).map((p) => ({ id: p.id, camp: campIndex.get(p.k) ?? -1, sector: p.r === 'mina' ? 1 : 0, area: p.a, L: p.L, S: p.S, ring: p.p, holes: p.h, gate: p.g, name: p.k }));
+export let PARCELS: Parcel[] = (CAT.P as any[]).map((p) => ({ id: p.id, camp: campIndex.get(p.k) ?? -1, sector: p.r === 'mina' ? 1 : 0, area: p.a, L: p.L, S: p.S, ring: p.p, holes: p.h, gate: p.g, name: p.k }));
 export const CATALOGUE: readonly Tent[] = (CAT.T as any[]).map(([id, r, k, x, z, w, l, rot, kind, tpl, n, e]) => ({ id, sector: r === 'm' ? 1 : 0, camp: campIndex.get(k) ?? -1, x, z, w, l, rot, kind, tpl: tpl ? TEMPLATES[tpl] : null, pilgrims: n, eq: (CAT.E as any[])[e], number: +id.slice(-3) }));
 /** The tents that the maps show: those of the catalogue until live.ts has read the backend. Only live.ts changes it. */
 export let TENTS: Tent[] = [...CATALOGUE];
-const digitsOf = (code: string) => Number(code.replace(/\D/g, ''));
-/** The camp of the catalogue by its number in the backend, where 21/56 is 2156; -1 when it is not in there. */
-export const campBy = (number: number) => CAMPS.findIndex((c) => digitsOf(c.code) === number);
 const spot = (sector: number, camp: number, number: number) => `${sector}|${camp}|${number}`;
 const SURVEYED = new Map(CATALOGUE.map((t) => [spot(t.sector, t.camp, t.number), t]));
 /** The same tent in the catalogue. */
@@ -60,12 +59,17 @@ let areas: Area[][] | undefined;
 function areaFrom(camp: number, sector: number, own: readonly Tent[]): Area {
   const base = CAMPS[camp][KEYS[sector]], tents: Area['tents'] = {}, m2 = (l: readonly Tent[]) => l.reduce((a, t) => a + t.w * t.l, 0), sleep = own.filter((t) => t.kind === 'pilgrim');
   own.forEach((t) => { tents[t.kind] = (tents[t.kind] ?? 0) + 1; });
-  const placed = sleep.reduce((a, t) => a + t.pilgrims, 0), { pilgrims, ground_m2 } = planned(camp, sector);
+  const placed = sleep.reduce((a, t) => a + t.pilgrims, 0), { pilgrims, ground_m2: said } = planned(camp, sector), ground_m2 = said || Math.round(PARCELS.reduce((a, p) => a + (p.entered && p.camp === camp && p.sector === sector ? p.area : 0), 0));
   return { ...base, tents, tents_total: own.length, placed, shortfall: Math.max(0, pilgrims - placed), tent_area_m2: m2(own), area_m2: ground_m2, open_area_m2: Math.max(0, ground_m2 - m2(own)), m2_per_pilgrim_parcel: per(ground_m2, pilgrims), m2_per_pilgrim_tent: per(m2(sleep), pilgrims) };
 }
-/** Puts other tents on the maps, and the plans of their camps by sector; without a list, those of the catalogue. */
-export function showTents(list?: Tent[], of?: Map<number, Plan>[]) {
+/** Which camps there are, where they lie and which country they belong to. */
+export interface Ground { camps: Camp[]; parcels: Parcel[]; countries: Country[]; /** Centres of the regions that have no camp on the maps yet. */ marks: Mark[] }
+export interface Mark { sector: number; x: number; z: number; name: Text }
+export let MARKS: Mark[] = [];
+/** Puts other tents on the maps, with the plans of their camps by sector and the ground they stand on; without a list, those of the catalogue. */
+export function showTents(list?: Tent[], of?: Map<number, Plan>[], ground: Ground = SURVEY) {
   TENTS = list ?? [...CATALOGUE]; plans = list && of;
+  ({ camps: CAMPS, parcels: PARCELS, countries: COUNTRIES, marks: MARKS } = list ? ground : SURVEY); standing = whereabouts();
   areas = list && SECTORS.map((_, s) => { const own = new Map<number, Tent[]>(); list.forEach((t) => { if (t.sector === s) own.set(t.camp, [...own.get(t.camp) ?? [], t]); }); return CAMPS.map((_c, i) => areaFrom(i, s, own.get(i) ?? [])); });
   at = findable();
   stale.forEach((f) => f());
@@ -76,22 +80,30 @@ export const areaOf = (camp: number, sector: number) => areas?.[sector][camp] ??
 /** Whether a quantity is taken from a document (true) or assumed, and the clause it comes from. */
 export const SOURCE = CAT.SRC as unknown as Record<string, [boolean, string]>;
 
-export interface Country { key: string; name: Text; color: string; camps: number[]; pilgrims: number }
-const NAMES: [string, string, string, string][] = [
-  ['Irak', 'Iraq', 'العراق', '#8BC34A'],
-  ['Malezya', 'Malaysia, Brunei', 'ماليزيا وبروناي', '#B8C4D0'],
-  ['Suriye', 'Syria', 'سوريا', '#38A9F0'],
-  ['Rusya', 'Russia', 'روسيا', '#B06BE0'],
-  ['Mısır', 'Egypt', 'مصر', '#F0893A'],
-  ['Kırgızistan', 'Kyrgyzstan', 'قيرغيزستان', '#F2DC3E'],
-  ['Kazakistan', 'Kazakhstan', 'كازاخستان', '#2BB9C9'],
-  ['Kosova', 'Kosovo, Montenegro', 'كوسوفو والجبل الأسود', '#D978B8'],
+export interface Country { key: string; /** Two letters. */ code: string; name: Text; color: string; camps: number[]; pilgrims: number }
+const NAMES: [string, string, string, string, string][] = [
+  ['Irak', 'IQ', 'Iraq', 'العراق', '#8BC34A'],
+  ['Malezya', 'MY', 'Malaysia, Brunei', 'ماليزيا وبروناي', '#B8C4D0'],
+  ['Suriye', 'SY', 'Syria', 'سوريا', '#38A9F0'],
+  ['Rusya', 'RU', 'Russia', 'روسيا', '#B06BE0'],
+  ['Mısır', 'EG', 'Egypt', 'مصر', '#F0893A'],
+  ['Kırgızistan', 'KG', 'Kyrgyzstan', 'قيرغيزستان', '#F2DC3E'],
+  ['Kazakistan', 'KZ', 'Kazakhstan', 'كازاخستان', '#2BB9C9'],
+  ['Kosova', 'XK', 'Kosovo, Montenegro', 'كوسوفو والجبل الأسود', '#D978B8'],
 ];
-export const COUNTRIES: Country[] = NAMES.map(([key, en, ar, color]) => {
+export let COUNTRIES: Country[] = NAMES.map(([key, code, en, ar, color]) => {
   const camps = CAMPS.flatMap((c, i) => (c.country === key ? [i] : []));
-  return { key, name: [en, ar], color, camps, pilgrims: camps.reduce((a, i) => a + CAMPS[i].pilgrims, 0) };
+  return { key, code, name: [en, ar], color, camps, pilgrims: camps.reduce((a, i) => a + CAMPS[i].pilgrims, 0) };
 });
 export const countryOf = (camp: number) => COUNTRIES.findIndex((c) => c.camps.includes(camp));
+/** The surveyed ground: what the opening film shows, and where the backend says nothing else. */
+export const SURVEY: Ground = { camps: CAMPS, parcels: PARCELS, countries: COUNTRIES, marks: [] };
+const whereabouts = () => SECTORS.map((_, s) => new Set(PARCELS.flatMap((p) => (p.sector === s && p.camp >= 0 ? [p.camp] : []))));
+let standing = whereabouts();
+/** The camps that have ground in a sector, of all countries or one of them, country by country. */
+export const campsIn = (sector: number, country = -1): number[] => (country < 0 ? COUNTRIES.flatMap((c) => c.camps) : COUNTRIES[country].camps).filter((c) => standing[sector].has(c));
+/** For a camp that is not in the catalogue. The rules for the lanes are those of most camps. */
+export const NO_AREA: Area = { tents_total: 0, tents: {}, area_m2: 0, tent_area_m2: 0, open_area_m2: 0, m2_per_pilgrim_tent: 0, m2_per_pilgrim_parcel: 0, capacity: 0, placed: 0, shortfall: 0, equipment_totals: {}, camp_level: { gates: 1, entrance_led_sign: 0, entrance_mist_fans: 0, entrance_screen_65in: 0, glass_door_fridges_1400l: 0, ice_cream_freezers_800l: 0, water_heaters_50l: 0 }, corridor_rules: { shade_min_pct: 40, mist_fan_max_spacing_m: 12, ip55_outlet_max_spacing_m: 12, led_max_spacing_m: 4, grass_mm: 10, wifi: false } };
 
 export const KINDS: Record<Kind, { name: Text; color: string }> = {
   pilgrim: { name: ['Pilgrim tents', 'خيام الحجاج'], color: '#F4F1EA' },
@@ -187,6 +199,21 @@ export interface Kit { shade: number[]; mist: number[]; led: number[]; open: num
 interface WorldArea { dem: { x: number; z: number; s: number; nx: number; nz: number; base: number; h: string }; ground: Record<string, number[]>; roads: [number, number, string][]; names: [string, string | null, number, number, number, number, number][]; near: string; blocks: number[][]; kit: Record<string, Kit>; poi: [string, string, string, number, number][] }
 export const areaWorld = (sector: number) => (WORLD as unknown as Record<string, WorldArea>)[KEYS[sector]];
 export const shorts = (b64: string) => { const s = atob(b64), n = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) n[i] = s.charCodeAt(i); return new Int16Array(n.buffer); };
+/** Whether a camp that was entered by hand lies there: what stood there before is not drawn any more. */
+const covered = (sector: number) => { const own = PARCELS.filter((p) => p.entered && p.sector === sector); return own.length ? (x: number, z: number) => own.some((p) => inside([x, z], p.ring)) : null; };
+/** The tents of others around the camps, six numbers for each: x, z, width, length and height in tenths of a metre, and the direction. */
+export function nearOf(sector: number): Int16Array {
+  const all = shorts(areaWorld(sector).near), hidden = covered(sector); if (!hidden) return all;
+  const out: number[] = []; for (let i = 0; i < all.length; i += 6) if (!hidden(all[i] / 10, all[i + 1] / 10)) out.push(...all.subarray(i, i + 6));
+  return Int16Array.from(out);
+}
+/** The buildings around the camps: height, then the corners in tenths of a metre. */
+export function blocksOf(sector: number): number[][] {
+  const all = areaWorld(sector).blocks, hidden = covered(sector); if (!hidden) return all;
+  return all.filter((b) => { const n = (b.length - 1) / 2; let x = 0, z = 0; for (let i = 1; i < b.length; i += 2) { x += b[i]; z += b[i + 1]; } return !hidden(x / n / 10, z / n / 10); });
+}
+/** Shade, mist fans and lights as they were planned: only for ground that is still the surveyed one. */
+export const kitOf = (camp: number, sector: number): Kit | undefined => (camp < SURVEY.camps.length && !PARCELS.some((p) => p.entered && p.camp === camp && p.sector === sector) ? areaWorld(sector).kit[CAMPS[camp].code] : undefined);
 export const POIS: Poi[][] = [0, 1].map((s) => areaWorld(s).poi.map(([kind, en, ar, x, z]) => ({ kind, name: [en, ar], x, z })));
 export const PLACES: { id: string; kinds: string; name: Text; icon: string; color: string }[] = [
   { id: 'h', kinds: 'h', name: ['Hospitals and health centres', 'المستشفيات والمراكز الصحية'], icon: 'M9 3h6v6h6v6h-6v6H9v-6H3V9h6z', color: '#5EEAD4' },

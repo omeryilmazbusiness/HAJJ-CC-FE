@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { stack } from '../given.mjs';
 import { call } from '../people.mjs';
-import { newRecord, openAs } from '../screen.mjs';
+import { addCamp, addRegion, corners, degrees, leaveEditor, newRecord, openAs } from '../screen.mjs';
 
 const { api, web, sql, more, other } = stack, { gpm, junior, arafat } = more;
 const as = (who) => ({ token: who.token, tenant: who.tenant }), ask = (method, path, body, who = gpm) => call(api, method, `/api/v1/${path}`, { ...as(who), body });
@@ -28,9 +28,9 @@ const gone = async (name, toastText = `${name} deleted`) => { await toast(toastT
 
 test('a region, a camp and a tent are there, with people, things and codes', async () => {
   await newRecord(ui.page, 'New region');
-  await field('Name').fill('Chad'); await field('Country code').fill('TD'); await button('Arafat').click(); await send(); await toast('Chad added');
-  await button('Camps').click(); await button('New camp').click(); await field('Camp number').fill('8/77'); await send(); await toast('Camp 8/77 added');
-  await button('Tents').click(); await button('New tent').click(); await field('Number').fill('1'); await field('Pilgrims').fill('40'); await send(); await toast('Tent 001 added');
+  await addRegion(ui.page, { sector: 'Arafat', name: 'Chad', code: 'TD', at: degrees('Arafat', 250, -590) }); await toast('Chad added');
+  await button('Camps').click(); await button('New camp').click(); await addCamp(ui.page, { sector: 'Arafat', region: 'Chad', name: '8/77', ring: corners('Arafat', 240, -600, 270, -570) }); await toast('Camp 8/77 added');
+  await button('Tents').click(); await button('New tent').click(); await field('Number').fill('1'); await field('Pilgrims').fill('40'); await send(); await leaveEditor(ui.page); await toast('Tent 001 added');
   await home();
   await button('New user').click(); await field('Full name').fill('Amina Idriss'); await field('Phone').fill('+966 50 555 0941'); await field('Email').fill('amina@more.example.com');
   await among('Role', 'Amir'); await button('Arafat').click(); await pick('Region', 'Chad'); await pick('Camp', 'Camp 8/77'); await pick('Tent', '001'); await send(); await panel().locator('.cp-pass b').waitFor();

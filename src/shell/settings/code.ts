@@ -1,7 +1,8 @@
 /**
  * The code under a QR sticker, as the backend writes it (internal/media/domain/qr.go): places from large to small, joined by
- * "-", then "/" and the equipment, such as ARF-IRQ-C2156-T012/AC-01. The camps and tents are those of the Hajj 2027 catalogue.
+ * "-", then "/" and the equipment, such as ARF-IRQ-C2156-T012/AC-01. The camps and tents are those of the maps.
  */
+import { alpha3 } from '../../api/countries';
 import type { IconName } from '../icons';
 import { CAMPS, COUNTRIES, KIND_ONE, SECTOR_NAMES, TENTS, type Text } from '../../screens/site/data';
 
@@ -60,7 +61,8 @@ export function readCode(typed: string): Reading {
       sector = SECTOR_CODES.indexOf(text);
       good = add(level, text, SECTOR_NAMES[sector], ['Three letters', 'ثلاثة أحرف'], [`There is no sector ${text}.`, `لا يوجد قطاع بالرمز ${text}.`]);
     } else if (level === 'region') {
-      land = REGION_CODES.indexOf(text);
+      // After those of the catalogue come the countries that were added by hand.
+      land = REGION_CODES.indexOf(text); if (land < 0) land = COUNTRIES.findIndex((c) => alpha3(c.code) === text);
       good = add(level, text, COUNTRIES[land]?.name, ['Three letters of the country', 'ثلاثة أحرف للدولة'], [`There is no region ${text}.`, `لا توجد منطقة بالرمز ${text}.`]);
     } else if (level === 'camp') {
       camp = /^C\d+$/.test(text) ? (COUNTRIES[land].camps.find((c) => +campCode(c).slice(1) === +text.slice(1)) ?? -1) : -1;

@@ -27,7 +27,9 @@ own database in a temporary folder and removes it afterwards. It never touches t
 ## Loading the real places
 
 `npm run places:load` compares the regions and camps of the catalogue with a backend and lists what is missing; with `-- --write`
-it adds them, and says what a camp is planned for (pilgrims, places, class, ground, transport) where nobody has said it yet. It never
+it adds them, and says what a camp is planned for (pilgrims, places, class, ground, transport) where nobody has said it yet. It also
+enters the surveyed ground: the boundary and the gate of every camp, and the latitude and longitude of its tents. The maps look the
+same before and after. It never
 changes or removes anything else and can be repeated. `HAJJ_API`, `HAJJ_USER` and `HAJJ_PASSWORD` say where and as whom.
 
 ## Loading the first ready issues
@@ -59,9 +61,9 @@ In the order of dependency: nothing can be stored before the place it belongs to
 | # | Record | Form | API | What is missing | State |
 |---|---|---|---|---|---|
 | 0 | Season, two sectors | none | ready | Nothing | live: sectors and the season Hajj 2027 |
-| 1 | Region | control panel | `POST /regions` | Arabic name is not kept | done |
-| 2 | Camp | control panel | `POST /camps` | Nothing: the season is the active or next planned one, 12/204 is stored as number 12204 and name 12/204 | steps 1 to 3 done, merged; the try of the form on the live system is open |
-| 3 | Tent, one or many | control panel | `POST /tents`, `POST /camps/{id}/tents/import` | Service class and grade are not asked: taken from the pilgrim tents of the camp, else standard and C. Without a number, a shared tent gets capacity 1. Shared tents are open day and night | steps 1 to 3 done; the try on the live system is open |
+| 1 | Region | control panel | `POST /regions` (with `center`) | A map opens for it: name, country and the coordinates of the centre. Arabic name is not kept | done |
+| 2 | Camp | control panel | `POST /camps` (with `place`) | A map opens for it: number, then the corners of the boundary as coordinates (pasted, from a file or clicked) and the gate, then the tents in rows. Over another camp, crossing itself or far away is refused at once and by the backend. The season is the active or next planned one, 12/204 is stored as number 12204 and name 12/204 | steps 1 to 3 done, merged; the try of the form on the live system is open |
+| 3 | Tent, one or many | control panel | `POST /tents`, `POST /camps/{id}/tents/import` | Service class and grade are not asked: taken from the pilgrim tents of the camp, else standard and C. Without a number, a shared tent gets capacity 1. Shared tents are open day and night. After the form the map opens, so that the new tents get their place | steps 1 to 3 done; the try on the live system is open |
 | 4 | Contractor | control panel | `POST /contractors` with `profile` | Nothing: name and profile go in one call, all or none | steps 1 to 3 done; the try on the live system is open |
 | 5 | User | control panel | `POST /users` | An Amir leads a tent, so the form now asks for it. The profile in Personnel Spotlight adds people the same way, and so does the quick start | steps 1 to 3 done; the try on the live system is open |
 | 6 | Task | control panel | `POST /tasks` | The first task with a time limit makes its SLA profile ("24 h"); Arabic text is not kept | steps 1 to 3 done; the try on the live system is open |
@@ -80,7 +82,7 @@ place each of them belongs to. A wrong one is deleted and added again.
 
 | # | Record | Form | API | What can change | State |
 |---|---|---|---|---|---|
-| 1 | Region, camp | control panel | `PUT /regions/{id}`, `/camps/{id}`, `/camps/{id}/plan` (new) | The name of a region; how a camp number is written (2/156 for 21/56); what the camp is planned for | steps 1 to 3 done; the try on the live system is open |
+| 1 | Region, camp | control panel | `PUT /regions/{id}`, `/camps/{id}`, `/camps/{id}/plan` (new), `/regions/{id}/center` and `/camps/{id}/place` (new) | "Place on the map": the centre of a region, the boundary, gate and tents of a camp. No tent may stay outside. The name of a region; how a camp number is written (2/156 for 21/56); what the camp is planned for | steps 1 to 3 done; the try on the live system is open |
 | 2 | Tent | control panel | `PUT /tents/{id}` | Use, size, pilgrims, status. What the form does not show stays as it is | steps 1 to 3 done; the try on the live system is open |
 | 3 | Contractor | control panel | `PUT /contractors/{id}`, `/contractors/{id}/profile` | Everything on the form. The name goes first, because it can be refused | steps 1 to 3 done; the try on the live system is open |
 | 4 | User | control panel | `PUT /users/{id}`, `/users/{id}/assignments`, `/enable`, `/disable` | Everything on the form. The new place is given before the old one is taken away. Somebody who works in several places is refused | steps 1 to 3 done; the try on the live system is open |

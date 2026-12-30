@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { stack } from '../given.mjs';
 import { call } from '../people.mjs';
-import { newRecord, openAs } from '../screen.mjs';
+import { addCamp, addRegion, corners, degrees, leaveEditor, newRecord, openAs } from '../screen.mjs';
 
 const { api, web, sql, more, other } = stack, { gpm, junior, arafat } = more;
 const as = (who) => ({ token: who.token, tenant: who.tenant }), make = async (path, body) => { const r = await call(api, 'POST', `/api/v1/${path}`, { ...as(gpm), body }); assert.equal(r.status, 201, JSON.stringify(r.body)); return r.body; };
@@ -23,7 +23,7 @@ let camp, tent;
 
 test('a region gets another name; its country stays', async () => {
   await newRecord(ui.page, 'New region');
-  await field('Name').fill('Uganda'); await field('Country code').fill('UG'); await button('Arafat').click(); await send(); await toast('Uganda added');
+  await addRegion(ui.page, { sector: 'Arafat', name: 'Uganda', code: 'UG', at: degrees('Arafat', 210, -590) }); await toast('Uganda added');
   const { id } = JSON.parse(await sql(`SELECT row_to_json(r) FROM regions r WHERE name = 'Uganda'`));
   await open('Uganda');
   assert.equal(await fixed(), 'UG | Arafat');
@@ -43,7 +43,7 @@ test('saving without a change asks nothing of the backend', async () => {
 });
 
 test('a camp is written in another way, but keeps its digits', async () => {
-  await button('Camps').click(); await button('New camp').click(); await field('Camp number').fill('9/41'); await send(); await toast('Camp 9/41 added');
+  await button('Camps').click(); await button('New camp').click(); await addCamp(ui.page, { sector: 'Arafat', region: 'Uganda and Rwanda', name: '9/41', ring: corners('Arafat', 200, -600, 230, -570) }); await toast('Camp 9/41 added');
   camp = JSON.parse(await sql(`SELECT row_to_json(c) FROM camps c WHERE name = '9/41'`)).id;
   await open('Camp 9/41');
   assert.equal(await fixed(), 'Arafat | Uganda and Rwanda');
@@ -67,7 +67,7 @@ test('what a camp is planned for is said, changed and taken back', async () => {
 
 test('a tent changes, and what the form does not show stays', async () => {
   tent = (await make('tents', { camp_id: camp, number: 1, name: '001', audience: 'private', category: 'pilgrim_accommodation', service_class: 'vip', quality_grade: 'A', status: 'planned', max_capacity: 50 })).id;
-  await button('Tents').click(); await button('New tent').click(); await field('Number').fill('2'); await field('Pilgrims').fill('40'); await send(); await toast('Tent 002 added');
+  await button('Tents').click(); await button('New tent').click(); await field('Number').fill('2'); await field('Pilgrims').fill('40'); await send(); await leaveEditor(ui.page); await toast('Tent 002 added');
   const made = JSON.parse(await sql(`SELECT row_to_json(t) FROM tents t WHERE camp_id = '${camp}' AND number = 2`)).id;
   // Known to the backend only.
   await sql(`UPDATE tents SET accessible_slots = 2, peak_height_m = 4, fabric_spec = 'PVC' WHERE id = '${made}'`);

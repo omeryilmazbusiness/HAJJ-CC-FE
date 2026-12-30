@@ -1,7 +1,7 @@
 /** How the backend keeps the records of the control panel. */
 import { changeAnnouncement, createAnnouncement, dayOf, publishAnnouncement, takeDown, type Notice, type Reach } from '../../api/announcements';
 import { changeContractor, createContractor, removeContractor, type Firm } from '../../api/contractors';
-import { changeTent, createCamp, createRegion, createTents, removeCamp, removeRegion, removeTent, renameCamp, renameRegion, sectorId, setPlan, type CampPlan, type NewTent } from '../../api/places';
+import { changeTent, createTents, removeCamp, removeRegion, removeTent, renameCamp, renameRegion, sectorId, setPlan, type CampPlan, type NewTent } from '../../api/places';
 import { cancelTask, changeTask, createTask, type Priority, type Program, type TaskText } from '../../api/tasks';
 import { changeUser, createUser, removeUser, type RoleKey, type Work } from '../../api/users';
 import { PLAN, planFields, type Kind, type Rec } from './data';
@@ -29,15 +29,13 @@ const planOf = (r: Rec): CampPlan => ({
 const today = () => dayOf(new Date().toISOString());
 const differ = (a: Rec, b: Rec, ...keys: string[]) => keys.some((k) => (a[k] ?? '') !== (b[k] ?? ''));
 
-/** Stores the records of one form, all or none, and returns what the backend decided, first of all their ids. Only tents come several at once. Beside the fields of the record, `password` is the first password of a new person: to be shown once, never kept in the store. */
-export const CREATE: Record<Kind, (recs: Rec[]) => Promise<Rec[]>> = {
+/** Regions and camps are made with their place, in the editors of screens/place. Stores the records of one form, all or none, and returns what the backend decided, first of all their ids. Only tents come several at once. Beside the fields of the record, `password` is the first password of a new person: to be shown once, never kept in the store. */
+export const CREATE: Record<Exclude<Kind, 'region' | 'camp'>, (recs: Rec[]) => Promise<Rec[]>> = {
   user: async ([r]) => {
     const made = await createUser({ name: r.name, phone: r.phone, email: r.email ?? '', work: await workOf(r) });
     return [{ id: made.user.id, name: made.user.full_name, phone: made.user.phone ?? '', email: made.user.email ?? '', password: made.temporary_password }];
   },
   task: async ([r]) => [{ id: await createTask({ id: r.key, at: await placeOf(r), ...taskOf(r) }) }],
-  region: async ([r]) => { const made = await createRegion({ sector: r.sector, name: r.name, country: r.code }); return [{ id: made.id, name: made.name, code: made.country_code }]; },
-  camp: async ([r]) => { const made = await createCamp(r.region, r.name, planOf(r)); return [{ id: made.id, name: made.name }]; },
   tent: async (recs) => {
     const ids = await createTents(recs[0].camp, recs.map(tentOf));
     return recs.map((r) => ({ ...r, id: ids.get(Number(r.name)) ?? r.id }));

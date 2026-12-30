@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { stack } from '../given.mjs';
 import { call } from '../people.mjs';
-import { newRecord, openAs } from '../screen.mjs';
+import { addCamp, addRegion, corners, degrees, leaveEditor, newRecord, openAs } from '../screen.mjs';
 import { verifyCreated } from '../verify.mjs';
 
 const { api, web, sql, main, other } = stack, { gpm, junior, arafat } = main;
@@ -41,9 +41,9 @@ test('a task for a whole sector, for nobody yet; its time limit is made with it'
 
 test('a task for one tent and one person, with the same time limit used again', async () => {
   await button('Back').click();
-  await button('New region').click(); await fill({ Name: 'Kenya', 'Country code': 'KE' }); await button('Mina').click(); await send(); await toast('Kenya added');
-  await button('Camps').click(); await button('New camp').click(); await fill({ 'Camp number': '8/41' }); await send(); await toast('Camp 8/41 added');
-  await button('Tents').click(); await button('New tent').click(); await send(); await toast('Tent 001 added');
+  await button('New region').click(); await addRegion(ui.page, { sector: 'Mina', name: 'Kenya', code: 'KE', at: degrees('Mina', -255, -90) }); await toast('Kenya added');
+  await button('Camps').click(); await button('New camp').click(); await addCamp(ui.page, { region: 'Kenya', name: '8/41', ring: corners('Mina', -265, -100, -235, -70) }); await toast('Camp 8/41 added');
+  await button('Tents').click(); await button('New tent').click(); await send(); await leaveEditor(ui.page); await toast('Tent 001 added');
   await button('Back').click();
   await button('New user').click(); await fill({ 'Full name': 'Grace Otieno', Phone: '+966 50 555 0141' }); await panel().getByRole('group', { name: 'Role' }).getByRole('button', { name: 'Camp Manager' }).click();
   await button('Mina').click(); await pick('Region', 'Kenya'); await pick('Camp', 'Camp 8/41'); await send(); await button('Done').click(); await button('Back').click();

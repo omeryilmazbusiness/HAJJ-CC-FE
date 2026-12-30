@@ -1,10 +1,10 @@
-/** Create, camp: the form "New camp" of the control panel, and the loading of the real camps. */
+/** Create, camp: "New camp" of the control panel, with its boundary, and the loading of the real camps. */
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { stack } from '../given.mjs';
 import { call } from '../people.mjs';
 import { loadPlaces } from '../places.mjs';
-import { newRecord, openAs, reopen } from '../screen.mjs';
+import { addCamp, corners, editor, newRecord, openAs, reopen } from '../screen.mjs';
 import { verifyCreated } from '../verify.mjs';
 
 const { api, web, sql, main, other } = stack, { gpm, junior, arafat } = main;
@@ -14,17 +14,14 @@ let ui, region, season;
 before(async () => { ui = await openAs(web, gpm); });
 after(() => ui?.close());
 
-const panel = () => ui.page.locator('.cp'), send = () => panel().locator('button[type=submit]').click();
-const alert = (text) => ui.page.getByRole('alert').filter({ hasText: text }).waitFor();
-const number = (x) => panel().getByLabel('Camp number').fill(x);
-const pick = async (label, value) => { const line = panel().locator('.cp-line').filter({ has: ui.page.locator('.cp-lb', { hasText: new RegExp(`^${label}$`) }) }); await line.locator('.cp-val').click(); await line.locator('li button').filter({ hasText: value }).click(); };
+const panel = () => ui.page.locator('.cp'), form = () => editor(ui.page), next = () => form().getByRole('button', { name: 'Next: boundary' });
+const number = (x) => form().getByLabel('Camp number').fill(x);
 /** The form starts in the region that was looked at last. */
 const again = () => panel().getByRole('button', { name: 'New camp', exact: true }).click();
 
 test('a camp cannot be stored before its region', async () => {
   await newRecord(ui.page, 'New camp');
-  await number('9/99'); await send();
-  await panel().locator('.cp-line.bad', { hasText: 'Region' }).getByText('Fill this in').waitFor();
+  await number('9/99'); assert.equal(await next().isDisabled(), true); assert.equal(await form().getByLabel('Region', { exact: true }).inputValue(), '');
   assert.equal(await stored('9/99'), 0);
 });
 
@@ -49,9 +46,9 @@ test('the real regions and camps are loaded once, with the codes of the stickers
 });
 
 test('the screen stores the camp in the right region and season', async () => {
-  // The unfinished form is still there, and the regions have come meanwhile.
-  await reopen(ui.page); assert.equal(await panel().getByLabel('Camp number').inputValue(), '9/99'); await panel().getByRole('button', { name: 'Arafat', exact: true }).click(); await pick('Region', 'Iraq');
-  const [answer] = await Promise.all([ui.page.waitForResponse((r) => r.url().endsWith('/api/v1/camps') && r.request().method() === 'POST'), send()]);
+  // The regions have come meanwhile.
+  await form().getByRole('button', { name: 'Close', exact: true }).click(); await form().getByRole('button', { name: 'Leave', exact: true }).click(); await reopen(ui.page); await again();
+  const [answer] = await Promise.all([ui.page.waitForResponse((r) => r.url().endsWith('/api/v1/camps') && r.request().method() === 'POST'), addCamp(ui.page, { sector: 'Arafat', region: 'Iraq', name: '9/99', ring: corners('Arafat', 200, -600, 230, -570) })]);
   assert.equal(answer.status(), 201);
   const { id } = await answer.json();
   await ui.page.locator('.cp-toast', { hasText: 'Camp 9/99 added' }).waitFor();
@@ -60,13 +57,11 @@ test('the screen stores the camp in the right region and season', async () => {
 });
 
 test('five digits fit, and the same digits are refused with a reason', async () => {
-  await again(); await number('88/301'); await send();
+  await again(); await addCamp(ui.page, { name: '88/301', ring: corners('Arafat', 240, -600, 270, -570) });
   await ui.page.locator('.cp-toast', { hasText: 'Camp 88/301 added' }).waitFor();
   assert.equal(await sql(`SELECT number FROM camps WHERE name = '88/301'`), '88301');
-  await again(); await number('99/9'); await send();
-  await alert('the same digits');
-  await number('123/456'); await send();
-  await alert('up to five digits');
+  await again(); await number('99/9'); await form().getByText('already taken').waitFor(); assert.equal(await next().isDisabled(), true);
+  await number('123/456'); await form().getByText('five digits at most').waitFor(); assert.equal(await next().isDisabled(), true);
   assert.equal(await stored('99/9') + await stored('123/456'), 0);
 });
 

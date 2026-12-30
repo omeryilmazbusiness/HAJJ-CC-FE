@@ -1023,6 +1023,35 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/regions/{id}/center": {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path: {
+                id: components["parameters"]["NodeID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Say where a region lies on the map
+         * @description Requires `topology.manage`. The extent of a region follows from its camps.
+         */
+        put: operations["setRegionCenter"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/camps": {
         parameters: {
             query?: never;
@@ -1035,7 +1064,7 @@ export interface paths {
         put?: never;
         /**
          * Create a camp
-         * @description Requires `topology.manage`. Errors: `camp_invalid`, `camp_name_taken`, `camp_number_taken`,
+         * @description Requires `topology.manage`. Errors: `camp_invalid`, `camp_place_invalid`, `camp_name_taken`, `camp_number_taken`, `camp_place_taken`,
          *     `region_not_found`, `season_not_found`, `season_closed`, `out_of_scope`.
          */
         post: operations["createCamp"];
@@ -1102,6 +1131,39 @@ export interface paths {
          *     official places, class, ground. 0 and "" mean "not known".
          */
         put: operations["setCampPlan"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/camps/{id}/place": {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path: {
+                id: components["parameters"]["NodeID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Say where a camp and its tents lie
+         * @description Requires `topology.manage`. Replaces the boundary, the gate and their
+         *     source, and moves the tents that are named, all or nothing. The camp
+         *     must not lie over another camp of the sector in the season (1 m), all
+         *     its tents must stand inside the boundary (1 m), and moved tents must
+         *     not stand on others (0.2 m).
+         */
+        put: operations["setCampPlace"];
         post?: never;
         delete?: never;
         options?: never;
@@ -4597,7 +4659,41 @@ export interface components {
         CreateRegionRequest: {
             /** Format: uuid */
             sector_id: string;
+            center?: components["schemas"]["GeoPoint"];
         } & components["schemas"]["RegionAttributes"];
+        /** @description A point on the ground, in degrees (WGS 84 / KSA-GRF17). */
+        GeoPoint: {
+            /** @example 21.419987 */
+            lat: number;
+            /** @example 39.893083 */
+            lng: number;
+        };
+        /** @description Where a camp lies. */
+        CampPlace: {
+            /** @description The outline of each parcel, its corners in order. The first corner is not repeated at the end. */
+            parcels: components["schemas"]["GeoPoint"][][];
+            gate: components["schemas"]["GeoPoint"];
+            /**
+             * @description Measured in the field, taken from a plan of the company, or drawn on the map.
+             * @enum {string}
+             */
+            source: "survey" | "plan" | "map";
+        };
+        SetCampPlaceRequest: {
+            parcels: components["schemas"]["GeoPoint"][][];
+            gate: components["schemas"]["GeoPoint"];
+            /** @enum {string} */
+            source: "survey" | "plan" | "map";
+            /** @description Tents of the camp that get another place. */
+            tents?: {
+                /** Format: uuid */
+                id: string;
+                coordinates: components["schemas"]["GeoPoint"];
+                /** @description On the 3D map of the sector. */
+                position: number[];
+                rotation_y_deg: number;
+            }[];
+        };
         Region: {
             /** Format: uuid */
             id: string;
@@ -4606,6 +4702,8 @@ export interface components {
             code: string;
             name: string;
             country_code: string;
+            /** @description Null until somebody has said where the region lies. */
+            center: components["schemas"]["GeoPoint"] | null;
             in_scope: boolean;
             /** Format: date-time */
             created_at: string;
@@ -4626,6 +4724,7 @@ export interface components {
             number: number;
             name: string;
             plan?: components["schemas"]["CampPlan"];
+            place?: components["schemas"]["CampPlace"];
         };
         /** @description What the documents of the season say about a camp. */
         CampPlan: {
@@ -4654,6 +4753,8 @@ export interface components {
             number: number;
             name: string;
             plan: components["schemas"]["CampPlan"];
+            /** @description Null until somebody has said where the camp lies. */
+            place: components["schemas"]["CampPlace"] | null;
             in_scope: boolean;
             /** Format: date-time */
             created_at: string;
@@ -8467,6 +8568,68 @@ export interface operations {
             429: components["responses"]["RateLimited"];
         };
     };
+    setRegionCenter: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path: {
+                id: components["parameters"]["NodeID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GeoPoint"];
+            };
+        };
+        responses: {
+            /** @description As it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Region"];
+                };
+            };
+            /** @description `region_invalid` or a malformed request. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description `permission_denied` or `out_of_scope`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `region_not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+        };
+    };
     listCamps: {
         parameters: {
             query?: {
@@ -8815,6 +8978,77 @@ export interface operations {
                 };
             };
             /** @description `season_closed`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    setCampPlace: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path: {
+                id: components["parameters"]["NodeID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetCampPlaceRequest"];
+            };
+        };
+        responses: {
+            /** @description As it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Camp"];
+                };
+            };
+            /** @description `camp_place_invalid` or a malformed request. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description `permission_denied` or `out_of_scope`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `camp_not_found` or `tent_not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `camp_place_taken` (`errors.camp` names the camp in the way), `tent_outside_camp` or `tents_overlap` (`errors.tents` lists their numbers), or `season_closed`. */
             409: {
                 headers: {
                     [name: string]: unknown;
