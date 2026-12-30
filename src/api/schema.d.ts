@@ -339,7 +339,7 @@ export interface paths {
          *     than about 1000 pixels change nothing. The server turns it upright,
          *     cuts the middle square and writes a new JPEG of at most 512 pixels, so
          *     the place and the camera in the file are gone. The photo before it is
-         *     deleted. At most 10 in a row and 10 a minute.
+         *     deleted. At most 30 pictures a minute.
          */
         put: operations["setMyPhoto"];
         post?: never;
@@ -1213,6 +1213,45 @@ export interface paths {
          * @description Requires `topology.manage`. Refused when still assigned to tent components (`contractor_in_use`).
          */
         delete: operations["deleteContractor"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/contractors/{id}/logo": {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set the logo of a contractor
+         * @description Requires `topology.manage` on the whole company. The body is the
+         *     picture itself, not JSON: JPG, PNG or WebP, at least 64 pixels wide or
+         *     high, 8 MB at most. Turn an SVG into a PNG on the device. The server
+         *     cuts the empty border off and centres the mark on a square PNG of 512
+         *     pixels: on its own ground, or on white (a light mark on dark) when it
+         *     has none. The logo before it is deleted. At most 30 pictures a minute,
+         *     together with profile photos.
+         */
+        put: operations["setContractorLogo"];
+        post?: never;
+        /**
+         * Remove the logo of a contractor
+         * @description Requires `topology.manage` on the whole company. The file is deleted as well.
+         */
+        delete: operations["removeContractorLogo"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3721,7 +3760,7 @@ export interface paths {
          *     than about 1000 pixels change nothing. The server turns it upright,
          *     cuts the middle square and writes a new JPEG of at most 512 pixels, so
          *     the place and the camera in the file are gone. The photo before it is
-         *     deleted. At most 10 in a row and 10 a minute.
+         *     deleted. At most 30 pictures a minute.
          */
         put: operations["setUserPhoto"];
         post?: never;
@@ -4581,6 +4620,11 @@ export interface components {
             name: string;
             /** @enum {string} */
             status: "active" | "inactive";
+            /**
+             * @description A short-lived address of the logo, a square PNG; null without one.
+             *     Load the record again when it no longer answers.
+             */
+            logo_url: string | null;
             /** Format: date-time */
             created_at: string;
             /** Format: date-time */
@@ -9059,6 +9103,145 @@ export interface operations {
                 };
             };
             /** @description `contractor_in_use`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    setContractorLogo: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "image/jpeg": string;
+                "image/png": string;
+                "image/webp": string;
+            };
+        };
+        responses: {
+            /** @description The contractor with the new logo. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Contractor"];
+                };
+            };
+            /** @description `logo_invalid`, `body_unreadable` or `tenant_required`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description `permission_denied` or `out_of_scope`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `contractor_not_found` or `tenant_not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `media_store_disabled`: the server runs without a storage. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `body_too_large`: more than 8 MB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    removeContractorLogo: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description There is no logo any more, or there was none. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["TenantRequired"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description `permission_denied` or `out_of_scope`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `contractor_not_found` or `tenant_not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `media_store_disabled`: the server runs without a storage. */
             409: {
                 headers: {
                     [name: string]: unknown;
