@@ -36,16 +36,14 @@ it adds them. It never changes or removes anything and can be repeated. `HAJJ_AP
 ## Loading the samples of the screens
 
 `npm run samples:load` does the same for what the screens show as sample data, read from their own modules: contractors with
-agreements and papers, tents and people. Tasks with their time limits and announcements (as drafts) come only with
-`-- --work`: on the live backend they are not wanted yet. It needs the places first. `HAJJ_LIST` names the file that receives the id of every record made, one per line. `-- --no-files` leaves out the papers,
+agreements and papers, tents and people. Announcements (as drafts) come only with
+`-- --work`. Tasks and issues have no samples any more: the screens show what the backend holds. It needs the places first. `HAJJ_LIST` names the file that receives the id of every record made, one per line. `-- --no-files` leaves out the papers,
 which need the storage. Nobody can sign in as the people: their first password is thrown away unread.
 
 Where the backend asks for what the screens do not know, this was filled in: grade A, B or C of a pilgrim tent from the class of its
 camp and always standard service; capacity 1 for kitchens and service tents; open day and night; Amirs on the first pilgrim tent of
-their camp; tasks of the board that name no real camp at the place where their person works. Blocked and finished tasks are stored as
-in progress, and blocked issues as acknowledged, because the backend has no Blocked and closes a task only after photos and a test.
-Not loaded: reminders,
-progress percentages, scores and videos, which have no place in the backend, and the 24 tents without a camp.
+their camp.
+Not loaded: scores and videos, which have no place in the backend, and the 24 tents without a camp.
 
 ## Adding one
 
@@ -64,7 +62,7 @@ In the order of dependency: nothing can be stored before the place it belongs to
 | 2 | Camp | control panel | `POST /camps` | Nothing: the season is the active or next planned one, 12/204 is stored as number 12204 and name 12/204 | steps 1 to 3 done, merged; the try of the form on the live system is open |
 | 3 | Tent, one or many | control panel | `POST /tents`, `POST /camps/{id}/tents/import` | Service class and grade are not asked: taken from the pilgrim tents of the camp, else standard and C. Without a number, a shared tent gets capacity 1. Shared tents are open day and night | steps 1 to 3 done; the try on the live system is open |
 | 4 | Contractor | control panel | `POST /contractors` with `profile` | Nothing: name and profile go in one call, all or none | steps 1 to 3 done; the try on the live system is open |
-| 5 | User | control panel | `POST /users` | An Amir leads a tent, so the form now asks for it. The task profile and the quick start still add people as samples | steps 1 to 3 done; the try on the live system is open |
+| 5 | User | control panel | `POST /users` | An Amir leads a tent, so the form now asks for it. The profile in Personnel Spotlight adds people the same way; the quick start still adds them as samples | steps 1 to 3 done; the try on the live system is open |
 | 6 | Task | control panel | `POST /tasks` | The first task with a time limit makes its SLA profile ("24 h"); Arabic text is not kept | steps 1 to 3 done; the try on the live system is open |
 | 7 | QR codes | QR screen | `POST /tents/{id}/qr/ensure`, `/tents/{id}/assets/import`, `/qr/labels` | No "printed" state. What exists already is skipped | steps 1 to 3 done; the try on the live system is open |
 | 8 | Ready issues | QMS board | `POST /qms/ready-issues` (new) | The id is chosen by the form | steps 1 to 3 done; the try on the live system is open |
@@ -82,7 +80,7 @@ place each of them belongs to. A wrong one is deleted and added again.
 | 2 | Tent | control panel | `PUT /tents/{id}` | Use, size, pilgrims, status. What the form does not show stays as it is | steps 1 to 3 done; the try on the live system is open |
 | 3 | Contractor | control panel | `PUT /contractors/{id}`, `/contractors/{id}/profile` | Everything on the form. The name goes first, because it can be refused | steps 1 to 3 done; the try on the live system is open |
 | 4 | User | control panel | `PUT /users/{id}`, `/users/{id}/assignments`, `/enable`, `/disable` | Everything on the form. The new place is given before the old one is taken away. Somebody who works in several places is refused | steps 1 to 3 done; the try on the live system is open |
-| 5 | Task | control panel | `PUT /tasks/{id}` (new) | Everything but the place. The time limit runs from the creation of the task, also after a change. The task profile is still a sample | steps 1 to 3 done; the try on the live system is open |
+| 5 | Task | control panel | `PUT /tasks/{id}` (new) | Everything but the place. The time limit runs from the creation of the task, also after a change. | steps 1 to 3 done; the try on the live system is open |
 | 6 | Ready issues | QMS board | `PUT /qms/ready-issues/{id}` (new) | Everything on the form | steps 1 to 3 done; the try on the live system is open |
 
 ## Delete
@@ -111,6 +109,7 @@ The screens stop showing samples, one after the other. A screen that has not bee
 | 3 | Page behind a QR | `GET /q/{token}`, `GET /q/{token}/ready-issues` (new), `POST /q/{token}/session`, `/upload-intent`, `/issues`, `DELETE /q/{token}/issues/{id}` (new) | One tap sends a ready issue; anything else goes with photos and a short video, which the worker checks first. Undo works for 8 seconds on the page and 2 minutes in the backend, until somebody starts on it. Codes of camps and regions take photos only, those of sectors take nothing | tried on the live system on 2026-12-29 with a photo and a video, taken back after |
 | 4 | Ready issues | `GET /qms/ready-issues` | Read each time the tab opens. No samples any more: `npm run ready:load` enters a first list for each thing that has none | steps 1 to 3 done; the try on the live system is open |
 | 5 | QMS board, and the issues on the maps and Dashboard 2 | `GET /qms/issues` (now with number, place, log, links to the pictures and `changed_since`), `POST /qms/issues/{id}/submit`, `/approve`, `/return`, `/block` (new; `/resolve` and `/close` are gone) | Asks every 30 seconds for what changed. An issue goes from the camp manager to the supervisor, the sector general manager and the GPM; a level that nobody holds is left out. The mobile app does not send work in yet, so nothing reaches "In review" by itself. The contractor of an issue is still the one of the samples, and Dashboard 1 still has its own sample issues | steps 1 to 3 done; the try on the live system is open |
+| 6 | Task Management: both boards, the details, profiles and Import Q&Q | `GET /tasks` (now with number, blocked places and `changed_since`), `GET /tasks/{id}/log`, `POST /tasks/{id}/comments`, `POST /tasks/{id}/units/{unitId}/start` and `/block` (all new) | Asks every 30 seconds for what changed. People stand under whoever is responsible for their place. New Task opens the form of the control panel. The rows of an Excel or CSV file become Quality & Quantity tasks; the names of the columns are our guess until we see a real file. No screen starts, blocks, sends in or checks a place yet: the mobile app is not connected, so tasks stay Opened. A camp task made here has one place, not one per tent. A picture, an employee number and a link from a task to an issue have no home in the backend and are gone | steps 1 to 3 done; the try on the live system is open |
 
 Every record now goes by its id, so the forms no longer look for samples in the backend. Kitchens and dining tents are one kind in the
 backend; what stands in them (`seating_or_sleeping_type`) or the model of the catalogue tells them apart.

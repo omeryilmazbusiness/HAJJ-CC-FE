@@ -2959,6 +2959,64 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tasks/{id}/log": {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * What happened to a task and was said about it, oldest first
+         * @description Requires `task.read.subtree`. Tasks from before the log start with their next step. Errors: `task_not_found`.
+         */
+        get: operations["listTaskLog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{id}/comments": {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say something about a task
+         * @description Whoever may read the task may comment on it. Comments cannot be changed or removed. Errors: `task_note_invalid`, `task_not_found`.
+         */
+        post: operations["commentTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tasks/{id}/units": {
         parameters: {
             query?: never;
@@ -2983,6 +3041,66 @@ export interface paths {
         get: operations["listTaskUnits"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{id}/units/{unitId}/start": {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path: {
+                id: string;
+                unitId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Begin the work at one place, or go on after it was blocked
+         * @description Requires `task.submit_test`. Moves the unit from open or blocked to in progress.
+         */
+        post: operations["startTaskUnit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{id}/units/{unitId}/block": {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path: {
+                id: string;
+                unitId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say that the work at one place cannot go on
+         * @description Requires `task.submit_test`. Moves the unit from open or in progress to blocked; `note` says why.
+         */
+        post: operations["blockTaskUnit"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4189,6 +4307,11 @@ export interface components {
         Task: {
             /** Format: uuid */
             id: string;
+            /**
+             * Format: int64
+             * @description Counted per company from 1.
+             */
+            number: number;
             title: string;
             description: string;
             /** @enum {string} */
@@ -4234,6 +4357,8 @@ export interface components {
             completed_at?: string | null;
             units_total: number;
             units_done: number;
+            /** @description Places where the work cannot go on. */
+            units_blocked: number;
             /** @description STE-verified units / total under SLA. */
             progress_percent: number;
             /** Format: date-time */
@@ -4686,7 +4811,9 @@ export interface components {
             /** Format: uuid */
             task_id: string;
             /** @enum {string} */
-            status: "open" | "in_progress" | "ready_to_test" | "done" | "cancelled";
+            status: "open" | "in_progress" | "blocked" | "ready_to_test" | "done" | "cancelled";
+            /** @description Why the work cannot go on; empty while it is not blocked. */
+            block_reason: string;
             /** @enum {string} */
             scope_kind: "company" | "sector" | "region" | "camp" | "tent";
             /** Format: uuid */
@@ -4714,6 +4841,38 @@ export interface components {
             created_at: string;
             /** Format: date-time */
             updated_at: string;
+        };
+        TaskNote: {
+            note: string;
+        };
+        TaskLogEntry: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: uuid
+             * @description The place that it was about.
+             */
+            unit_id: string | null;
+            /** @enum {string} */
+            action: "created" | "assigned" | "changed" | "started" | "blocked" | "submitted" | "verified" | "completed" | "cancelled" | "commented";
+            /** Format: uuid */
+            actor_id: string;
+            actor_name: string;
+            /**
+             * Format: uuid
+             * @description For `assigned`: who has the task now.
+             */
+            person_id: string | null;
+            person_name: string;
+            /** @description The comment */
+            note: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        TaskLogPage: {
+            items: components["schemas"]["TaskLogEntry"][];
+            /** Format: uuid */
+            next_cursor: string | null;
         };
         TaskUnitPage: {
             items: components["schemas"]["TaskUnit"][];
@@ -11192,6 +11351,8 @@ export interface operations {
                 program?: "cahiziye" | "imtithal" | "quality_quantity" | "custom" | "announcement";
                 assignee_id?: string;
                 batch_id?: string;
+                /** @description Only tasks that were made or changed at this time or later. */
+                changed_since?: string;
             };
             header?: {
                 /**
@@ -11870,6 +12031,101 @@ export interface operations {
             429: components["responses"]["RateLimited"];
         };
     };
+    listTaskLog: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The whole log. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskLogPage"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            /** @description `task_not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    commentTask: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskNote"];
+            };
+        };
+        responses: {
+            /** @description The comment, as it stands in the log. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskLogEntry"];
+                };
+            };
+            /** @description `task_note_invalid` or a malformed request. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            /** @description `task_not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+        };
+    };
     listTaskUnits: {
         parameters: {
             query?: never;
@@ -11901,6 +12157,137 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             /** @description `task_not_found`. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    startTaskUnit: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path: {
+                id: string;
+                unitId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The unit as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskUnit"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description `permission_denied` or `out_of_scope`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `task_not_found` or `task_unit_not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `task_transition_invalid` or `task_ack_invalid`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    blockTaskUnit: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path: {
+                id: string;
+                unitId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskNote"];
+            };
+        };
+        responses: {
+            /** @description The unit as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskUnit"];
+                };
+            };
+            /** @description `task_note_invalid` or a malformed request. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description `permission_denied` or `out_of_scope`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `task_not_found` or `task_unit_not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `task_transition_invalid` or `task_ack_invalid`. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

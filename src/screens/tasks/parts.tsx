@@ -1,6 +1,8 @@
 // @ts-nocheck
 /** Pieces shared by the Main Board and the Personnel Spotlight. Styles are in mainBoard.css. */
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Soft } from '../../shell/Soft';
 import './mainBoard.css';
 
 export const ICON = {
@@ -31,6 +33,13 @@ export function Icon({ d, size = 18 }: { d: string; size?: number }) {
 
 export function Status({ col, children }: any) {
   return <span className="mbst" style={{ color: col }}><i />{children}</span>;
+}
+
+/** Shows a popup over the whole screen, wherever it was opened from. */
+export function Over({ children }: any) {
+  const [root, setRoot] = useState<Element | null>(null);
+  useEffect(() => { setRoot(document.querySelector('.tkroot')); }, []);
+  return root && createPortal(<Soft>{children}</Soft>, root);
 }
 
 /** Modal shell: closes on Escape, backdrop or X, keeps Tab inside and gives focus back. */

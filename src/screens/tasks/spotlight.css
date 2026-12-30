@@ -4,7 +4,7 @@
 .sc-tasks .ps{flex:1;min-height:0;display:grid;grid-template-columns:300px minmax(0,1fr);gap:56px;margin:-90px -24px 0;padding:90px 24px 0;background:radial-gradient(56% 62% at 26% 14%,rgba(30,58,95,.3),transparent)}
 .sc-tasks .ps button{padding:0;border:0;background:transparent;color:inherit;font-family:inherit;text-align:start;cursor:pointer;transition:color .25s var(--ez),opacity .25s var(--ez)}
 .sc-tasks .ps :is(button,a):focus-visible{outline:1px solid rgba(56,189,248,.7);outline-offset:2px}
-.sc-tasks .psf{display:block;border-radius:50%;object-fit:cover;background:#0F1A2C}
+.sc-tasks .psf{display:flex;align-items:center;justify-content:center;border-radius:50%;background:#0F1A2C;font-size:13px;line-height:1;font-weight:600;letter-spacing:.02em}
 
 /* people */
 .sc-tasks .psl{min-height:0;display:flex;flex-direction:column}
@@ -51,7 +51,7 @@
 .sc-tasks .ps .psa{position:relative;width:184px;height:184px;border-radius:50%}
 .sc-tasks .psa svg{position:absolute;inset:0;fill:none;stroke:var(--c);stroke-width:1.5;stroke-opacity:.45}
 .sc-tasks .psa path{stroke:#38BDF8;stroke-opacity:.8;stroke-linecap:round;transform-origin:120px 120px;animation:ps-rot 24s linear infinite}
-.sc-tasks .psa .psf{position:absolute;inset:20px;width:144px;height:144px}
+.sc-tasks .psa .psf{position:absolute;inset:20px;width:144px;height:144px;font-size:44px;font-weight:300}
 .sc-tasks .psro{display:flex;align-items:center;gap:10px;font-size:14px;line-height:20px;font-weight:600}
 .sc-tasks .psro img{height:22px}
 .sc-tasks .psro .mbst{margin-inline-start:8px}
@@ -85,7 +85,7 @@
 .sc-tasks .pslk{flex:none;overflow:visible;margin-top:10px;padding:0}
 .sc-tasks .pslk h3{color:#7C8BA1}
 .sc-tasks .psph{display:flex;align-items:center;gap:22px;margin-top:14px}
-.sc-tasks .psph .psf{width:84px;height:84px}
+.sc-tasks .psph .psf{width:84px;height:84px;font-size:26px;font-weight:300}
 .sc-tasks .psph h2{margin-bottom:4px;font-size:28px;line-height:36px;font-weight:700;color:#F8FAFC}
 .sc-tasks .psst{display:grid;grid-template-columns:repeat(4,1fr);gap:24px}
 .sc-tasks .psst dd{font-size:34px;line-height:42px;font-weight:300;color:#F8FAFC}
@@ -117,3 +117,9 @@
 .sc-tasks .pser{position:absolute;inset-inline:40px;bottom:14px;font-size:13px;line-height:18px;color:#FDA4AF}
 .sc-tasks .psto{position:absolute;inset-inline:0;bottom:28px;z-index:90;display:flex;justify-content:center;pointer-events:none}
 @media (prefers-reduced-motion:reduce){.sc-tasks .ps *{animation:none!important}}
+.sc-tasks .psro svg{flex:none}
+.sc-tasks .psal .psmo{font-size:13px;line-height:24px;color:#94A3B8}
+.sc-tasks .psac .psfm{margin-top:12px}
+.sc-tasks .psac button:disabled{opacity:.4;cursor:default}
+.sc-tasks .pspw p{margin-top:6px;font-size:14px;line-height:20px;color:#94A3B8}
+.sc-tasks .pspw b{display:block;margin-top:14px;font:600 24px/32px ui-monospace,SFMono-Regular,Menlo,monospace;color:#F8FAFC;user-select:all}

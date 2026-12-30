@@ -14,7 +14,6 @@ const loadTentsScreen = () => import('../screens/tents/TentsScreen');
 const loadQmsIssueBoard = () => import('../screens/qms/QmsIssueBoard');
 const loadQrScreen = () => import('../screens/qr/QrScreen');
 const loadTasksBoard = () => import('../screens/tasks/TasksBoard');
-const loadTaskDetail = () => import('../screens/taskDetail/TaskDetail');
 const loadContractorCommand = () => import('../screens/contractor/ContractorCommand');
 const loadControlPanel = () => import('../shell/control/ControlPanel');
 const loadSettingsPanel = () => import('../shell/settings/SettingsPanel');
@@ -25,12 +24,11 @@ const TentsScreen = lazy(loadTentsScreen);
 const QmsIssueBoard = lazy(loadQmsIssueBoard);
 const QrScreen = lazy(loadQrScreen);
 const TasksBoard = lazy(loadTasksBoard);
-const TaskDetail = lazy(loadTaskDetail);
 const ContractorCommand = lazy(loadContractorCommand);
-const LOADERS = [loadGpmDashboard, loadDashboard2, loadTentsScreen, loadQmsIssueBoard, loadQrScreen, loadTasksBoard, loadTaskDetail, loadContractorCommand, loadControlPanel, loadSettingsPanel];
+const LOADERS = [loadGpmDashboard, loadDashboard2, loadTentsScreen, loadQmsIssueBoard, loadQrScreen, loadTasksBoard, loadContractorCommand, loadControlPanel, loadSettingsPanel];
 
-type View = 'main' | 'dash2' | 'camp' | 'qr' | 'qms' | 'tasks' | 'taskDetail' | 'contractor';
-// Design file name -> screen. Files without a screen on the canvas (05, 08) are ignored.
+type View = 'main' | 'dash2' | 'camp' | 'qr' | 'qms' | 'tasks' | 'contractor';
+// Design file name -> screen. Files without a screen on the canvas (05, 07, 08) are ignored.
 const ROUTES: Record<string, View> = {
   'Main.dc.html': 'main',
   '09_Dashboard2_Tents_Contractors.dc.html': 'dash2',
@@ -38,7 +36,6 @@ const ROUTES: Record<string, View> = {
   '04_QMS_Kanban_Issue_Board.dc.html': 'qms',
   '12_QR_Codes.dc.html': 'qr',
   '06_Tasks_Board.dc.html': 'tasks',
-  '07_Task_Detail.dc.html': 'taskDetail',
   '11_Contractor_Field_Command.dc.html': 'contractor',
 };
 
@@ -49,7 +46,6 @@ const SCREENS: Record<View, ComponentType<ShellProps>> = {
   qr: QrScreen,
   qms: QmsIssueBoard,
   tasks: TasksBoard,
-  taskDetail: TaskDetail,
   contractor: ContractorCommand,
 };
 
@@ -82,8 +78,8 @@ export function DashboardPage() {
     if (next) startTransition(() => setView(next));
   };
 
-  // Whoever signs in next may see other issues.
-  useEffect(() => () => { void import('../screens/qms/issues').then((m) => m.forget()); }, []);
+  // Whoever signs in next may see other issues, tasks and people.
+  useEffect(() => () => { void import('../screens/qms/issues').then((m) => m.forget()); void import('../screens/tasks/data').then((m) => m.forget()); }, []);
   useEffect(() => {
     document.title = t.dashboardTitle;
   }, [t.dashboardTitle]);
