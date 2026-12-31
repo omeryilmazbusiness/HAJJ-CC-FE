@@ -12,6 +12,8 @@ export async function bucket() {
     if (searchParams.has('cors')) { origins = [...body.toString().matchAll(/<AllowedOrigin>(.*?)</g)].map((m) => m[1]); return end(200); }
     if (q.method === 'OPTIONS') return end(origins.includes(from) ? 200 : 403, { 'Access-Control-Allow-Methods': 'GET, PUT', 'Access-Control-Allow-Headers': 'content-type' });
     if (q.method === 'PUT') {
+      // The page signs with the size: S3 refuses a file of another one.
+      if (searchParams.has('X-Amz-Signature') && from && !searchParams.get('X-Amz-SignedHeaders').split(';').includes('content-length') && key.includes('/temp/')) return end(403);
       const copy = q.headers['x-amz-copy-source'];
       if (copy) files.set(key, files.get(decodeURIComponent(copy).replace(/^\/?check\//, '')));
       // The SDK of the backend may send the file in signed pieces.

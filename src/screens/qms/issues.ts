@@ -59,6 +59,8 @@ export interface Issue {
   /** Who a blocked issue waits for. */
   heldBy: Role | '';
   reported: number;
+  /** How many times the same problem was reported. */
+  reports: number;
   /** Oldest first. */
   log: readonly LogEntry[];
   /** Only on the maps: the other open issues of the same tent. */
@@ -80,7 +82,7 @@ const USUAL: Record<string, string> = {
   ac_unit: 'hvac', fan: 'hvac', water_point: 'plumbing', toilet: 'plumbing', shower: 'plumbing', basin: 'plumbing', power_socket: 'electrical', screen: 'electrical', speaker: 'electrical', cooker: 'electrical', fridge: 'electrical', mosquito_trap: 'electrical',
   ceiling_light: 'lighting', fire_extinguisher: 'safety', smoke_detector: 'safety', bunk_bed: 'furnishing', sofa_bed: 'furnishing', bedding: 'furnishing', carpet: 'furnishing', shoe_shelf: 'furnishing', small_bin: 'cleanliness', large_bin: 'cleanliness', door: 'structure', tent_cover: 'structure',
 };
-const STATUS: Record<Exclude<Api['status'], 'pending_verification'>, Status> = { open: 'open', acknowledged: 'open', in_progress: 'open', blocked: 'blocked', resolved: 'awaiting', closed: 'approved', rejected: 'rejected' };
+const STATUS: Record<Exclude<Api['status'], 'pending_verification'>, Status> = { suspicious: 'open', open: 'open', acknowledged: 'open', in_progress: 'open', blocked: 'blocked', resolved: 'awaiting', closed: 'approved', rejected: 'rejected' };
 const ZONE: Record<string, string> = { ARF: 'Arafat', MNA: 'Mina' };
 const arabic = new Intl.DisplayNames('ar', { type: 'region', fallback: 'none' });
 const countryOf = (code: string, name: string): Text => { let ar: string | undefined; try { ar = arabic.of(code); } catch { /* not a country */ } return [name, ar ?? name]; };
@@ -109,7 +111,7 @@ export function toIssue(x: Api): Issue | undefined {
     zone: ZONE[x.place_code.split('-')[0]] ?? '', country: countryOf(x.country_code, x.region_name), at: { sector: x.sector_id ?? '', region: x.region_id ?? '', camp: x.camp_id ?? '' }, camp: x.camp_name, tent: x.tent_number ?? 0,
     contractor: x.contractor ?? undefined, report: x.description ? same(x.description) : undefined,
     before: shots(0), after: rounds ? shots(rounds) : [],
-    status: last === 'returned' ? 'returned' : STATUS[x.status], heldBy: x.held_by, reported: Date.parse(x.created_at),
+    status: last === 'returned' ? 'returned' : STATUS[x.status], heldBy: x.held_by, reported: Date.parse(x.created_at), reports: x.reports,
     log: [
       { id: 'reported', action: 'reported', at: Date.parse(x.created_at), by: x.source === 'qr_public' ? ['QR code', 'رمز QR'] : ['Field team', 'الفريق الميداني'], note: x.description ? same(x.description) : undefined },
       ...x.log.map((e): LogEntry => ({ id: e.id, action: e.action, at: Date.parse(e.created_at), by: same(e.by_name), role: e.by_role, round: e.round || undefined, note: e.note ? same(e.note) : undefined })),

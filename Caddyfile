@@ -16,7 +16,7 @@
 		Referrer-Policy "strict-origin-when-cross-origin"
 		Permissions-Policy "camera=(self), microphone=(), geolocation=()"
 		Cross-Origin-Opener-Policy "same-origin"
-		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: {$MEDIA_ORIGIN}; media-src 'self' blob: {$MEDIA_ORIGIN}; connect-src 'self' {$API_ORIGIN} {$MEDIA_ORIGIN}; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'"
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'sha256-xb7NwhY1pncjXJQ6qUGwT5cBkSYgHkdjuVLSRLniYks='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: {$MEDIA_ORIGIN}; media-src 'self' blob: {$MEDIA_ORIGIN}; connect-src 'self' {$API_ORIGIN} {$MEDIA_ORIGIN}; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'"
 		-Server
 	}
 
@@ -35,6 +35,12 @@
 	header @html Cache-Control "no-cache"
 
 	handle /assets/* {
+		file_server
+	}
+	# The page behind a QR sticker is a small document of its own. Its links are not for search engines.
+	handle /q/* {
+		header X-Robots-Tag "noindex, nofollow"
+		rewrite * /scan.html
 		file_server
 	}
 	handle {

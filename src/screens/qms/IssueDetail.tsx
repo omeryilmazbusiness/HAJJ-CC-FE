@@ -102,6 +102,7 @@ export function IssueDetail({ issue, siblings, backLabel, onOpen, onBack, onDeci
     [T(['Sector', 'القطاع']), [ZONE[issue.zone], issue.country].filter(Boolean).map(T).join(' · ')],
     [T(['Category', 'الفئة']), T(issue.category)],
   ];
+  if (issue.reports > 1) facts.push([T(['Reported by', 'أبلغ عنها']), T([`${issue.reports} people`, `${N(issue.reports)} أشخاص`])]);
   if (sent) facts.push([T(['Submission', 'الإرسال']), `#${N(roundOf(issue))}`]);
   if (pending) facts.push([block ? T(['Blocked for', 'مدة التعثر']) : T(['Waiting', 'مدة الانتظار']), since(pending.at)]);
   const tabs = [['photo', T(['Photos', 'الصور'])], ['video', T(['Video', 'الفيديو'])]] as const;

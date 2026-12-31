@@ -425,6 +425,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/superiors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The people above you
+         * @description Open to every signed-in user: whom to call when something cannot be
+         *     solved. These are the active people who hold a more senior role with
+         *     `qms.issue.manage` on a place around one of the caller's own, the
+         *     nearest first and the GPM last. The administrator is not among them.
+         */
+        get: operations["listMySuperiors"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/photo": {
         parameters: {
             query?: never;
@@ -1917,7 +1940,7 @@ export interface paths {
         put?: never;
         /**
          * Create a draft or immediately published announcement
-         * @description Requires `announcement.publish` in the target scope. Errors: `announcement_invalid`, `announcement_scope_forbidden`, `invalid_id`.
+         * @description Requires `announcement.publish` in the target scope. Errors: `announcement_invalid`, `announcement_scope_forbidden`, `announcement_exists`, `invalid_id`.
          */
         post: operations["createAnnouncement"];
         delete?: never;
@@ -2666,7 +2689,8 @@ export interface paths {
          * @description Requires `X-QR-Session` (or `qr_session` cookie). Issues a short-lived
          *     pre-signed PUT under `media/temp/`. Errors: `qms_session_required`,
          *     `qms_session_invalid`, `media_content_type_invalid`, `media_store_disabled`,
-         *     `qms_public_rate_limited`.
+         *     `qms_issue_invalid`, `qms_photo_too_large`, `qms_public_rate_limited`. A session gets
+         *     three links for photos and one for a video, then `qms_too_many_uploads`.
          */
         post: operations["createPublicQRUploadIntent"];
         delete?: never;
@@ -2792,6 +2816,9 @@ export interface paths {
          *     needs nothing else and is `open` at once. Any other problem needs up to three
          *     photos and one short video: the quarantine keys are checked and the report is
          *     `pending_verification` until the worker has verified them.
+         *     A ready issue that is open already for the same tent or thing is counted there
+         *     (`reports`) and opens no second issue. Above the hourly cap of the camp or the company
+         *     a report that is not critical waits as `suspicious`; the receipt does not say so.
          *     A client that sends its own `id` can send again after a lost answer:
          *     `qms_issue_exists` then says that the first try arrived. Other
          *     Errors: `qms_session_required`, `qms_session_invalid`, `qms_issue_invalid`,
@@ -2880,6 +2907,7 @@ export interface paths {
         /**
          * List QMS issues
          * @description Defaults to the caller's own reports when they lack subtree read/manage.
+         *     Suspicious reports are left out unless `status=suspicious` asks for them.
          *     `mine=true` forces reporter filter. Errors: `out_of_scope`.
          */
         get: operations["listQMSIssues"];
@@ -2889,7 +2917,7 @@ export interface paths {
          * @description Requires `qms.issue.create`. Upload photos via Media first, then pass
          *     `object_key`s. Routes to camp manager(s) and region supervisor(s).
          *     Errors: `qms_issue_invalid`, `qms_issue_photo_required`, `media_object_missing`,
-         *     `out_of_scope`.
+         *     `out_of_scope`, `qms_issue_exists`.
          */
         post: operations["createQMSIssue"];
         delete?: never;
@@ -2935,6 +2963,28 @@ export interface paths {
         get: operations["getQMSIssue"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/qms/issues/screen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decide about suspicious reports
+         * @description Requires `qms.issue.manage`. Accepted reports are open from then on and go to the
+         *     people of the place, the others are rejected. Issues that are not suspicious any more are
+         *     left as they are. Errors: `qms_issue_invalid`, `out_of_scope`.
+         */
+        post: operations["screenQMSIssues"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3572,7 +3622,9 @@ export interface paths {
         /**
          * Verify a ready-to-test task in the field
          * @description Requires `task.verify`. Single-unit tasks only; multi-site tasks use
-         *     `/units/{unitId}/verify` (`task_units_required`). Errors: `task_not_found`,
+         *     `/units/{unitId}/verify` (`task_units_required`). Nobody checks their own work
+         *     or that of somebody above them (`task_check_forbidden`), except whoever
+         *     answers for the whole company. Errors: `task_not_found`,
          *     `task_transition_invalid`, `task_units_required`, `out_of_scope`.
          */
         post: operations["verifyTask"];
@@ -3820,7 +3872,8 @@ export interface paths {
          * Verify one place in the field
          * @description Requires `task.verify`. Increments parent `units_done` / `progress_percent`.
          *     Errors: `task_not_found`, `task_unit_not_found`, `task_transition_invalid`,
-         *     `task_ack_invalid`, `out_of_scope`.
+         *     `task_ack_invalid`, `out_of_scope`, `task_check_forbidden` (own work or that
+         *     of somebody above).
          */
         post: operations["verifyTaskUnit"];
         delete?: never;
@@ -4350,6 +4403,20 @@ export interface components {
             roles: components["schemas"]["RoleGrant"][];
             /** @description Everything the user may do, the union of their roles' permissions. */
             permissions: components["schemas"]["Permission"][];
+        };
+        Superior: {
+            /** Format: uuid */
+            id: string;
+            full_name: string;
+            /** @description E.164. */
+            phone: string | null;
+            /** @description A short-lived address of the profile photo; null without one. */
+            photo_url: string | null;
+            role_name: string;
+            /** @description The seniority of the role; lower is more senior. */
+            level: number;
+            /** @enum {string} */
+            scope_type: "company" | "sector" | "region" | "camp" | "tent";
         };
         /**
          * @description `invited`: created by someone else and has not chosen a password yet.
@@ -5069,6 +5136,11 @@ export interface components {
             expires_on?: string | null;
         };
         AnnouncementCreate: {
+            /**
+             * Format: uuid
+             * @description Optional client-supplied id for idempotent create.
+             */
+            id?: string;
             title: string;
             body: string;
             /** @enum {string} */
@@ -5438,6 +5510,11 @@ export interface components {
                 region_id: string | null;
                 /** Format: uuid */
                 camp_id: string | null;
+                /**
+                 * Format: uuid
+                 * @description Only with `by=tent`
+                 */
+                tent_id?: string;
                 /** @enum {string} */
                 program: "cahiziye" | "imtithal" | "quality_quantity";
                 total: number;
@@ -5723,6 +5800,11 @@ export interface components {
             created_at: string;
         };
         QMSIssueCreateRequest: {
+            /**
+             * Format: uuid
+             * @description Optional client-supplied id for idempotent create.
+             */
+            id?: string;
             title: string;
             description?: string;
             /**
@@ -5730,6 +5812,8 @@ export interface components {
              * @enum {string}
              */
             severity: "low" | "normal" | "high" | "critical";
+            /** @description The reported thing, one of the ready issue items. In a tent it tells which contractor is responsible. Empty when it is about the place. */
+            item?: string;
             /** @enum {string} */
             scope_kind: "sector" | "region" | "camp" | "tent";
             /** Format: uuid */
@@ -5756,11 +5840,13 @@ export interface components {
             item: string;
             description: string;
             /** @enum {string} */
-            status: "pending_verification" | "open" | "acknowledged" | "in_progress" | "blocked" | "resolved" | "closed" | "rejected";
+            status: "pending_verification" | "suspicious" | "open" | "acknowledged" | "in_progress" | "blocked" | "resolved" | "closed" | "rejected";
             /** @enum {string} */
             severity: "low" | "normal" | "high" | "critical";
             /** @enum {string} */
             source: "staff" | "qr_public";
+            /** @description How many times the same problem was reported. */
+            reports: number;
             place_code: string;
             scope_kind?: string;
             /** Format: uuid */
@@ -5798,7 +5884,7 @@ export interface components {
                 /** Format: uuid */
                 id: string;
                 /** @enum {string} */
-                action: "acknowledged" | "started" | "submitted" | "returned" | "approved" | "blocked" | "rejected";
+                action: "acknowledged" | "started" | "submitted" | "returned" | "approved" | "blocked" | "rejected" | "accepted";
                 /** Format: uuid */
                 by_id: string;
                 by_name: string;
@@ -5948,6 +6034,8 @@ export interface components {
             kind: "photo" | "document";
             object_key: string;
             content_type?: string;
+            /** @description A short-lived address to look at it; empty right after it was added. */
+            url: string;
             /** Format: uuid */
             uploaded_by: string;
             /** Format: date-time */
@@ -6956,6 +7044,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Profile"];
+                };
+            };
+            400: components["responses"]["TenantRequired"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TenantSuspended"];
+            404: components["responses"]["TenantNotFound"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    listMySuperiors: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The people above the caller; empty for the GPM. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["Superior"][];
+                    };
                 };
             };
             400: components["responses"]["TenantRequired"];
@@ -10887,6 +11009,15 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["TenantNotFound"];
+            /** @description `announcement_exists`: the client-supplied id was used before. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             429: components["responses"]["RateLimited"];
         };
     };
@@ -12330,6 +12461,11 @@ export interface operations {
                 "application/json": {
                     /** @example image/jpeg */
                     content_type: string;
+                    /**
+                     * Format: int64
+                     * @description Bytes of the file. The link takes a file of exactly this size: at most 8 MiB for a photo and 60 MiB for a video.
+                     */
+                    size: number;
                 };
             };
         };
@@ -12343,7 +12479,7 @@ export interface operations {
                     "application/json": components["schemas"]["PublicQRPhotoPresign"];
                 };
             };
-            /** @description `media_content_type_invalid`. */
+            /** @description `media_content_type_invalid`, `qms_issue_invalid` or `qms_photo_too_large`. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -12886,7 +13022,7 @@ export interface operations {
                 after?: components["parameters"]["After"];
                 /** @description Page size. */
                 limit?: components["parameters"]["Limit"];
-                status?: "open" | "acknowledged" | "in_progress" | "blocked" | "resolved" | "closed" | "rejected";
+                status?: "open" | "acknowledged" | "in_progress" | "blocked" | "resolved" | "closed" | "rejected" | "suspicious";
                 classification?: "none" | "manual" | "reviewed";
                 category?: "structure" | "hvac" | "electrical" | "plumbing" | "lighting" | "furnishing" | "cleanliness" | "safety" | "other";
                 /** @description Only issues that were reported or changed at this time or later. */
@@ -12962,7 +13098,7 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["TenantNotFound"];
-            /** @description `media_object_missing`. */
+            /** @description `media_object_missing`, or `qms_issue_exists`: the client-supplied id was used before. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -12981,7 +13117,7 @@ export interface operations {
                 after?: components["parameters"]["After"];
                 /** @description Page size. */
                 limit?: components["parameters"]["Limit"];
-                status?: "open" | "acknowledged" | "in_progress" | "blocked" | "resolved" | "closed" | "rejected";
+                status?: "open" | "acknowledged" | "in_progress" | "blocked" | "resolved" | "closed" | "rejected" | "suspicious";
                 classification?: "none" | "manual" | "reviewed";
                 category?: "structure" | "hvac" | "electrical" | "plumbing" | "lighting" | "furnishing" | "cleanliness" | "safety" | "other";
             };
@@ -13051,6 +13187,55 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    screenQMSIssues: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    ids: string[];
+                    accept: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description How many were decided. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        decided: number;
+                    };
+                };
+            };
+            /** @description `qms_issue_invalid`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["TenantNotFound"];
             429: components["responses"]["RateLimited"];
         };
     };
@@ -13907,7 +14092,10 @@ export interface operations {
     };
     getTaskProgress: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description `tent` splits `places` down to the tents and adds `tent_id`; the default stops at the camps. */
+                by?: "camp" | "tent";
+            };
             header?: {
                 /**
                  * @description The tenant's slug. Required on hosts that are not a tenant's

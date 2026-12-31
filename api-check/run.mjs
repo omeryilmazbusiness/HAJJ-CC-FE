@@ -19,8 +19,8 @@ const quit = () => { void s.stop().finally(() => process.exit(130)); };
 process.once('SIGINT', quit); process.once('SIGTERM', quit);
 try {
   // The files run at the same time: those that change records have a company for themselves, `more`.
-  const [main, other, more] = [await company(s, 'emaar'), await company(s, 'other'), await company(s, 'more')];
+  const [main, other, more, flood] = [await company(s, 'emaar'), await company(s, 'other'), await company(s, 'more'), await company(s, 'flood')];
   const { api, desk, web, db, platformKey } = s;
-  code = await new Promise((done) => spawn(process.execPath, ['--test', ...files], { stdio: 'inherit', env: { ...process.env, API_CHECK: JSON.stringify({ api, desk, web, db, platformKey, main, other, more }) } }).on('exit', (c) => done(c ?? 1)));
+  code = await new Promise((done) => spawn(process.execPath, ['--test', ...files], { stdio: 'inherit', env: { ...process.env, API_CHECK: JSON.stringify({ api, desk, web, db, platformKey, main, other, more, flood }) } }).on('exit', (c) => done(c ?? 1)));
 } finally { await s.stop(); }
 process.exit(code);
