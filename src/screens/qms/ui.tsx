@@ -33,6 +33,7 @@ export const STATUS: Record<Status, { t: Text; c: string }> = {
 export const ACTION: Record<Action, { t: Text; c: string }> = {
   reported: { t: ['Reported', 'تم الإبلاغ'], c: COLOR.gray },
   acknowledged: { t: ['Seen', 'تم الاطلاع'], c: COLOR.gray },
+  accepted: { t: ['Accepted', 'قُبلت'], c: COLOR.gray },
   started: { t: ['Work started', 'بدأ العمل'], c: COLOR.gray },
   submitted: { t: ['Sent for review', 'أُرسلت للمراجعة'], c: COLOR.cyan },
   returned: STATUS.returned,

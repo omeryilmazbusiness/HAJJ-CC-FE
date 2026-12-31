@@ -18,6 +18,9 @@ import { weather } from './weather.mjs';
 const run = promisify(execFile), FE = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const BE = resolve(process.env.HAJJ_BE ?? join(FE, '../hajj-cc-be'));
 
+/** Where the alarms go, and how many new problems of a camp an hour are normal. */
+export const ALARMS = 'alarms@check.example', CAP = 25;
+
 const freePort = () => new Promise((done, fail) => { const s = createServer(); s.once('error', fail); s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => done(port)); }); });
 function pgBin() {
   if (process.env.PG_BIN) return process.env.PG_BIN;
@@ -70,11 +73,12 @@ export async function start() {
     const DATABASE_URL = `postgres://hajjcc_api:hajjcc_api@127.0.0.1:${dbPort}/hajjcc?sslmode=disable`;
     // cwd is the temporary folder: a .env of the backend must not decide anything here.
     const signIn = { PASSWORD_RESET_DELIVERY: 'email', GMAIL_URL: `${desk.url}/mail`, GMAIL_CLIENT_ID: 'check', GMAIL_CLIENT_SECRET: 'check', GMAIL_REFRESH_TOKEN: 'check', SECRETS_KEY: randomBytes(32).toString('hex'), SSO_ALLOW_INSECURE: 'true' };
+    const caps = { PUBLIC_REPORTS_PER_CAMP_HOUR: String(CAP) };
     const apiLog = serve('api', join(dir, 'api'), [], { cwd: dir, env: {
       PATH: process.env.PATH, APP_ENV: 'development', HTTP_ADDR: `127.0.0.1:${apiPort}`, DATABASE_URL, ...files, ...signIn, WEATHER_API_URL: sky.url, WEATHER_CONTACT: 'https://check.example',
-      PLATFORM_API_KEY: platformKey, QR_PUBLIC_BASE_URL: web, AUTH_SIGNING_KEY: randomBytes(32).toString('hex'), CORS_ALLOWED_ORIGINS: web, RATE_LIMIT_AUTH_PER_MINUTE: '0', RATE_LIMIT_API_PER_MINUTE: '0', RATE_LIMIT_PUBLIC_REPORT_PER_MINUTE: '0', RATE_LIMIT_PUBLIC_IPQR_PER_MINUTE: '1000', RATE_LIMIT_PUBLIC_QR_GLOBAL_PER_MINUTE: '1000',
+      PLATFORM_API_KEY: platformKey, TRUSTED_PROXIES: '127.0.0.1/32', QR_PUBLIC_BASE_URL: web, AUTH_SIGNING_KEY: randomBytes(32).toString('hex'), CORS_ALLOWED_ORIGINS: web, RATE_LIMIT_AUTH_PER_MINUTE: '0', RATE_LIMIT_API_PER_MINUTE: '0', RATE_LIMIT_PUBLIC_REPORT_PER_MINUTE: '0', RATE_LIMIT_PUBLIC_IPQR_PER_MINUTE: '1000', RATE_LIMIT_PUBLIC_QR_GLOBAL_PER_MINUTE: '1000', ...caps,
     } });
-    serve('worker', join(dir, 'worker'), [], { cwd: dir, env: { PATH: process.env.PATH, APP_ENV: 'development', DATABASE_URL, WORKER_INTERVAL: '1s', ...files } });
+    serve('worker', join(dir, 'worker'), [], { cwd: dir, env: { PATH: process.env.PATH, APP_ENV: 'development', DATABASE_URL, WORKER_INTERVAL: '1s', ...files, ...signIn, ...caps, SUPPORT_EMAIL_TO: ALARMS, QR_PUBLIC_BASE_URL: web } });
     const webLog = serve('web', process.execPath, [join(FE, 'node_modules/vite/bin/vite.js'), 'preview', '--outDir', join(dir, 'web'), '--host', '127.0.0.1', '--port', String(webPort), '--strictPort'], { cwd: FE });
     await Promise.all([answers(`${api}/readyz`, 'The backend', apiLog), answers(web, 'The web app', webLog)]);
     return { api, desk: desk.url, web, db: admin, platformKey, sql, stop };

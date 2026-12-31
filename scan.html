@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="ar" dir="ltr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="theme-color" content="#080C14" />
+    <title>HAJJ 360</title>
+    <link rel="preconnect" href="%VITE_API_BASE_URL%" crossorigin />
+    <!-- Asks at once, while the page itself still loads; src/scan/data.ts takes the answers. The Caddyfile allows exactly this script, by its hash. -->
+    <script>(function(){var t=/^\/q\/([\w-]+)/.exec(location.pathname),a=document.querySelector('link[rel=preconnect]').getAttribute('href').replace(/\/+$/,'');if(!t||a[0]==='%')return;window.scanAhead={};['','/ready-issues','/rating'].forEach(function(p){var u=a+'/q/'+t[1]+p;(scanAhead[u]=fetch(u,{headers:{Accept:'application/json'},cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(15000)})).catch(function(){})})})()</script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/scan/main.tsx"></script>
+  </body>
+</html>

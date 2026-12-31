@@ -33,13 +33,18 @@ export function reason(e: unknown): Text {
   return ['It did not work', 'لم تنجح العملية'];
 }
 
+/** What scan.html has already asked for: each answer counts for the first try only. */
+declare global { interface Window { scanAhead?: Record<string, Promise<Response> | undefined> } }
+function early(url: string): Promise<Response> | undefined { const r = window.scanAhead?.[url]; if (r) delete window.scanAhead![url]; return r; }
+
 async function ask(url: string, init: RequestInit, wait = 15_000): Promise<Response> {
-  const r = await fetch(url, { ...init, cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(wait) }).catch(() => { throw new Refused(0, 'network_error'); });
+  const r = await (early(url) ?? fetch(url, { ...init, cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(wait) })).catch(() => { throw new Refused(0, 'network_error'); });
   if (!r.ok) throw new Refused(r.status, ((await r.json().catch(() => null)) as { code?: string } | null)?.code ?? '');
   return r;
 }
 async function call<T>(token: string, path = '', method = 'GET', body?: unknown, session?: string): Promise<T> {
-  const r = await ask(`${API_BASE_URL}/q/${encodeURIComponent(token)}${path}`, { method, headers: { Accept: 'application/json', ...(body !== undefined && { 'Content-Type': 'application/json' }), ...(session && { 'X-QR-Session': session }) }, body: body === undefined ? undefined : JSON.stringify(body) });
+  // A POST without headers of its own goes out at once: for any other the browser first asks whether it may, which doubles the time on a slow network.
+  const r = await ask(`${API_BASE_URL}/q/${encodeURIComponent(token)}${path}`, { method, headers: { Accept: 'application/json', ...(body !== undefined && (method !== 'POST' || session) && { 'Content-Type': 'application/json' }), ...(session && { 'X-QR-Session': session }) }, body: body === undefined ? undefined : JSON.stringify(body) });
   return (r.status === 204 ? undefined : await r.json()) as T;
 }
 
@@ -62,7 +67,7 @@ export async function readScan(token: string): Promise<Scan | undefined> {
 }
 
 async function upload(token: string, session: string, blob: Blob): Promise<{ object_key: string }> {
-  const at = await call<Api['PublicQRPhotoPresign']>(token, '/upload-intent', 'POST', { content_type: blob.type.split(';')[0] }, session);
+  const at = await call<Api['PublicQRPhotoPresign']>(token, '/upload-intent', 'POST', { content_type: blob.type.split(';')[0], size: blob.size }, session);
   // A video may take a while on a full mobile network.
   await ask(at.upload_url, { method: 'PUT', headers: at.headers, body: blob }, 180_000);
   return { object_key: at.object_key };
@@ -74,7 +79,7 @@ export function prepareProof(token: string): Promise<string> {
     const mine = ahead = {
       // The backend takes it for ten minutes.
       token, until: Date.now() + 8 * 60_000,
-      proof: call<Api['PublicQRChallenge']>(token, '/challenge').then((x) => solve(x.challenge)),
+      proof: solve(call<Api['PublicQRChallenge']>(token, '/challenge').then((x) => x.challenge)),
     };
     // Whoever needs it is told; the next one starts anew.
     mine.proof.catch(() => { if (ahead === mine) ahead = undefined; });
@@ -100,7 +105,7 @@ export async function sendReport(token: string, x: Report): Promise<void> {
   const session = await openSession(token);
   try {
     const photos = await Promise.all(x.media.map((m) => upload(token, session, m.blob)));
-    await call(token, '/issues', 'POST', { id: x.id, description: x.note, photos, ...(x.issue ? { ready_issue_id: x.issue.id } : x.kind && { item: x.kind }) }, session);
+    await call(token, '/issues', 'POST', { session_token: session, id: x.id, description: x.note, photos, ...(x.issue ? { ready_issue_id: x.issue.id } : x.kind && { item: x.kind }) });
   } catch (e) {
     // The first try has arrived, only its answer got lost.
     if (!(e instanceof Refused && e.code === 'qms_issue_exists')) throw e;

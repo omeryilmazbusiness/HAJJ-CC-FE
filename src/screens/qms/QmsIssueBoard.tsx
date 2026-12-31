@@ -6,11 +6,12 @@ import type { ShellProps } from '../../dc/types';
 import { GpmHeader } from '../../shell/GpmHeader';
 import { IssueDetail } from './IssueDetail';
 import { ReadyIssues } from './ReadyIssues';
+import { Suspicious, useWaiting } from './Suspicious';
 import { RadarLoader } from '../../components/RadarLoader';
 import { lastOf, refresh, roundOf, useBoard, type Action, type Issue, type Text } from './issues';
 import { ACTION, Cover, Dot, ICON, Icon, LocaleScope, PRIORITY, STATUS, ZONE, makeLocale, tint, useL } from './ui';
 
-type View = 'board' | 'log' | 'ready';
+type View = 'board' | 'log' | 'ready' | 'suspicious';
 type FilterKey = 'zone' | 'country' | 'priority';
 type Filters = Partial<Record<FilterKey, string>>;
 
@@ -121,7 +122,7 @@ function FilterMenu({ groups, value, onChange, onClose }: { groups: readonly Gro
 function Board() {
   const { T, N, place } = useL();
   const { state, issues } = useBoard(), groups = useMemo(() => groupsOf(issues), [issues]);
-  const [view, setView] = useState<View>('board');
+  const [view, setView] = useState<View>('board'), [waiting, readWaiting] = useWaiting();
   const [openId, setOpenId] = useState<string | null>(null);
   const [q, setQ] = useState('');
   const [filters, setFilters] = useState<Filters>({});
@@ -158,13 +159,15 @@ function Board() {
   }
 
   const views: [View, string][] = [['board', T(['Board', 'اللوحة'])], ['log', T(['Log', 'السجل'])], ['ready', T(['Ready issues', 'المشكلات الجاهزة'])]];
+  // Only when there is something to decide about.
+  if (waiting.issues.length || view === 'suspicious') views.push(['suspicious', `${T(['Suspicious', 'مشبوهة'])} ${N(waiting.issues.length)}${waiting.more ? '+' : ''}`]);
   return (
     <Switch id="board"><main className="qb">
       <div className="qtl">
         <h1>{T(['QMS Issue Board', 'لوحة مشكلات الجودة'])}</h1>
         <div className="qtb" role="group">{views.map(([k, label]) => <button key={k} type="button" aria-pressed={view === k} onClick={() => setView(k)}>{label}</button>)}</div>
         <div className="qts" role="status">{toast && <><Dot of={{ ...STATUS[toast.action], t: [`${toast.no} ${STATUS[toast.action].t[0].toLowerCase()}`, `${STATUS[toast.action].t[1]} · ${toast.no}`] }} /><span>{T(['Added to the log', 'أُضيف إلى السجل'])}</span></>}</div>
-        {view !== 'ready' && <>
+        {(view === 'board' || view === 'log') && <>
         <label className="qse"><Icon d={ICON.search} /><input type="search" value={q} placeholder={T(['Search issues', 'بحث في المشكلات'])} aria-label={T(['Search issues', 'بحث في المشكلات'])} onChange={(e) => setQ(e.target.value)} /></label>
         <div className="qfw" onKeyDown={(e) => { if (e.key === 'Escape') setMenu(false); }}>
           <button type="button" className={`qft${menu || active ? ' on' : ''}`} aria-expanded={menu} onClick={() => setMenu(!menu)}><Icon d={ICON.filter} />{T(['Filter', 'تصفية'])}{active > 0 && <span>{N(active)}</span>}</button>
@@ -172,7 +175,7 @@ function Board() {
         </div>
         </>}
       </div>
-      {view === 'ready' ? <ReadyIssues /> : state !== 'ready' ? (
+      {view === 'ready' ? <ReadyIssues /> : view === 'suspicious' ? <Suspicious waiting={waiting} onDone={async () => { await readWaiting(); void refresh(); }} /> : state !== 'ready' ? (
         <div className="qwt">{state === 'loading' ? <RadarLoader /> : <><p role="alert">{T(['The issues could not be loaded', 'تعذر تحميل المشكلات'])}</p><button type="button" onClick={() => void refresh()}>{T(['Try again', 'حاول مرة أخرى'])}</button></>}</div>
       ) : view === 'log' ? <Log issues={found} onOpen={setOpenId} /> : (
         <div className="qcs">

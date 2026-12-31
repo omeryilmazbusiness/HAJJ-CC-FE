@@ -2,13 +2,17 @@
 
 /** Long enough for the hardest sum on an old phone. */
 const WAIT = 90_000;
-/** The proof for a challenge of the backend. */
-export function solve(challenge: string): Promise<string> {
+/** The proof for a challenge of the backend. The worker loads while the challenge is still on its way. */
+export function solve(asked: Promise<string>): Promise<string> {
   return new Promise((done, fail) => {
     const worker = new Worker(new URL('./proof.worker.ts', import.meta.url), { type: 'module' });
-    const end = () => { worker.terminate(); window.clearTimeout(late); }, no = () => { end(); fail(new Error('no proof')); }, late = window.setTimeout(no, WAIT);
-    worker.onmessage = (e: MessageEvent<string>) => { end(); done(`${challenge}.${e.data}`); };
-    worker.onerror = no;
-    worker.postMessage(challenge.split('.')[0]);
+    let late = 0;
+    const end = () => { worker.terminate(); window.clearTimeout(late); }, no = (why: unknown = new Error('no proof')) => { end(); fail(why); };
+    worker.onerror = () => no();
+    asked.then((challenge) => {
+      late = window.setTimeout(no, WAIT);
+      worker.onmessage = (e: MessageEvent<string>) => { end(); done(`${challenge}.${e.data}`); };
+      worker.postMessage(challenge.split('.')[0]);
+    }, no);
   });
 }
