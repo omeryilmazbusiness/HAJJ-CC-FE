@@ -1,5 +1,6 @@
 /** Read, Task Management: both boards show what the backend holds, the details tell how far each place is, and people and the rows of a file are really stored. The company is made here, so that nobody else puts tasks on the board. */
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { after, afterEach, before, test } from 'node:test';
 import { crc32, deflateRawSync } from 'node:zlib';
 import { stack } from '../given.mjs';
@@ -147,6 +148,23 @@ test('the backend itself refuses', async () => {
   assert.equal((await send(amir, 'POST', `${path}/units/${a.id}/start`)).status, 403); assert.equal((await send(amir, 'POST', `${path}/comments`, { note: 'x' })).status, 404);
   assert.deepEqual(await code(main.gpm, 'GET', `${path}/log`), [404, 'task_not_found']); assert.deepEqual(await code(main.gpm, 'POST', `${path}/comments`, { note: 'x' }), [404, 'task_not_found']);
   const newest = (await ask(gpm, 'GET', path)).updated_at, since = (await ask(gpm, 'GET', `tasks?changed_since=${encodeURIComponent(newest)}`)).items; assert.ok(since.some((t) => t.id === wide.id) && since.length < 5);
+});
+
+test('the work that was sent in: seen, sent back with a word, and approved', async () => {
+  const fans = await add({ title: 'Clean the fans', expand_units: 'tent', assignee_id: supervisor.id }), [a, b] = await units(fans), at = (u, what) => `tasks/${fans.id}/units/${u.id}/${what}`;
+  const photo = async (u) => { const to = await ask(supervisor, 'POST', 'media/uploads', { purpose: 'work_evidence', task_id: fans.id, unit_id: u.id, content_type: 'image/webp' }); await fetch(to.upload_url, { method: 'PUT', headers: to.headers, body: readFileSync(new URL('../files/after.webp', import.meta.url)) }); return to.object_key; };
+  const hand = async (u) => { await ask(supervisor, 'POST', at(u, 'evidence'), { kind: 'photo', object_key: await photo(u), content_type: 'image/webp' }); await ask(supervisor, 'POST', at(u, 'submit-test')); }, now = async () => (await units(fans)).map((u) => [u.status, u.return_note]);
+  for (const u of [a, b]) { await ask(supervisor, 'POST', at(u, 'start')); await hand(u); }
+  assert.equal((await ask(gpm, 'GET', `tasks/${fans.id}`)).units_ready, 2); await look();
+  await page.getByRole('tab', { name: /^Approvals/ }).click(); await page.locator('.apr', { hasText: 'Clean the fans' }).getByText('2 of 2').waitFor(); await shot('tasks-approvals');
+  await page.locator('.apr', { hasText: 'Clean the fans' }).click(); const review = (name) => popup().getByRole('region', { name: `Check ${name}` }); await review('Tent 018').locator('img').waitFor(); await shot('tasks-review');
+  await button('Send back').click(); await review('Tent 018').getByText('Write what is missing to send it back').waitFor(); assert.equal((await now())[0][0], 'ready_to_test');
+  await popup().getByLabel('What is missing?').fill('One fan is still dusty.'); await button('Send back').click(); await review('Tent 019').locator('img').waitFor();
+  await button('Approve').click(); await popup().getByText('Everything is checked').waitFor(); assert.deepEqual(await now(), [['in_progress', 'One fan is still dusty.'], ['done', '']]);
+  await tab('Timeline'); await popup().locator('.mbtl li', { hasText: 'Tent 018 sent back' }).getByText('One fan is still dusty.').waitFor(); await close(); await page.locator('.apr', { hasText: 'Clean the fans' }).waitFor({ state: 'detached' });
+  // The same place comes again with new proof.
+  await hand(a); await look(); await page.locator('.apr', { hasText: 'Clean the fans' }).getByText('1 of 2').waitFor(); await page.locator('.apr', { hasText: 'Clean the fans' }).click(); await review('Tent 018').locator('img').waitFor();
+  await button('Approve').click(); await popup().getByText('Everything is checked').waitFor(); await close(); assert.equal((await ask(gpm, 'GET', `tasks/${fans.id}`)).status, 'done');
 });
 
 test('the page had no errors', () => { assert.deepEqual(ui.errors, []); });

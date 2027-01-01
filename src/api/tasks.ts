@@ -40,6 +40,19 @@ export async function changeTask(id: string, t: TaskText): Promise<void> {
   await update('/api/v1/tasks/{id}', await said(t), { id });
 }
 
+/** A decision about the work at one place. Sent back, it needs a word about what is missing and new proof. */
+export async function decidePlace(id: string, unitId: string, back?: string): Promise<void> {
+  try {
+    if (back) await create('/api/v1/tasks/{id}/units/{unitId}/return', { note: back }, { id, unitId });
+    else await act('/api/v1/tasks/{id}/units/{unitId}/verify', { id, unitId });
+  } catch (e) {
+    // Somebody may have decided the same already, or a first try whose answer got lost.
+    if (!refusedAs(e, 'task_transition_invalid')) throw e;
+    const now = (await read('/api/v1/tasks/{id}/units', undefined, { id })).items.find((u) => u.id === unitId);
+    if (back ? now?.return_note !== back : now?.status !== 'done') throw e;
+  }
+}
+
 /** It stays in the backend as cancelled. */
 export async function cancelTask(id: string): Promise<void> {
   try { await act('/api/v1/tasks/{id}/cancel', { id }); } catch (e) {

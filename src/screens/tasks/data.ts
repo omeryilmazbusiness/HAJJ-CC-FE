@@ -43,6 +43,8 @@ export interface Task {
   /** Id of the person, or empty. */
   who: string;
   units: number;
+  /** Places that were sent in and wait to be checked. */
+  ready: number;
   /** Percent of the places that are done and checked. */
   pr: number;
   made: number; due: number; finished: number;
@@ -75,7 +77,7 @@ function toTask(x: Api, names: ReturnType<typeof namesOf>): Task | undefined {
   return {
     id: x.id, no: `T-${String(x.number).padStart(4, '0')}`, title: x.title, desc: x.description, trk, prio: keyOf(PRIORITY, x.priority) ?? 'Medium',
     st: x.status === 'done' ? 'Done' : rest > 0 && x.units_blocked >= rest ? 'Blocked' : x.status === 'open' ? 'Opened' : 'In Progress',
-    sector: names.sector(at.sector), place: names.of(at), at, who: x.assignee_id ?? '', units: x.units_total, pr: x.progress_percent,
+    sector: names.sector(at.sector), place: names.of(at), at, who: x.assignee_id ?? '', units: x.units_total, ready: x.units_ready, pr: x.progress_percent,
     made: Date.parse(x.created_at), due: x.breach_at ? Date.parse(x.breach_at) : 0, finished: x.completed_at ? Date.parse(x.completed_at) : 0, version: x.updated_at,
   };
 }

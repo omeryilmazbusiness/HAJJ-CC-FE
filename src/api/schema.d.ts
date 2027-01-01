@@ -510,6 +510,71 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/push/key": {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The key that a browser needs before it takes notifications
+         * @description The public VAPID key (`applicationServerKey`). Errors: `push_unavailable`.
+         */
+        get: operations["getPushKey"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/devices/{id}": {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path: {
+                /** @description Chosen by the app and kept on the phone. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Take notifications on this phone
+         * @description Stores what `PushManager.subscribe` gave, for the session of the caller.
+         *     Repeat it when the language or the subscription changes. Notifications
+         *     stop when the session ends. They come as JSON `{title, body, kind, id,
+         *     urgent, language}`, where `kind` is `issue`, `task` or `announcement`.
+         *     Errors: `push_device_invalid`, `push_unavailable`.
+         */
+        put: operations["saveMyDevice"];
+        post?: never;
+        /**
+         * Take no more notifications on this phone
+         * @description Also fine when it is not there.
+         */
+        delete: operations["deleteMyDevice"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/weather": {
         parameters: {
             query?: never;
@@ -3882,6 +3947,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tasks/{id}/units/{unitId}/return": {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path: {
+                id: string;
+                unitId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send the work at one place back with a note
+         * @description Requires `task.verify`, and the same people may do it as `verify`. Only for
+         *     work that was sent in to be checked: it goes back to `in_progress` with the
+         *     note, and needs new proof before it can be sent in again. Errors:
+         *     `task_not_found`, `task_unit_not_found`, `task_transition_invalid`,
+         *     `task_note_invalid`, `out_of_scope`, `task_check_forbidden`.
+         */
+        post: operations["returnTaskUnit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tasks/{id}/units/{unitId}/acknowledge": {
         parameters: {
             query?: never;
@@ -5461,6 +5560,8 @@ export interface components {
             units_done: number;
             /** @description Places where the work cannot go on. */
             units_blocked: number;
+            /** @description Places that were sent in and wait to be checked. */
+            units_ready: number;
             /** @description STE-verified units / total under SLA. */
             progress_percent: number;
             /** Format: date-time */
@@ -6050,6 +6151,8 @@ export interface components {
             status: "open" | "in_progress" | "blocked" | "ready_to_test" | "done" | "cancelled";
             /** @description Why the work cannot go on; empty while it is not blocked. */
             block_reason: string;
+            /** @description What is still missing after the work came back; empty once it was sent in again. */
+            return_note: string;
             /** @enum {string} */
             scope_kind: "company" | "sector" | "region" | "camp" | "tent";
             /** Format: uuid */
@@ -6090,7 +6193,7 @@ export interface components {
              */
             unit_id: string | null;
             /** @enum {string} */
-            action: "created" | "assigned" | "changed" | "started" | "blocked" | "submitted" | "verified" | "completed" | "cancelled" | "commented";
+            action: "created" | "assigned" | "changed" | "started" | "blocked" | "submitted" | "returned" | "verified" | "completed" | "cancelled" | "commented";
             /** Format: uuid */
             actor_id: string;
             actor_name: string;
@@ -6100,7 +6203,7 @@ export interface components {
              */
             person_id: string | null;
             person_name: string;
-            /** @description The comment */
+            /** @description The comment, why it is blocked, or what is still missing (`returned`). */
             note: string;
             /** Format: date-time */
             created_at: string;
@@ -7251,6 +7354,149 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+        };
+    };
+    getPushKey: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The key, base64url without padding. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        key: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["TenantNotFound"];
+            429: components["responses"]["RateLimited"];
+            /** @description `push_unavailable`: notifications are not set up on this server. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    saveMyDevice: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path: {
+                /** @description Chosen by the app and kept on the phone. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uri
+                     * @description Address at the push service of the browser.
+                     */
+                    endpoint: string;
+                    /** @description Base64url. */
+                    p256dh: string;
+                    /** @description Base64url. */
+                    auth: string;
+                    /**
+                     * @description Language of the phone. Written: en, ar, tr, ur, hi, bn, id, fr; any other gets English.
+                     * @example tr-TR
+                     */
+                    language: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Stored. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["TenantNotFound"];
+            /** @description `push_device_invalid`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+            /** @description `push_unavailable`: notifications are not set up on this server. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    deleteMyDevice: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path: {
+                /** @description Chosen by the app and kept on the phone. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Forgotten. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["TenantNotFound"];
+            429: components["responses"]["RateLimited"];
         };
     };
     getWeather: {
@@ -15149,6 +15395,69 @@ export interface operations {
                 };
             };
             /** @description `task_transition_invalid` or `task_ack_invalid`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    returnTaskUnit: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The tenant's slug. Required on hosts that are not a tenant's
+                 *     subdomain; ignored on those that are.
+                 * @example acme
+                 */
+                "X-Tenant"?: components["parameters"]["Tenant"];
+            };
+            path: {
+                id: string;
+                unitId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskNote"];
+            };
+        };
+        responses: {
+            /** @description The unit is being worked on again. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskUnit"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description `permission_denied` or `out_of_scope`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `task_not_found` or `task_unit_not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `task_transition_invalid`. */
             409: {
                 headers: {
                     [name: string]: unknown;

@@ -145,3 +145,24 @@
 .sc-tasks .mbir :is(input,select)[aria-invalid=true]{border-color:#FB7185}
 .sc-tasks .mbir>p{grid-column:1/-1;margin:-8px 0 10px;font-size:13px;line-height:18px;color:#FDA4AF}
 .sc-tasks .mbup .bad{color:#FDA4AF}
+/* The decision about one place. */
+.sc-tasks .mbrv{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:28px;margin-top:22px}
+.sc-tasks .mbrp{position:relative;height:280px;overflow:hidden;border-radius:16px;background:#0B1322;display:grid;place-items:center;color:#7C8BA1;font-size:14px}
+.sc-tasks .mbrp a{position:absolute;inset:0;cursor:zoom-in}
+.sc-tasks .mbrp img{width:100%;height:100%;object-fit:cover}
+.sc-tasks .mbrp time{position:absolute;inset-inline-start:14px;bottom:10px;font-size:13px;color:#F1F5F9;text-shadow:0 1px 6px #000;pointer-events:none}
+.sc-tasks .mbrp nav{position:absolute;inset-inline-end:10px;bottom:6px;display:flex;gap:2px}
+.sc-tasks .mbrp nav button{width:30px;height:30px;color:#CBD5E1;font-size:14px;text-shadow:0 1px 6px #000}
+.sc-tasks .mbrp nav button[aria-pressed=true]{color:#38BDF8;font-weight:700}
+.sc-tasks .mbrv form{display:flex;flex-direction:column}
+.sc-tasks .mbrv form>b{margin-bottom:10px;font-size:20px;line-height:28px;font-weight:600;color:#F1F5F9}
+.sc-tasks .mbrv form .mbs{width:100%}
+.sc-tasks .mbrv form small{margin-top:8px;font-size:13px;line-height:18px;color:#7C8BA1}
+.sc-tasks .mbrv form small[role=alert]{color:#FDA4AF}
+.sc-tasks .mbrv form>div{display:flex;gap:12px;margin-top:auto}
+.sc-tasks .mbrv form>div button{flex:1;text-align:center;height:48px;border-radius:24px;font-size:15px;font-weight:600;transition:opacity .2s,background .2s}
+.sc-tasks .mbrv .bk{background:rgba(245,158,11,.14);color:#FBBF24}
+.sc-tasks .mbrv .bk:hover{background:rgba(245,158,11,.22)}
+.sc-tasks .mbrv .ok{background:#34D399;color:#05130D}
+.sc-tasks .mbrv .ok:hover{background:#6EE7B7}
+.sc-tasks .mbrv button:disabled{opacity:.45;cursor:default}
