@@ -1,10 +1,11 @@
 /** One task: what it is, how far each place is, what happened and what was said about it. */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { create, read } from '../../api/client';
+import { decidePlace } from '../../api/tasks';
 import { explain } from '../../api/problems';
 import type { components } from '../../api/schema';
 import { RadarLoader } from '../../components/RadarLoader';
-import { namesOf, placeOf, useWork, type Task } from './data';
+import { namesOf, placeOf, refresh, useWork, type Task } from './data';
 import { PRIO, STATUS, TYPE, isLate, planOf, span, spent, timeOf, when } from './look';
 import { Facts, ICON, Icon, Popup, Status, tint } from './parts';
 
@@ -15,9 +16,44 @@ const KIND: Record<Kind, readonly [string, string]> = { late: ['Delayed', '#F59E
 /** A place goes through three steps: started, sent in, checked. */
 const STEP: Record<Unit['status'], number> = { open: 0, in_progress: 1, blocked: 1, ready_to_test: 2, done: 3, cancelled: 0 };
 const SAID: Partial<Record<Entry['action'], string>> = { created: 'Task created', changed: 'Task changed', completed: 'Task completed', cancelled: 'Task cancelled' };
-const AT: Partial<Record<Entry['action'], string>> = { started: 'started', blocked: 'blocked', submitted: 'sent in to be checked', verified: 'checked and done' };
+const AT: Partial<Record<Entry['action'], string>> = { started: 'started', blocked: 'blocked', submitted: 'sent in to be checked', verified: 'checked and done', returned: 'sent back' };
 
 const ago = (at?: string | null) => (at ? `${span(Date.now() - Date.parse(at))} ago` : '');
+
+type Proof = components['schemas']['TaskEvidence'];
+
+/** The photos of the work at one place, and the decision about it. */
+function Review({ task, unit, name, onDone }: { task: string; unit: string; name: string; onDone: () => void }) {
+  const [proof, setProof] = useState<Proof[] | 'loading' | 'failed'>('loading'), [n, setN] = useState(0), [note, setNote] = useState(''), [missing, setMissing] = useState(false), [busy, setBusy] = useState(false), [fault, setFault] = useState('');
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    let on = true;
+    read('/api/v1/tasks/{id}/evidence', undefined, { id: task }).then((r) => { if (on) setProof(r.items.filter((e) => e.unit_id === unit && e.url).sort((a, b) => b.created_at.localeCompare(a.created_at))); }, () => { if (on) setProof('failed'); });
+    return () => { on = false; };
+  }, [task, unit]);
+  const decide = async (back: boolean) => {
+    if (busy) return;
+    if (back && !note.trim()) { setMissing(true); field.current?.focus(); return; }
+    setBusy(true); setFault('');
+    try { await decidePlace(task, unit, back ? note.trim() : undefined); await refresh(); onDone(); } catch (e) { setFault(explain(e)[0]); } finally { setBusy(false); }
+  };
+  const photos = typeof proof === 'object' ? proof.filter((e) => e.kind === 'photo') : [], photo = photos[Math.min(n, photos.length - 1)];
+  return (
+    <section className="mbrv" aria-label={`Check ${name}`}>
+      <div className="mbrp">
+        {photo ? <a href={photo.url} target="_blank" rel="noreferrer"><img src={photo.url} alt={`The work at ${name}`} /></a> : <p role="status">{proof === 'loading' ? 'Loading the photos' : proof === 'failed' ? 'The photos did not load' : 'No photo'}</p>}
+        {photo && <time>{when(Date.parse(photo.created_at))}</time>}
+        {photos.length > 1 && <nav aria-label="Photos">{photos.map((e, i) => <button key={e.id} type="button" aria-pressed={e === photo} aria-label={`Photo ${i + 1}`} onClick={() => setN(i)}>{i + 1}</button>)}</nav>}
+      </div>
+      <form onSubmit={(e) => { e.preventDefault(); void decide(true); }}>
+        <b>{name}</b>
+        <label className={`mbs${missing ? ' err' : ''}`}><input ref={field} value={note} maxLength={1000} dir="auto" placeholder="What is missing?" aria-label="What is missing?" aria-invalid={missing} onChange={(e) => { setNote(e.target.value); setMissing(false); setFault(''); }} /></label>
+        <small role={missing || fault ? 'alert' : undefined}>{fault || (missing ? 'Write what is missing to send it back' : 'Needed to send it back')}</small>
+        <div><button type="submit" className="bk" disabled={busy}>Send back</button><button type="button" className="ok" disabled={busy || !photo} onClick={() => void decide(false)}>Approve</button></div>
+      </form>
+    </section>
+  );
+}
 
 /** The places and the log of a task, read again whenever the task has changed. */
 function useDetail(t: Task) {
@@ -54,16 +90,18 @@ function Comments({ id, log, onAdd }: { id: string; log: Entry[]; onAdd: (e: Ent
 
 const TABS = [['overview', 'Overview'], ['places', 'Places'], ['tl', 'Timeline'], ['act', 'Comments']] as const;
 
-export function TaskPopup({ t, who, onClose }: { t: Task; who?: string; onClose: () => void }) {
-  const [sec, setSec] = useState<(typeof TABS)[number][0]>('overview'), [only, setOnly] = useState<Kind | ''>(''), [pick, setPick] = useState('');
+/** With `check` it opens at the places that wait to be checked. */
+export function TaskPopup({ t, who, check, onClose }: { t: Task; who?: string; check?: boolean; onClose: () => void }) {
+  const [sec, setSec] = useState<(typeof TABS)[number][0]>(check ? 'places' : 'overview'), [only, setOnly] = useState<Kind | ''>(check ? 'check' : ''), [pick, setPick] = useState('');
   const { d, again, add } = useDetail(t), names = namesOf(useWork().places), plan = planOf(t), el = spent(t);
   const label = (u: Unit) => { const at = placeOf(u); return at.tent ? `Tent ${names.tent(at.tent)}` : names.of(at); };
   const units = typeof d === 'object' ? d.units.filter((u) => u.status !== 'cancelled').map((u) => {
     const k: Kind = u.status === 'done' ? 'done' : u.status === 'blocked' ? 'blk' : u.status === 'ready_to_test' ? 'check' : isLate(t) ? 'late' : u.status === 'in_progress' ? 'prog' : 'pend';
     const time = k === 'done' ? `Done ${ago(u.completed_at)}` : k === 'check' ? `Sent in ${ago(u.submitted_at)}` : k === 'late' ? `Overdue ${span(Date.now() - t.due)}` : k === 'prog' ? `Started ${ago(u.started_at)}` : KIND[k][0];
-    return { id: u.id, name: label(u), k, time, why: u.block_reason, step: STEP[u.status] };
+    return { id: u.id, name: label(u), k, time, why: u.block_reason || (u.status === 'in_progress' ? u.return_note : ''), step: STEP[u.status] };
   }).sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true })) : [];
-  const chosen = units.find((u) => u.id === pick), reasons = [...new Set(units.filter((u) => u.k === 'blk').map((u) => u.why))];
+  // Coming to check, the next place is open at once.
+  const chosen = units.find((u) => u.id === pick) ?? (check && only === 'check' ? units.find((u) => u.k === 'check') : undefined), reasons = [...new Set(units.filter((u) => u.k === 'blk').map((u) => u.why))];
   const unitName = (id: string | null) => (typeof d === 'object' && id ? d.units.filter((u) => u.id === id).map(label)[0] ?? 'A place' : 'The work');
   const steps = typeof d === 'object' ? d.log.filter((e) => e.action !== 'commented').map((e) => ({
     id: e.id, at: Date.parse(e.created_at), note: e.note, by: e.actor_name,
@@ -99,12 +137,13 @@ export function TaskPopup({ t, who, onClose }: { t: Task; who?: string; onClose:
             <div className="mbct" role="group" aria-label="Filter places by status">{(Object.keys(KIND) as Kind[]).map((k) => ({ k, n: units.filter((u) => u.k === k).length })).filter((c) => c.n).map((c) => <button key={c.k} type="button" className={only === c.k ? 'on' : ''} aria-pressed={only === c.k} onClick={() => { setOnly(only === c.k ? '' : c.k); setPick(''); }} style={tint(KIND[c.k][1])}><i />{KIND[c.k][0]}<b>{c.n}</b></button>)}</div>
             <div className="mbtn">
               {units.filter((u) => !only || u.k === only).map((u) => (
-                <button key={u.id} type="button" className={pick === u.id ? 'on' : ''} disabled={!u.why} aria-pressed={pick === u.id} aria-label={`${u.name}, ${KIND[u.k][0]}`} onClick={() => setPick(pick === u.id ? '' : u.id)} style={tint(KIND[u.k][1])}>
+                <button key={u.id} type="button" className={chosen === u ? 'on' : ''} disabled={!u.why && u.k !== 'check'} aria-pressed={chosen === u} aria-label={`${u.name}, ${KIND[u.k][0]}`} onClick={() => setPick(pick === u.id ? '' : u.id)} style={tint(KIND[u.k][1])}>
                   <b>{u.name}</b><small>{u.time}</small><span className="mbbar"><i style={{ width: `${(u.step / 3) * 100}%` }} /></span>
                 </button>
               ))}
             </div>
-            <div className="mbwhy" role="status">{chosen && <><b style={{ color: KIND[chosen.k][1] }}>{chosen.name} · {KIND[chosen.k][0]}</b><p>{chosen.why}</p></>}</div>
+            {only === 'check' && !units.some((u) => u.k === 'check') && <p className="mbem">Everything is checked</p>}
+            {chosen?.k === 'check' ? <Review key={chosen.id} task={t.id} unit={chosen.id} name={chosen.name} onDone={() => { setPick(''); again(); }} /> : <div className="mbwhy" role="status">{chosen && <><b style={{ color: KIND[chosen.k][1] }}>{chosen.name} · {KIND[chosen.k][0]}</b><p>{chosen.why}</p></>}</div>}
           </>
         )}
         {sec === 'tl' && typeof d === 'object' && <ol className="mbtl">{steps.map((e) => <li key={e.id}><i /><b>{e.txt}{(e.note || e.by) && <small>{[e.note, e.by].filter(Boolean).join(' · ')}</small>}</b><span>{when(e.at)}</span></li>)}</ol>}
